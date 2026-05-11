@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { api, absUrl } from "../lib/api";
-import { Upload, X, Plus, Image as ImageIcon, Wand2, Film } from "lucide-react";
-import LoraPicker from "./LoraPicker";
+import { Upload, X, Plus, Image as ImageIcon, Wand2, Film, Sparkles, Cpu } from "lucide-react";
+import ModelPicker from "./ModelPicker";
 
 const ASPECT_RATIOS = [
     { id: "auto", label: "Auto" },
@@ -44,6 +44,8 @@ export function Img2VidPanel({ onSubmit, submitting }) {
     const [model, setModel] = useState("OmniVideo");
     const [loraName, setLoraName] = useState("");
     const [loraStrength, setLoraStrength] = useState(1.0);
+    const [unetHigh, setUnetHigh] = useState("");
+    const [unetLow, setUnetLow] = useState("");
     const fileRef = useRef();
 
     async function handleFile(e) {
@@ -73,6 +75,8 @@ export function Img2VidPanel({ onSubmit, submitting }) {
             model,
             lora_name: loraName || undefined,
             lora_strength: loraStrength,
+            unet_high: unetHigh || undefined,
+            unet_low: unetLow || undefined,
         });
     }
 
@@ -166,7 +170,10 @@ export function Img2VidPanel({ onSubmit, submitting }) {
 
             <div>
                 <div className="label mb-2">LoRA (opcional)</div>
-                <LoraPicker
+                <ModelPicker
+                    kind="loras"
+                    label="LoRAs"
+                    icon={Sparkles}
                     value={loraName}
                     strength={loraStrength}
                     onChange={setLoraName}
@@ -174,6 +181,37 @@ export function Img2VidPanel({ onSubmit, submitting }) {
                     testid="i2v-lora"
                 />
             </div>
+
+            <details className="space-y-2" data-testid="i2v-advanced">
+                <summary className="label cursor-pointer select-none">Avanzado · UNet manual</summary>
+                <div className="mt-2 space-y-3">
+                    <div>
+                        <div className="label mb-2">UNet HIGH noise</div>
+                        <ModelPicker
+                            kind="diffusion_models"
+                            label="modelos"
+                            icon={Cpu}
+                            value={unetHigh}
+                            onChange={setUnetHigh}
+                            testid="i2v-unet-high"
+                        />
+                    </div>
+                    <div>
+                        <div className="label mb-2">UNet LOW noise</div>
+                        <ModelPicker
+                            kind="diffusion_models"
+                            label="modelos"
+                            icon={Cpu}
+                            value={unetLow}
+                            onChange={setUnetLow}
+                            testid="i2v-unet-low"
+                        />
+                    </div>
+                    <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                        Déjalo en Auto para que Génesis elija. Para tu Quadro RTX 4000 (8GB) considera <span className="font-mono">wan2.2_ti2v_5B_fp16</span> en ambos.
+                    </p>
+                </div>
+            </details>
 
             <button
                 className="btn btn-primary w-full"
@@ -195,6 +233,8 @@ export function Text2VidPanel({ onSubmit, submitting }) {
     const [model, setModel] = useState("OmniVideo");
     const [loraName, setLoraName] = useState("");
     const [loraStrength, setLoraStrength] = useState(1.0);
+    const [unetHigh, setUnetHigh] = useState("");
+    const [unetLow, setUnetLow] = useState("");
 
     function update(i, v) { const a = [...prompts]; a[i] = v; setPrompts(a); }
     function addScene() { if (prompts.length < 4) setPrompts([...prompts, ""]); }
@@ -262,7 +302,10 @@ export function Text2VidPanel({ onSubmit, submitting }) {
 
             <div>
                 <div className="label mb-2">LoRA (opcional)</div>
-                <LoraPicker
+                <ModelPicker
+                    kind="loras"
+                    label="LoRAs"
+                    icon={Sparkles}
                     value={loraName}
                     strength={loraStrength}
                     onChange={setLoraName}
@@ -271,10 +314,24 @@ export function Text2VidPanel({ onSubmit, submitting }) {
                 />
             </div>
 
+            <details className="space-y-2" data-testid="t2v-advanced">
+                <summary className="label cursor-pointer select-none">Avanzado · UNet manual</summary>
+                <div className="mt-2 space-y-3">
+                    <div>
+                        <div className="label mb-2">UNet HIGH noise</div>
+                        <ModelPicker kind="diffusion_models" label="modelos" icon={Cpu} value={unetHigh} onChange={setUnetHigh} testid="t2v-unet-high" />
+                    </div>
+                    <div>
+                        <div className="label mb-2">UNet LOW noise</div>
+                        <ModelPicker kind="diffusion_models" label="modelos" icon={Cpu} value={unetLow} onChange={setUnetLow} testid="t2v-unet-low" />
+                    </div>
+                </div>
+            </details>
+
             <button
                 className="btn btn-primary w-full"
                 disabled={!prompts.some((p) => p.trim()) || submitting}
-                onClick={() => onSubmit({ prompts: prompts.filter((p) => p.trim()), resolution, seconds_per_scene: seconds, scene_count: prompts.length, aspect_ratio: aspect, model, lora_name: loraName || undefined, lora_strength: loraStrength })}
+                onClick={() => onSubmit({ prompts: prompts.filter((p) => p.trim()), resolution, seconds_per_scene: seconds, scene_count: prompts.length, aspect_ratio: aspect, model, lora_name: loraName || undefined, lora_strength: loraStrength, unet_high: unetHigh || undefined, unet_low: unetLow || undefined })}
                 data-testid="t2v-generate"
             >
                 {submitting ? "Generando..." : "Generar video"}

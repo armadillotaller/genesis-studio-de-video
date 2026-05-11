@@ -55,18 +55,23 @@ user must replace with their own (with LoRAs / AnimateDiff / SVD-XT etc.)
 ## Connected user environment (verified 2026-05-11)
 - ComfyUI 0.6.0 on Windows, PyTorch 2.9.1 + CUDA 13.0
 - GPU: Quadro RTX 4000 · 8GB VRAM (7GB free) · 32GB RAM
-- 194 LoRAs detected · 16 checkpoints · 7 VAEs (incl. `wan_2.1_vae`, `wan2.2_vae`)
-- 1 CLIP text encoder: `umt5_xxl_fp8_e4m3fn_scaled.safetensors` (Wan-compatible)
-- Custom nodes present: OmniVideo Painter*, UnetLoaderGGUF, VHS, rgthree, IPAdapter, ImageBatchMulti, FindPerfectResolution
-- **Missing for selfitcamera workflows**: GGUF Unet models (0 detected) — needs Wan 2.1/2.2 I2V GGUF Q4 (~6-8GB) for 8GB VRAM
-- Tunnel URL (active during session): https://plant-trademark-industry-meters.trycloudflare.com (Cloudflare quick tunnels are ephemeral — re-issue per session)
+- 194 LoRAs · 16 checkpoints · 7 VAEs (incl. `wan_2.1_vae`, `wan2.2_vae`) · 1 CLIP (`umt5_xxl_fp8_e4m3fn_scaled`)
+- **10 diffusion_models** (Wan 2.2 family): t2v_high_noise_14B_fp16, t2v_low_noise_14B_fp16, ti2v_5B_fp16, animate_14B_bf16, fun_camera/control/inpaint variants
+- 0 GGUF unets (selfitcamera workflows reference GGUF — solved via auto-adaptation)
+- Custom nodes ✅ all present: OmniVideo Painter*, UnetLoaderGGUF, UNETLoader, VHS, rgthree, IPAdapter, ImageBatchMulti, FindPerfectResolution
+- Tunnel URL (session): https://plant-trademark-industry-meters.trycloudflare.com — ephemeral, re-issue per session
 
-## P1 — Required for the user to run a real generation locally
-1. Download a GGUF Unet that fits 8GB VRAM. Recommended:
-   - `https://huggingface.co/city96/Wan2.1-I2V-14B-480P-gguf` → file `wan2.1-i2v-14b-480p-Q4_K_M.gguf` (~6GB)
-   - Place in `D:\ComfyUI_Portable\ComfyUI\models\unet\`
-2. Verify the path is picked up by `UnetLoaderGGUF` (refresh `/object_info`).
-3. Re-issue the cloudflared tunnel and update the URL in Génesis (engine dialog).
+## Workflow auto-adaptation (new)
+`engines._adapt_unet_loaders` runs before every ComfyUI submission:
+- Reads `/object_info/UNETLoader` and `/object_info/UnetLoaderGGUF` to see what the user actually has
+- If a `UnetLoaderGGUF` node references a file the user doesn't have but they DO have diffusion_models, the node is rewritten:
+   - `class_type: UnetLoaderGGUF` → `UNETLoader`
+   - `inputs: {unet_name: ..., weight_dtype: "default"}`
+   - Best match selected by filename keywords: HIGH/LOW noise, Wan 2.2, 5B preference for low-VRAM cards
+- User can override via `unet_high` / `unet_low` / `unet` params (UI: "Avanzado · UNet manual" expander)
+
+## ⚠️ VRAM caveat for the user's setup
+The default auto-pick selects `wan2.2_t2v_high_noise_14B_fp16` + `wan2.2_t2v_low_noise_14B_fp16` (~28GB each). With 8GB VRAM + 32GB RAM, ComfyUI WILL offload to system RAM but generation will be SLOW (~10-30 min/clip). For faster iteration, manually pick `wan2.2_ti2v_5B_fp16.safetensors` in BOTH UNet HIGH and UNet LOW slots in the "Avanzado" section.
 
 ## Backlog (prioritized)
 ### P1 (next iteration)
