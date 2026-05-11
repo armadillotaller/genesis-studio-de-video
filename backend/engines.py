@@ -1,17 +1,20 @@
 """Engine abstraction for Génesis video generation.
 
-Supports two backends:
-  - hf_space: HuggingFace Space (FrameAI4687/Omni-Video-Factory) via gradio_client
-  - local_comfyui: User's own ComfyUI server via HTTP API
-  - mock: Built-in placeholder for UI demo when no real engine is available
+Supports:
+  - mock          → placeholder videos for UI demo
+  - hf_space      → HuggingFace Space (gradio_client, dynamic endpoint discovery)
+  - local_comfyui → user's ComfyUI server (real selfitcamera/ComfyUIVideo workflows
+                    with image upload, prompt + LoRA injection)
 """
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import logging
 import os
 import random
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Optional
@@ -20,7 +23,6 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-# Sample placeholder videos used in mock mode so the UI can be exercised
 SAMPLE_VIDEOS = [
     "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
     "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
@@ -35,10 +37,8 @@ SAMPLE_VIDEOS = [
 
 
 class EngineConfig:
-    """Runtime engine configuration, mutable at runtime via /api/engine/config."""
-
     def __init__(self) -> None:
-        self.mode: str = os.environ.get("ENGINE_MODE", "mock")  # mock | hf_space | local_comfyui
+        self.mode: str = os.environ.get("ENGINE_MODE", "mock")
         self.hf_space_id: str = os.environ.get("HF_SPACE_ID", "FrameAI4687/Omni-Video-Factory")
         self.hf_token: Optional[str] = os.environ.get("HF_TOKEN") or None
         self.comfyui_url: Optional[str] = os.environ.get("COMFYUI_URL") or None
@@ -52,14 +52,13 @@ class EngineConfig:
             "available_modes": ["mock", "hf_space", "local_comfyui"],
         }
 
-    def update(self, mode: Optional[str] = None, hf_token: Optional[str] = None,
-               comfyui_url: Optional[str] = None, hf_space_id: Optional[str] = None) -> None:
+    def update(self, mode=None, hf_token=None, comfyui_url=None, hf_space_id=None) -> None:
         if mode and mode in {"mock", "hf_space", "local_comfyui"}:
             self.mode = mode
         if hf_token is not None:
             self.hf_token = hf_token or None
         if comfyui_url is not None:
-            self.comfyui_url = comfyui_url or None
+            self.comfyui_url = (comfyui_url.rstrip("/") if comfyui_url else None) or None
         if hf_space_id:
             self.hf_space_id = hf_space_id
 
@@ -67,189 +66,321 @@ class EngineConfig:
 config = EngineConfig()
 
 
+# ---------------------------------------------------------------------------
+# Health / connectivity
+# ---------------------------------------------------------------------------
+
 async def check_connection() -> dict:
-    """Lightweight connectivity check for the active engine."""
+    t0 = time.perf_counter()
     if config.mode == "mock":
-        return {"mode": "mock", "connected": True, "detail": "Mock engine (placeholder videos)"}
+        return {"mode": "mock", "connected": True, "detail": "Motor mock (videos de muestra)", "latency_ms": 0}
 
     if config.mode == "hf_space":
         url = f"https://huggingface.co/api/spaces/{config.hf_space_id}"
         try:
-            async with httpx.AsyncClient(timeout=8.0) as client:
-                r = await client.get(url)
+            async with httpx.AsyncClient(timeout=8.0) as cli:
+                r = await cli.get(url)
+                lat = int((time.perf_counter() - t0) * 1000)
                 if r.status_code == 200:
-                    data = r.json()
-                    runtime = (data.get("runtime") or {}).get("stage", "UNKNOWN")
-                    return {
-                        "mode": "hf_space",
-                        "connected": True,
-                        "detail": f"Space alive · stage={runtime}",
-                        "space_id": config.hf_space_id,
-                    }
-                return {"mode": "hf_space", "connected": False, "detail": f"HF status {r.status_code}"}
-        except Exception as e:  # pragma: no cover
-            return {"mode": "hf_space", "connected": False, "detail": str(e)}
+                    runtime = (r.json().get("runtime") or {}).get("stage", "?")
+                    return {"mode": "hf_space", "connected": True,
+                            "detail": f"Space activo · stage={runtime}",
+                            "space_id": config.hf_space_id, "latency_ms": lat}
+                return {"mode": "hf_space", "connected": False, "detail": f"HF status {r.status_code}", "latency_ms": lat}
+        except Exception as e:
+            return {"mode": "hf_space", "connected": False, "detail": str(e), "latency_ms": int((time.perf_counter() - t0) * 1000)}
 
     if config.mode == "local_comfyui":
         if not config.comfyui_url:
-            return {"mode": "local_comfyui", "connected": False, "detail": "COMFYUI_URL no configurado"}
+            return {"mode": "local_comfyui", "connected": False, "detail": "COMFYUI_URL no configurado", "latency_ms": 0}
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
-                r = await client.get(f"{config.comfyui_url.rstrip('/')}/system_stats")
+            async with httpx.AsyncClient(timeout=5.0) as cli:
+                r = await cli.get(f"{config.comfyui_url}/system_stats")
+                lat = int((time.perf_counter() - t0) * 1000)
                 if r.status_code == 200:
-                    return {"mode": "local_comfyui", "connected": True, "detail": "ComfyUI alcanzable"}
-                return {"mode": "local_comfyui", "connected": False, "detail": f"HTTP {r.status_code}"}
+                    data = r.json()
+                    sys_info = data.get("system", {})
+                    gpu = data.get("devices", [{}])[0].get("name", "GPU?")
+                    return {"mode": "local_comfyui", "connected": True,
+                            "detail": f"ComfyUI OK · {gpu} · {sys_info.get('os', '?')}",
+                            "latency_ms": lat}
+                return {"mode": "local_comfyui", "connected": False, "detail": f"HTTP {r.status_code}", "latency_ms": lat}
         except Exception as e:
-            return {"mode": "local_comfyui", "connected": False, "detail": str(e)}
+            return {"mode": "local_comfyui", "connected": False, "detail": str(e)[:120], "latency_ms": int((time.perf_counter() - t0) * 1000)}
 
-    return {"mode": config.mode, "connected": False, "detail": "modo desconocido"}
+    return {"mode": config.mode, "connected": False, "detail": "modo desconocido", "latency_ms": 0}
 
 
 # ---------------------------------------------------------------------------
-# Generation entry points
+# Public entry
 # ---------------------------------------------------------------------------
 
 async def generate(job_type: str, params: dict, progress_cb) -> dict:
-    """Run a generation. Returns dict {video_url, meta}."""
     mode = config.mode
-    logger.info("Generation request job_type=%s mode=%s", job_type, mode)
+    logger.info("Generation job_type=%s mode=%s", job_type, mode)
 
     if mode == "hf_space":
         try:
             return await _generate_hf(job_type, params, progress_cb)
         except Exception as e:
-            logger.exception("HF Space generation failed, falling back to mock")
-            return await _generate_mock(job_type, params, progress_cb,
-                                        note=f"Fallback mock (HF error: {e})")
+            logger.exception("HF Space failed, fallback mock")
+            return await _generate_mock(job_type, params, progress_cb, note=f"Fallback mock (HF error: {e})")
 
     if mode == "local_comfyui":
-        try:
-            return await _generate_comfyui(job_type, params, progress_cb)
-        except Exception as e:
-            logger.exception("ComfyUI generation failed, falling back to mock")
-            return await _generate_mock(job_type, params, progress_cb,
-                                        note=f"Fallback mock (ComfyUI error: {e})")
+        return await _generate_comfyui(job_type, params, progress_cb)
 
     return await _generate_mock(job_type, params, progress_cb)
 
 
-async def _generate_mock(job_type: str, params: dict, progress_cb, note: str = "Mock engine") -> dict:
-    """Simulated generation: stage updates + delay + returns a sample video URL."""
+# ---------------------------------------------------------------------------
+# Mock
+# ---------------------------------------------------------------------------
+
+async def _generate_mock(job_type, params, progress_cb, note="Motor mock") -> dict:
     stages = [
         ("loading_model", "Cargando modelo OmniVideo..."),
         ("encoding_prompt", "Codificando prompt..."),
-        ("denoising", "Difusión (denoising) en curso..."),
+        ("denoising", "Difusión (denoising)..."),
         ("decoding", "Decodificando frames..."),
         ("encoding_video", "Ensamblando MP4..."),
     ]
-    total = len(stages)
     for i, (stage, msg) in enumerate(stages):
-        pct = int(((i + 1) / total) * 95)
-        await progress_cb(stage=stage, message=msg, progress=pct)
+        await progress_cb(stage=stage, message=msg, progress=int(((i + 1) / len(stages)) * 95))
         await asyncio.sleep(1.2)
-    video_url = random.choice(SAMPLE_VIDEOS)
     await progress_cb(stage="complete", message="Listo", progress=100)
-    return {
-        "video_url": video_url,
-        "meta": {"engine": "mock", "note": note, "job_type": job_type, "params": params},
-    }
+    return {"video_url": random.choice(SAMPLE_VIDEOS),
+            "meta": {"engine": "mock", "note": note, "job_type": job_type}}
 
 
-async def _generate_hf(job_type: str, params: dict, progress_cb) -> dict:
-    """Call HuggingFace Space via gradio_client (sync, run in thread)."""
-    await progress_cb(stage="queued", message="Encolando en HF Space ZeroGPU...", progress=5)
+# ---------------------------------------------------------------------------
+# HuggingFace Space (dynamic endpoint discovery)
+# ---------------------------------------------------------------------------
 
-    def _sync_call() -> Any:
+async def _generate_hf(job_type, params, progress_cb) -> dict:
+    await progress_cb(stage="queued", message="Conectando con HF Space ZeroGPU...", progress=5)
+
+    def _sync() -> Any:
         from gradio_client import Client, handle_file  # noqa: WPS433
         client = Client(config.hf_space_id, hf_token=config.hf_token)
-        if job_type == "i2v":
-            return client.predict(
-                handle_file(params["image_path"]),
-                params.get("prompt", ""),
-                params.get("resolution", 512),
-                params.get("seconds_per_scene", 3),
-                params.get("scene_count", 1),
-                api_name="/generate_i2v",
-            )
-        if job_type == "t2v":
-            return client.predict(
-                params.get("prompt", ""),
-                params.get("resolution", 512),
-                params.get("seconds_per_scene", 3),
-                params.get("scene_count", 1),
-                api_name="/generate_t2v",
-            )
-        if job_type == "extend":
-            return client.predict(
-                handle_file(params["video_path"]),
-                params.get("prompt", ""),
-                params.get("seconds_per_scene", 3),
-                api_name="/generate_extend",
-            )
-        raise ValueError(f"Unknown job_type {job_type}")
+        api = client.view_api(return_format="dict")  # discovery
+        named = api.get("named_endpoints", {})
+        # Heuristic: pick endpoint whose name contains the job_type token
+        token_map = {"i2v": ["i2v", "image"], "t2v": ["t2v", "text"], "extend": ["extend", "v2v", "video"]}
+        chosen = None
+        for ep_name in named:
+            low = ep_name.lower()
+            if any(tok in low for tok in token_map.get(job_type, [])):
+                chosen = ep_name
+                break
+        if not chosen and named:
+            chosen = next(iter(named))
+        if not chosen:
+            raise RuntimeError("HF Space no expone endpoints accesibles")
 
-    await progress_cb(stage="processing", message="HF Space generando...", progress=40)
-    result = await asyncio.to_thread(_sync_call)
+        # Build args positionally from the endpoint signature, falling back to defaults
+        sig = named[chosen].get("parameters", [])
+        args = []
+        for p in sig:
+            label = (p.get("label") or p.get("parameter_name") or "").lower()
+            ptype = (p.get("python_type", {}).get("type") or p.get("type") or "").lower()
+            if "image" in label or ("file" in ptype and job_type == "i2v"):
+                args.append(handle_file(params["image_path"]) if params.get("image_path") else None)
+            elif "video" in label and job_type == "extend":
+                args.append(handle_file(params["video_path"]) if params.get("video_path") else None)
+            elif "prompt" in label or "text" in label:
+                args.append(params.get("prompt", ""))
+            elif "resolution" in label or "size" in label:
+                args.append(params.get("resolution", 512))
+            elif "second" in label or "duration" in label:
+                args.append(params.get("seconds_per_scene", 3))
+            elif "scene" in label or "count" in label:
+                args.append(params.get("scene_count", 1))
+            else:
+                args.append(p.get("parameter_default"))
+        return client.predict(*args, api_name=chosen)
+
+    await progress_cb(stage="processing", message="Esperando ZeroGPU...", progress=40)
+    result = await asyncio.to_thread(_sync)
     await progress_cb(stage="complete", message="HF Space respondió", progress=100)
 
-    # gradio results may be a path/dict/tuple. Normalise.
-    video_path = result if isinstance(result, str) else (result.get("video") if isinstance(result, dict) else result[0])
-    return {"video_url": video_path, "meta": {"engine": "hf_space", "raw": str(result)[:500]}}
+    # Normalise result
+    if isinstance(result, str):
+        video_path = result
+    elif isinstance(result, dict):
+        video_path = result.get("video") or result.get("url") or next(iter(result.values()), "")
+    elif isinstance(result, (list, tuple)) and result:
+        first = result[0]
+        video_path = first if isinstance(first, str) else (first.get("video") if isinstance(first, dict) else str(first))
+    else:
+        video_path = ""
+    return {"video_url": video_path, "meta": {"engine": "hf_space", "raw_type": type(result).__name__}}
 
+
+# ---------------------------------------------------------------------------
+# Local ComfyUI — real selfitcamera workflows
+# ---------------------------------------------------------------------------
 
 async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
-    """Submit a workflow to user's local ComfyUI server and poll for the result."""
-    base = config.comfyui_url.rstrip("/")
-    workflow = _build_comfyui_workflow(job_type, params)
-    client_id = uuid.uuid4().hex
+    base = config.comfyui_url
+    if not base:
+        raise RuntimeError("COMFYUI_URL no configurado")
 
-    await progress_cb(stage="queued", message="Enviando workflow a ComfyUI local...", progress=10)
-
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.post(f"{base}/prompt", json={"prompt": workflow, "client_id": client_id})
-        resp.raise_for_status()
-        prompt_id = resp.json().get("prompt_id")
-
-        # Poll history
-        for attempt in range(180):  # ~6 min max
-            await asyncio.sleep(2)
-            hist = await client.get(f"{base}/history/{prompt_id}")
-            if hist.status_code == 200 and hist.json():
-                data = hist.json()[prompt_id]
-                outputs = data.get("outputs", {})
-                # find video file in outputs
-                for node_id, out in outputs.items():
-                    if "gifs" in out or "videos" in out:
-                        files = out.get("gifs") or out.get("videos") or []
-                        if files:
-                            f = files[0]
-                            video_url = f"{base}/view?filename={f['filename']}&subfolder={f.get('subfolder', '')}&type={f.get('type', 'output')}"
-                            await progress_cb(stage="complete", message="ComfyUI completó", progress=100)
-                            return {"video_url": video_url, "meta": {"engine": "local_comfyui", "prompt_id": prompt_id}}
-                break
-            await progress_cb(stage="processing", message=f"Esperando ComfyUI ({attempt*2}s)...", progress=min(20 + attempt, 90))
-
-    raise RuntimeError("Timeout esperando ComfyUI (no se encontró video en outputs)")
-
-
-def _build_comfyui_workflow(job_type: str, params: dict) -> dict:
-    """Load workflow template from /app/backend/workflows/<job_type>.json and inject params.
-
-    The user can replace these JSON templates with their own uncensored workflows
-    (LoRAs, AnimateDiff, SVD-XT, etc.) without touching the Python code.
-    """
     template_path = Path(__file__).parent / "workflows" / f"{job_type}.json"
     if not template_path.exists():
-        raise FileNotFoundError(
-            f"No existe workflow template {template_path}. "
-            "Coloca tu JSON de ComfyUI (con tus LoRAs) en backend/workflows/"
-        )
+        raise FileNotFoundError(f"Workflow template no encontrado: {template_path}")
     workflow = json.loads(template_path.read_text())
-    # Best-effort injection of common slots so the template stays portable.
+
+    async with httpx.AsyncClient(timeout=120.0) as cli:
+        # 1. Upload image to ComfyUI input/ if i2v/extend
+        if job_type in {"i2v", "extend"} and params.get("image_path"):
+            await progress_cb(stage="uploading", message="Subiendo imagen a ComfyUI...", progress=8)
+            uploaded_name = await _comfy_upload_image(cli, base, params["image_path"])
+            _inject_image(workflow, uploaded_name)
+        if job_type == "extend" and params.get("video_path"):
+            await progress_cb(stage="uploading", message="Subiendo video a ComfyUI...", progress=10)
+            uploaded_video = await _comfy_upload_image(cli, base, params["video_path"])  # same endpoint
+            _inject_video(workflow, uploaded_video)
+
+        # 2. Inject prompt(s) + LoRA params
+        prompts = params.get("prompts") or [params.get("prompt", "")]
+        prompts = [p for p in prompts if p and p.strip()]
+        if prompts:
+            _inject_prompts(workflow, prompts)
+        if params.get("lora_name"):
+            _inject_lora(workflow, params["lora_name"], float(params.get("lora_strength", 1.0)))
+        _randomize_seeds(workflow)
+
+        # 3. Submit
+        client_id = uuid.uuid4().hex
+        await progress_cb(stage="queued", message="Workflow enviado a ComfyUI", progress=15)
+        try:
+            resp = await cli.post(f"{base}/prompt", json={"prompt": workflow, "client_id": client_id})
+            resp.raise_for_status()
+        except httpx.HTTPStatusError as e:
+            body = e.response.text[:500]
+            raise RuntimeError(f"ComfyUI /prompt error {e.response.status_code}: {body}") from e
+        prompt_id = resp.json().get("prompt_id")
+        if not prompt_id:
+            raise RuntimeError(f"ComfyUI no devolvió prompt_id: {resp.text[:300]}")
+
+        # 4. Poll history (and queue position for nicer progress)
+        last_pct = 15
+        for attempt in range(360):  # ~12 min max
+            await asyncio.sleep(2)
+            hist = await cli.get(f"{base}/history/{prompt_id}")
+            if hist.status_code == 200 and hist.json().get(prompt_id):
+                data = hist.json()[prompt_id]
+                outputs = data.get("outputs", {})
+                video_url = _extract_video_url(base, outputs)
+                if video_url:
+                    await progress_cb(stage="complete", message="ComfyUI completó", progress=100)
+                    return {"video_url": video_url,
+                            "meta": {"engine": "local_comfyui", "prompt_id": prompt_id,
+                                     "comfyui_url": base, "outputs_nodes": list(outputs.keys())}}
+                if data.get("status", {}).get("status_str") == "error":
+                    msgs = data.get("status", {}).get("messages", [])
+                    raise RuntimeError(f"ComfyUI error: {msgs}")
+
+            # Show queue position while waiting
+            try:
+                q = await cli.get(f"{base}/queue")
+                if q.status_code == 200:
+                    qd = q.json()
+                    running = len(qd.get("queue_running", []))
+                    pending = len(qd.get("queue_pending", []))
+                    last_pct = min(90, last_pct + 1)
+                    await progress_cb(
+                        stage="processing",
+                        message=f"Generando · cola: {running} en curso, {pending} pendientes",
+                        progress=last_pct,
+                    )
+            except Exception:
+                pass
+
+    raise RuntimeError("Timeout esperando ComfyUI (12 min sin salida)")
+
+
+async def _comfy_upload_image(cli: httpx.AsyncClient, base: str, local_path: str) -> str:
+    fname = Path(local_path).name
+    with open(local_path, "rb") as fh:
+        files = {"image": (fname, fh, "application/octet-stream")}
+        data = {"overwrite": "true"}
+        r = await cli.post(f"{base}/upload/image", files=files, data=data)
+        r.raise_for_status()
+    return r.json().get("name", fname)
+
+
+def _extract_video_url(base: str, outputs: dict) -> str:
+    for _node_id, out in outputs.items():
+        for key in ("gifs", "videos", "images"):
+            files = out.get(key) or []
+            for f in files:
+                if isinstance(f, dict) and f.get("filename"):
+                    if key == "images" and not f["filename"].lower().endswith((".mp4", ".webm", ".mov", ".gif")):
+                        continue
+                    return f"{base}/view?filename={f['filename']}&subfolder={f.get('subfolder', '')}&type={f.get('type', 'output')}"
+    return ""
+
+
+# ---------------------------------------------------------------------------
+# Workflow mutation helpers
+# ---------------------------------------------------------------------------
+
+def _inject_image(workflow: dict, filename: str) -> None:
     for node in workflow.values():
-        inputs = node.get("inputs", {})
-        if "text" in inputs and node.get("class_type", "").startswith("CLIPTextEncode"):
-            inputs["text"] = params.get("prompt", inputs["text"])
-        if "image" in inputs and job_type == "i2v" and params.get("image_path"):
-            inputs["image"] = params["image_path"]
-    return workflow
+        if node.get("class_type") == "LoadImage":
+            node["inputs"]["image"] = filename
+
+
+def _inject_video(workflow: dict, filename: str) -> None:
+    for node in workflow.values():
+        if node.get("class_type") in {"VHS_LoadVideo", "LoadVideo"}:
+            node["inputs"]["video"] = filename
+
+
+def _inject_prompts(workflow: dict, prompts: list[str]) -> None:
+    """Inject user prompts into CLIPTextEncode nodes (positive only).
+
+    Strategy: collect positive nodes (title doesn't contain 'Negative'),
+    sort by node id, and replace text in order. Last prompt fills any extras.
+    """
+    positives: list[tuple[str, dict]] = []
+    for node_id, node in workflow.items():
+        if node.get("class_type") == "CLIPTextEncode":
+            title = (node.get("_meta", {}).get("title", "") or "").lower()
+            if "negative" in title:
+                continue
+            positives.append((node_id, node))
+    positives.sort(key=lambda x: x[0])
+    if not positives:
+        return
+    for i, (_id, node) in enumerate(positives):
+        text = prompts[min(i, len(prompts) - 1)]
+        if text:
+            node["inputs"]["text"] = text
+
+
+def _inject_lora(workflow: dict, lora_name: str, strength: float) -> None:
+    for node in workflow.values():
+        ct = node.get("class_type", "")
+        if "LoraLoader" in ct or "Lora Loader" in ct:
+            inputs = node.get("inputs", {})
+            if "lora_name" in inputs:
+                inputs["lora_name"] = lora_name
+            if "strength_model" in inputs:
+                inputs["strength_model"] = strength
+            if "strength_clip" in inputs:
+                inputs["strength_clip"] = strength
+            if "strength" in inputs:
+                inputs["strength"] = strength
+
+
+def _randomize_seeds(workflow: dict) -> None:
+    for node in workflow.values():
+        ct = node.get("class_type", "")
+        inp = node.get("inputs", {})
+        if "Seed" in ct or "seed" in inp:
+            # Only randomise if it's currently -1 (auto) or 0
+            cur = inp.get("seed")
+            if cur in (-1, 0, None):
+                inp["seed"] = random.randint(1, 2**31 - 1)

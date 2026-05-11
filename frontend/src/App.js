@@ -21,6 +21,7 @@ function EngineBadge({ status, onClick }) {
     const color = mode === "hf_space" ? "var(--hf)" : mode === "local_comfyui" ? "var(--local)" : "var(--proc)";
     const Icon = mode === "hf_space" ? Cloud : mode === "local_comfyui" ? Cpu : Sparkles;
     const label = mode === "hf_space" ? "HF SPACE" : mode === "local_comfyui" ? "COMFYUI LOCAL" : "MOCK DEMO";
+    const latency = status.latency_ms;
 
     return (
         <button
@@ -32,6 +33,7 @@ function EngineBadge({ status, onClick }) {
                 color,
             }}
             data-testid="engine-badge"
+            title={status.detail}
         >
             <span
                 className={`inline-block w-1.5 h-1.5 rounded-full ${status.connected ? "pulse-dot" : ""}`}
@@ -39,6 +41,14 @@ function EngineBadge({ status, onClick }) {
             />
             <Icon size={12} />
             <span>{label}</span>
+            {status.connected && typeof latency === "number" && latency > 0 && (
+                <span style={{ color: "var(--text-muted)" }} data-testid="engine-latency">
+                    · {latency}ms
+                </span>
+            )}
+            {!status.connected && (
+                <span style={{ color: "var(--err)" }}>· OFFLINE</span>
+            )}
         </button>
     );
 }
@@ -93,7 +103,7 @@ export default function App() {
     useEffect(() => {
         refreshStatus();
         refreshJobs();
-        const t = setInterval(refreshStatus, 30000);
+        const t = setInterval(refreshStatus, 8000);
         return () => clearInterval(t);
     }, []);
 
