@@ -1,0 +1,148 @@
+{
+  "theme": {
+    "mode": "dark",
+    "supports_light_mode": true,
+    "archetype": "Swiss & High-Contrast (Adapted for Professional Workstation)",
+    "vibe": "Cinematic, Professional, Minimalist, Media-First",
+    "colors": {
+      "dark": {
+        "background": "#000000",
+        "surface": "#0a0a0a",
+        "surface_elevated": "#141414",
+        "border": "#27272a",
+        "text_primary": "#ffffff",
+        "text_secondary": "#a1a1aa",
+        "text_muted": "#52525b",
+        "accent_primary": "#ffffff",
+        "accent_primary_foreground": "#000000",
+        "status_hf": "#3b82f6",
+        "status_local": "#10b981",
+        "status_processing": "#f59e0b"
+      },
+      "light": {
+        "background": "#f4f4f5",
+        "surface": "#ffffff",
+        "surface_elevated": "#f8f8f8",
+        "border": "#e5e5e5",
+        "text_primary": "#09090b",
+        "text_secondary": "#71717a",
+        "text_muted": "#a1a1aa",
+        "accent_primary": "#09090b",
+        "accent_primary_foreground": "#ffffff",
+        "status_hf": "#2563eb",
+        "status_local": "#059669",
+        "status_processing": "#d97706"
+      }
+    },
+    "typography": {
+      "font_heading": "Outfit, sans-serif",
+      "font_body": "Manrope, sans-serif",
+      "font_mono": "JetBrains Mono, monospace",
+      "hierarchy": {
+        "h1": "text-2xl font-semibold tracking-tight",
+        "h2": "text-lg font-medium",
+        "label": "text-xs font-mono uppercase tracking-widest text-muted-foreground",
+        "body": "text-sm"
+      }
+    },
+    "spacing": {
+      "layout_padding": "p-4",
+      "panel_gap": "gap-4",
+      "element_gap": "gap-3"
+    },
+    "surfaces": {
+      "panels": "border border-zinc-800/50 bg-zinc-950/50 backdrop-blur-xl rounded-xl",
+      "inputs": "bg-zinc-900 border border-zinc-800 rounded-lg focus:ring-1 focus:ring-zinc-400",
+      "buttons": "rounded-lg font-medium transition-all"
+    }
+  },
+  "layout_architecture": {
+    "structure": "3-column fluid layout (h-screen, overflow-hidden)",
+    "left_sidebar": {
+      "width": "w-16 md:w-20",
+      "role": "Global Navigation (Brand logo, Home, Gallery, Settings, Theme Toggle)"
+    },
+    "center_canvas": {
+      "role": "Media Player & Generation Queue",
+      "layout": "Flex column, taking remaining width. Video player occupies main area, queue/progress at the bottom.",
+      "visuals": "Zero borders, dark cinematic background."
+    },
+    "right_sidebar": {
+      "width": "w-80 lg:w-96",
+      "role": "Generation Controls & Settings",
+      "features": [
+        "Engine Status Badge (HF Space vs Local ComfyUI)",
+        "Tabs (Img2Vid, Text2Vid, Extend)",
+        "Scrollable parameters form",
+        "Sticky 'Generar' button at bottom"
+      ]
+    },
+    "bottom_gallery": {
+      "role": "Video Gallery / History grid (collapsible or persistent strip at the bottom of the center canvas)"
+    }
+  },
+  "key_components": {
+    "engine_status_badge": {
+      "style": "Small pill, flex items-center gap-2, px-2 py-1 rounded-full text-xs font-mono border",
+      "hf_active": "border-blue-900/50 bg-blue-950/20 text-blue-400 (pulsing dot)",
+      "local_active": "border-green-900/50 bg-green-950/20 text-green-400 (pulsing dot)"
+    },
+    "aspect_ratio_chips": {
+      "style": "Grid of 4 aspect ratios (1:1, 16:9, 9:16, 4:3), selectable.",
+      "active_state": "bg-white text-black border-transparent",
+      "inactive_state": "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white"
+    },
+    "generation_button": {
+      "style": "w-full py-4 text-sm font-semibold rounded-lg shadow-lg relative overflow-hidden",
+      "idle": "bg-white text-black hover:bg-zinc-200",
+      "processing": "bg-amber-500 text-black cursor-wait (animated glowing border or progress bar overlay)"
+    },
+    "prompt_textarea": {
+      "style": "min-h-[100px] font-mono text-sm resize-none bg-zinc-900 border-zinc-800",
+      "features": "Multi-scene prompt rows for Text2Vid (add/remove scenes)"
+    },
+    "gallery_item": {
+      "style": "group relative aspect-video rounded-lg overflow-hidden bg-zinc-900 border border-zinc-800",
+      "hover_overlay": "absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center gap-2 transition-opacity",
+      "actions": "Play, Download, Delete, Copy Prompt (icon buttons)"
+    }
+  },
+  "media_assets": {
+    "images": [
+      {
+        "url": "https://images.pexels.com/photos/8474984/pexels-photo-8474984.jpeg",
+        "category": "gallery_placeholder_1",
+        "description": "Sci-fi landscape, used for gallery thumbnails or text-to-video demo"
+      },
+      {
+        "url": "https://images.pexels.com/photos/8474812/pexels-photo-8474812.jpeg",
+        "category": "gallery_placeholder_2",
+        "description": "Astronauts walking, used for gallery thumbnails"
+      }
+    ],
+    "icons": {
+      "library": "lucide-react",
+      "instructions": "Use lucide-react for all standard icons. Use pure clean lines."
+    }
+  },
+  "animations": {
+    "queue_progress": "Smooth width transition on progress bar, pulsing opacity on current stage indicator.",
+    "hover_states": "translate-y-[-2px] shadow-lg for cards/buttons, subtle opacity fades for overlays.",
+    "tabs": "Framer motion layoutId for active tab background indicator."
+  },
+  "instructions_to_main_agent": [
+    "Build a 3-column app layout: Left Nav (w-16), Center Canvas (flex-1), Right Sidebar (w-96). Use `h-screen` and `overflow-hidden`.",
+    "Implement the theme toggle (Dark/Light). Map the colors carefully using Tailwind CSS variables or direct classes based on standard zinc/slate palettes. Dark mode is default.",
+    "The right sidebar must contain a top header with the 'Génesis' brand and the Engine Status Badge (HF Space vs Local ComfyUI toggle).",
+    "Below the header, implement Tabs: 'Img2Vid', 'Text2Vid', 'Extend'.",
+    "Img2Vid Tab: Image upload area, Prompt textarea, Model selector, Duration slider, Aspect ratio chips (1:1, 16:9, 9:16, 4:3), Quality selector (384/512/720).",
+    "Text2Vid Tab: Multi-scene prompt interface (allow 1-4 rows), seconds per scene (3-5).",
+    "Video Extend Tab: Upload video to continue.",
+    "Center Canvas: Large video player or 'waiting' placeholder. Below it, a live generation queue with progress bar and stage indicator.",
+    "Gallery: A grid/strip of recent videos with hover actions (Play, Download, Delete, Copy-prompt, Re-generate).",
+    "Use standard HTML+Tailwind or Shadcn UI (heavily customized for a dark, borderless, cinematic feel).",
+    "Include 'data-testid' on all interactive elements (buttons, inputs, tabs).",
+    "Ensure the UI is in Spanish as requested (e.g., 'Generar', 'Historial', 'Ajustes', 'Calidad').",
+    "Install and use 'Outfit', 'Manrope', and 'JetBrains Mono' from Google Fonts."
+  ]
+}
