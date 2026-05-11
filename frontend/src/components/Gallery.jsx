@@ -30,7 +30,7 @@ export default function Gallery({ jobs, onDelete, onSelect, onCopyPrompt, select
                         data-testid={`gallery-item-${j.id}`}
                     >
                         {url ? (
-                            <video src={url} muted className="w-full h-full object-cover" />
+                            <video src={url} muted preload="metadata" playsInline className="w-full h-full object-cover" />
                         ) : (
                             <div className="w-full h-full flex items-center justify-center text-xs" style={{ color: "var(--text-faint)" }}>
                                 {j.status === "running" ? `${j.progress}%` : j.status}
