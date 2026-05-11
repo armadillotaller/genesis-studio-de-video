@@ -52,6 +52,14 @@ class EngineConfig:
             "available_modes": ["mock", "hf_space", "local_comfyui"],
         }
 
+    def load_from(self, doc: dict) -> None:
+        if not doc:
+            return
+        self.mode = doc.get("mode", self.mode)
+        self.hf_space_id = doc.get("hf_space_id", self.hf_space_id)
+        self.hf_token = doc.get("hf_token") or self.hf_token
+        self.comfyui_url = doc.get("comfyui_url") or self.comfyui_url
+
     def update(self, mode=None, hf_token=None, comfyui_url=None, hf_space_id=None) -> None:
         if mode and mode in {"mock", "hf_space", "local_comfyui"}:
             self.mode = mode
@@ -65,10 +73,6 @@ class EngineConfig:
 
 config = EngineConfig()
 
-
-# ---------------------------------------------------------------------------
-# Health / connectivity
-# ---------------------------------------------------------------------------
 
 async def check_connection() -> dict:
     t0 = time.perf_counter()
@@ -109,6 +113,36 @@ async def check_connection() -> dict:
             return {"mode": "local_comfyui", "connected": False, "detail": str(e)[:120], "latency_ms": int((time.perf_counter() - t0) * 1000)}
 
     return {"mode": config.mode, "connected": False, "detail": "modo desconocido", "latency_ms": 0}
+
+
+async def list_models() -> dict:
+    """Query ComfyUI's /object_info for LoRA / checkpoint / VAE lists."""
+    if config.mode != "local_comfyui" or not config.comfyui_url:
+        return {"loras": [], "checkpoints": [], "vaes": [], "ipadapters": [],
+                "note": "Solo disponible en modo local_comfyui"}
+    out = {"loras": [], "checkpoints": [], "vaes": [], "ipadapters": []}
+    queries = {
+        "loras": ("LoraLoader", "lora_name"),
+        "checkpoints": ("CheckpointLoaderSimple", "ckpt_name"),
+        "vaes": ("VAELoader", "vae_name"),
+        "ipadapters": ("IPAdapterModelLoader", "ipadapter_file"),
+    }
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as cli:
+            for key, (node_cls, input_key) in queries.items():
+                try:
+                    r = await cli.get(f"{config.comfyui_url}/object_info/{node_cls}")
+                    if r.status_code != 200:
+                        continue
+                    node_info = r.json().get(node_cls, {})
+                    values = node_info.get("input", {}).get("required", {}).get(input_key, [[]])[0]
+                    if isinstance(values, list):
+                        out[key] = values
+                except Exception:
+                    continue
+    except Exception as e:
+        out["error"] = str(e)
+    return out
 
 
 # ---------------------------------------------------------------------------
