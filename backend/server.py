@@ -62,6 +62,8 @@ class GenerateI2VRequest(BaseModel):
     scene_count: int = 1
     aspect_ratio: str = "auto"
     model: str = "OmniVideo"
+    lora_name: Optional[str] = None
+    lora_strength: float = 1.0
 
 
 class GenerateT2VRequest(BaseModel):
@@ -71,6 +73,8 @@ class GenerateT2VRequest(BaseModel):
     scene_count: int = 1
     aspect_ratio: str = "16:9"
     model: str = "OmniVideo"
+    lora_name: Optional[str] = None
+    lora_strength: float = 1.0
 
 
 class GenerateExtendRequest(BaseModel):
@@ -78,6 +82,8 @@ class GenerateExtendRequest(BaseModel):
     prompt: str = ""
     seconds_per_scene: int = 3
     model: str = "OmniVideo"
+    lora_name: Optional[str] = None
+    lora_strength: float = 1.0
 
 
 class JobOut(BaseModel):
@@ -163,6 +169,10 @@ async def root():
 
 @api.get("/engine/config")
 async def get_engine_config():
+    # Load persisted config on every read so hot-reloads don't lose state
+    doc = await db.engine_config.find_one({"_id": "singleton"}, {"_id": 0})
+    if doc:
+        engines.config.load_from(doc)
     return engines.config.to_dict()
 
 
@@ -174,13 +184,34 @@ async def update_engine_config(payload: EngineConfigUpdate):
         comfyui_url=payload.comfyui_url,
         hf_space_id=payload.hf_space_id,
     )
+    # Persist so it survives backend reloads
+    doc = {
+        "mode": engines.config.mode,
+        "hf_space_id": engines.config.hf_space_id,
+        "hf_token": engines.config.hf_token,
+        "comfyui_url": engines.config.comfyui_url,
+    }
+    await db.engine_config.update_one({"_id": "singleton"}, {"$set": doc}, upsert=True)
     return engines.config.to_dict()
 
 
 @api.get("/engine/status")
 async def engine_status():
+    # Also reload from DB in case another worker updated it
+    doc = await db.engine_config.find_one({"_id": "singleton"}, {"_id": 0})
+    if doc:
+        engines.config.load_from(doc)
     status = await engines.check_connection()
     return {**status, **engines.config.to_dict()}
+
+
+@api.get("/engine/models")
+async def engine_models():
+    """List available LoRAs, checkpoints and VAEs on the connected ComfyUI."""
+    doc = await db.engine_config.find_one({"_id": "singleton"}, {"_id": 0})
+    if doc:
+        engines.config.load_from(doc)
+    return await engines.list_models()
 
 
 # ---------------------------------------------------------------------------

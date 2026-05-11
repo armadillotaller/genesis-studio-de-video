@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { api, absUrl } from "../lib/api";
 import { Upload, X, Plus, Image as ImageIcon, Wand2, Film } from "lucide-react";
+import LoraPicker from "./LoraPicker";
 
 const ASPECT_RATIOS = [
     { id: "auto", label: "Auto" },
@@ -41,6 +42,8 @@ export function Img2VidPanel({ onSubmit, submitting }) {
     const [scenes, setScenes] = useState(1);
     const [aspect, setAspect] = useState("auto");
     const [model, setModel] = useState("OmniVideo");
+    const [loraName, setLoraName] = useState("");
+    const [loraStrength, setLoraStrength] = useState(1.0);
     const fileRef = useRef();
 
     async function handleFile(e) {
@@ -68,6 +71,8 @@ export function Img2VidPanel({ onSubmit, submitting }) {
             scene_count: scenes,
             aspect_ratio: aspect,
             model,
+            lora_name: loraName || undefined,
+            lora_strength: loraStrength,
         });
     }
 
@@ -159,6 +164,17 @@ export function Img2VidPanel({ onSubmit, submitting }) {
                 <input type="range" min={1} max={4} value={scenes} onChange={(e) => setScenes(+e.target.value)} data-testid="i2v-scenes" />
             </div>
 
+            <div>
+                <div className="label mb-2">LoRA (opcional)</div>
+                <LoraPicker
+                    value={loraName}
+                    strength={loraStrength}
+                    onChange={setLoraName}
+                    onStrengthChange={setLoraStrength}
+                    testid="i2v-lora"
+                />
+            </div>
+
             <button
                 className="btn btn-primary w-full"
                 disabled={!image || submitting}
@@ -177,6 +193,8 @@ export function Text2VidPanel({ onSubmit, submitting }) {
     const [seconds, setSeconds] = useState(3);
     const [aspect, setAspect] = useState("16:9");
     const [model, setModel] = useState("OmniVideo");
+    const [loraName, setLoraName] = useState("");
+    const [loraStrength, setLoraStrength] = useState(1.0);
 
     function update(i, v) { const a = [...prompts]; a[i] = v; setPrompts(a); }
     function addScene() { if (prompts.length < 4) setPrompts([...prompts, ""]); }
@@ -242,10 +260,21 @@ export function Text2VidPanel({ onSubmit, submitting }) {
                 <input type="range" min={2} max={5} value={seconds} onChange={(e) => setSeconds(+e.target.value)} data-testid="t2v-seconds" />
             </div>
 
+            <div>
+                <div className="label mb-2">LoRA (opcional)</div>
+                <LoraPicker
+                    value={loraName}
+                    strength={loraStrength}
+                    onChange={setLoraName}
+                    onStrengthChange={setLoraStrength}
+                    testid="t2v-lora"
+                />
+            </div>
+
             <button
                 className="btn btn-primary w-full"
                 disabled={!prompts.some((p) => p.trim()) || submitting}
-                onClick={() => onSubmit({ prompts: prompts.filter((p) => p.trim()), resolution, seconds_per_scene: seconds, scene_count: prompts.length, aspect_ratio: aspect, model })}
+                onClick={() => onSubmit({ prompts: prompts.filter((p) => p.trim()), resolution, seconds_per_scene: seconds, scene_count: prompts.length, aspect_ratio: aspect, model, lora_name: loraName || undefined, lora_strength: loraStrength })}
                 data-testid="t2v-generate"
             >
                 {submitting ? "Generando..." : "Generar video"}

@@ -35,37 +35,53 @@ user must replace with their own (with LoRAs / AnimateDiff / SVD-XT etc.)
 
 ## What's implemented (2026-05-11)
 - 3-column Komiko-style studio UI (dark default + light theme toggle)
-- 3 generation panels: Img2Vid (upload + prompt + aspect ratio chips + resolution + duration + scenes), Text2Vid (1-4 scene multi-prompt), Video Extend
-- Engine config dialog with mode selector (mock / hf_space / local_comfyui), HF token field, ComfyUI URL field, live connectivity check
-- Job queue with live stage / progress polling
+- 3 generation panels: Img2Vid (upload + prompt + aspect ratio + resolution + duration + scenes + **LoRA picker with search & strength slider**), Text2Vid (1-4 scene multi-prompt + LoRA), Video Extend
+- Engine config dialog with mode selector (mock / hf_space / local_comfyui), HF token field, ComfyUI URL field, live connectivity check, **latency badge**
+- **Persistent engine config in MongoDB** (`engine_config` collection, singleton doc) — survives hot reloads
+- Job queue with live stage / progress polling, queue position shown for local ComfyUI
 - Gallery strip with play / download / copy prompt / delete actions
-- MongoDB persistence for jobs
-- Mock engine that simulates 5 stages over ~6s and returns sample videos so the full UX is exercisable without external services
-- HF Space integration ready (`gradio_client.predict(api_name="/generate_i2v"...)`) — user provides HF_TOKEN
-- Local ComfyUI integration ready (POST /prompt + poll /history/{id}) — user provides COMFYUI_URL and replaces workflow JSON placeholders
+- **Real selfitcamera workflows downloaded** (`video_i2v_api.json`, `video_t2v_api.json`, `video_v2v_api.json`) in `/app/backend/workflows/`
+- **Workflow injection** in `engines.py` `_generate_comfyui`:
+   - Image upload to ComfyUI `/upload/image` before submitting workflow
+   - Prompt injection into `CLIPTextEncode` positive nodes (preserves negatives)
+   - Video file injection into `VHS_LoadVideo` for extend mode
+   - LoRA injection into `LoraLoader` nodes if present
+   - Seed randomisation (replaces -1/0 with random ints)
+   - Polls `/history/{prompt_id}` for output video URL
+- `GET /api/engine/models` lists LoRAs / Checkpoints / VAEs / IPAdapters via ComfyUI `/object_info`
+- Mock engine retained for offline UI testing (simulates 5 stages over ~6s)
+- Backend tests 13/13 ✅
 
-## Backend tests
-13/13 passed (iteration_1). Engine reset to `mock` after suite.
-File: `/app/backend/tests/backend_test.py`
+## Connected user environment (verified 2026-05-11)
+- ComfyUI 0.6.0 on Windows, PyTorch 2.9.1 + CUDA 13.0
+- GPU: Quadro RTX 4000 · 8GB VRAM (7GB free) · 32GB RAM
+- 194 LoRAs detected · 16 checkpoints · 7 VAEs (incl. `wan_2.1_vae`, `wan2.2_vae`)
+- 1 CLIP text encoder: `umt5_xxl_fp8_e4m3fn_scaled.safetensors` (Wan-compatible)
+- Custom nodes present: OmniVideo Painter*, UnetLoaderGGUF, VHS, rgthree, IPAdapter, ImageBatchMulti, FindPerfectResolution
+- **Missing for selfitcamera workflows**: GGUF Unet models (0 detected) — needs Wan 2.1/2.2 I2V GGUF Q4 (~6-8GB) for 8GB VRAM
+- Tunnel URL (active during session): https://plant-trademark-industry-meters.trycloudflare.com (Cloudflare quick tunnels are ephemeral — re-issue per session)
 
-## Prioritized backlog
-### P1
-- Replace placeholder workflows in `backend/workflows/*.json` with real ComfyUI export from `selfitcamera/ComfyUIVideo/workflows`
-- Verify exact `api_name` strings of the HF Space (depends on Gradio app definition) — may need a `client.view_api()` step when HF_TOKEN is provided
-- Stream progress over WebSocket instead of polling (smoother stage updates)
+## P1 — Required for the user to run a real generation locally
+1. Download a GGUF Unet that fits 8GB VRAM. Recommended:
+   - `https://huggingface.co/city96/Wan2.1-I2V-14B-480P-gguf` → file `wan2.1-i2v-14b-480p-Q4_K_M.gguf` (~6GB)
+   - Place in `D:\ComfyUI_Portable\ComfyUI\models\unet\`
+2. Verify the path is picked up by `UnetLoaderGGUF` (refresh `/object_info`).
+3. Re-issue the cloudflared tunnel and update the URL in Génesis (engine dialog).
 
-### P2
-- Cancel in-flight job button (test agent noted: delete only removes record)
-- Authentication (currently public)
-- Persisted favorites / collections in gallery
-- Custom LoRA picker per generation (UI for ComfyUI mode)
-- File size limit on uploads
+## Backlog (prioritized)
+### P1 (next iteration)
+- Actually verify a real generation succeeds against user's ComfyUI once they download a GGUF model
+- Better resolution-to-model auto-mapping (since 8GB → 480p only)
+- Workflow auto-detection (which `class_type` to substitute if model missing)
+
+### P2 (significant features — separate workstreams)
+- **Story Narrator**: LLM (Gemini/GPT) that splits a long story into N scene prompts → would need integration with Emergent LLM key
+- **Frame-stitching multi-clip**: take last frames of clip A → seed clip B (requires server-side ffmpeg + extension of extend workflow)
+- **IPAdapter face slot**: upload 3-10 reference images → inject into IPAdapter nodes for character consistency
+- **TTS + lip-sync**: Edge-TTS / XTTS for voiceover + SadTalker/Wav2Lip muxing — would need additional Python deps + GPU on user's side
+- **Preset shelf**: save (prompt + LoRA + seed) tuples as reusable recipes
+- **Cancel running job** (cleans queue on ComfyUI side)
 - Migrate from `@app.on_event` to FastAPI lifespan
-
-### P3
-- Re-generate-with-same-params button on gallery items
-- Side-by-side compare two generations
-- Export gallery as ZIP
 
 ## Notes for the user
 - "Uncensored" generation requires the **local_comfyui** mode pointing to the user's own ComfyUI with their preferred uncensored checkpoints/LoRAs. Cloud providers (HF / fal / Sora) enforce content policy.
