@@ -268,29 +268,31 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
     if not template_path.exists():
         raise FileNotFoundError(f"Workflow template no encontrado: {template_path}")
     workflow = json.loads(template_path.read_text())
+    # Remove _comment field if present (ComfyUI rejects unknown keys)
+    workflow.pop("_comment", None)
 
     async with httpx.AsyncClient(timeout=120.0) as cli:
-        # 0. Discover available models so we can adapt the workflow to what the user has
         models = await _fetch_models(cli, base)
-        _adapt_unet_loaders(workflow, models, params)
 
-        # 1. Upload image to ComfyUI input/ if i2v/extend
-        if job_type in {"i2v", "extend"} and params.get("image_path"):
+        # 1. Upload media to ComfyUI input/ if i2v/extend
+        if job_type in {"i2v"} and params.get("image_path"):
             await progress_cb(stage="uploading", message="Subiendo imagen a ComfyUI...", progress=8)
-            uploaded_name = await _comfy_upload_image(cli, base, params["image_path"])
-            _inject_image(workflow, uploaded_name)
+            uploaded = await _comfy_upload_image(cli, base, params["image_path"])
+            _inject_image(workflow, uploaded)
         if job_type == "extend" and params.get("video_path"):
             await progress_cb(stage="uploading", message="Subiendo video a ComfyUI...", progress=10)
-            uploaded_video = await _comfy_upload_image(cli, base, params["video_path"])
-            _inject_video(workflow, uploaded_video)
+            uploaded = await _comfy_upload_image(cli, base, params["video_path"])
+            _inject_video(workflow, uploaded)
 
-        # 2. Inject prompt(s) + LoRA + seeds
+        # 2. Inject prompt(s) + LoRA(s) + model + resolution + seeds
         prompts = params.get("prompts") or [params.get("prompt", "")]
         prompts = [p for p in prompts if p and p.strip()]
         if prompts:
             _inject_prompts(workflow, prompts)
-        if params.get("lora_name"):
-            _inject_lora(workflow, params["lora_name"], float(params.get("lora_strength", 1.0)))
+        _inject_resolution(workflow, params)
+        _inject_model(workflow, params, models)
+        _inject_loras(workflow, params)
+        _adapt_unet_loaders(workflow, models, params)  # legacy fallback if user has UnetLoaderGGUF
         _randomize_seeds(workflow)
 
         # 3. Submit
@@ -377,6 +379,8 @@ def _adapt_unet_loaders(workflow: dict, models: dict, params: dict) -> None:
     diffusion_models = models.get("diffusion_models", []) or []
 
     for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
         ct = node.get("class_type", "")
         if ct != "UnetLoaderGGUF":
             continue
@@ -472,59 +476,163 @@ def _extract_video_url(base: str, outputs: dict) -> str:
 
 def _inject_image(workflow: dict, filename: str) -> None:
     for node in workflow.values():
-        if node.get("class_type") == "LoadImage":
+        if isinstance(node, dict) and node.get("class_type") == "LoadImage":
             node["inputs"]["image"] = filename
 
 
 def _inject_video(workflow: dict, filename: str) -> None:
     for node in workflow.values():
-        if node.get("class_type") in {"VHS_LoadVideo", "LoadVideo"}:
+        if isinstance(node, dict) and node.get("class_type") in {"VHS_LoadVideo", "LoadVideo", "VHS_LoadVideoPath"}:
             node["inputs"]["video"] = filename
 
 
 def _inject_prompts(workflow: dict, prompts: list[str]) -> None:
-    """Inject user prompts into CLIPTextEncode nodes (positive only).
+    """Inject prompts into BOTH old CLIPTextEncode positives AND WanVideoTextEncode.
 
-    Strategy: collect positive nodes (title doesn't contain 'Negative'),
-    sort by node id, and replace text in order. Last prompt fills any extras.
+    For multi-scene prompts: joins with newlines as a single positive prompt
+    (WanVideoTextEncode takes a single string). The previous per-scene routing
+    was specific to selfitcamera's PainterLongVideo node.
     """
-    positives: list[tuple[str, dict]] = []
-    for node_id, node in workflow.items():
-        if node.get("class_type") == "CLIPTextEncode":
-            title = (node.get("_meta", {}).get("title", "") or "").lower()
-            if "negative" in title:
-                continue
-            positives.append((node_id, node))
-    positives.sort(key=lambda x: x[0])
-    if not positives:
+    full = "\n".join(p for p in prompts if p and p.strip())
+    if not full:
         return
-    for i, (_id, node) in enumerate(positives):
-        text = prompts[min(i, len(prompts) - 1)]
-        if text:
-            node["inputs"]["text"] = text
 
-
-def _inject_lora(workflow: dict, lora_name: str, strength: float) -> None:
     for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
         ct = node.get("class_type", "")
-        if "LoraLoader" in ct or "Lora Loader" in ct:
-            inputs = node.get("inputs", {})
-            if "lora_name" in inputs:
-                inputs["lora_name"] = lora_name
-            if "strength_model" in inputs:
-                inputs["strength_model"] = strength
-            if "strength_clip" in inputs:
-                inputs["strength_clip"] = strength
-            if "strength" in inputs:
-                inputs["strength"] = strength
+        if ct == "WanVideoTextEncode":
+            node["inputs"]["positive_prompt"] = full
+        elif ct == "CLIPTextEncode":
+            title = (node.get("_meta", {}).get("title", "") or "").lower()
+            if "negative" not in title:
+                node["inputs"]["text"] = full
+
+
+def _inject_resolution(workflow: dict, params: dict) -> None:
+    """Map UI resolution (384/512/720/1024) to width/height honouring aspect ratio.
+
+    Wan 2.2 native is 832x480 (16:9). We snap to multiples of 16.
+    """
+    ar = params.get("aspect_ratio", "16:9")
+    short_side = int(params.get("resolution", 480))
+    # Wan's 5B native is 480p; we clamp the short side accordingly
+    if short_side > 720:
+        short_side = 720
+    seconds = int(params.get("seconds_per_scene", 2))
+    # Wan uses ~16 fps, 33 frames ≈ 2s; 49 ≈ 3s; 65 ≈ 4s
+    num_frames = {1: 17, 2: 33, 3: 49, 4: 65, 5: 81}.get(seconds, 33)
+
+    ratio_map = {
+        "1:1":   (1, 1),
+        "16:9":  (16, 9),
+        "9:16":  (9, 16),
+        "4:3":   (4, 3),
+        "auto":  (16, 9),
+    }
+    rw, rh = ratio_map.get(ar, (16, 9))
+    if rw >= rh:
+        h = short_side
+        w = int(round(short_side * rw / rh))
+    else:
+        w = short_side
+        h = int(round(short_side * rh / rw))
+    # Snap to /16
+    w = (w // 16) * 16
+    h = (h // 16) * 16
+
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        ct = node.get("class_type", "")
+        if ct in {"WanVideoImageToVideoEncode", "WanVideoEmptyEmbeds",
+                  "WanVideoVACEEncode", "WanVideoImageClipEncode"}:
+            inp = node.setdefault("inputs", {})
+            if "width" in inp:
+                inp["width"] = w
+            if "height" in inp:
+                inp["height"] = h
+            if "num_frames" in inp:
+                inp["num_frames"] = num_frames
+            if "generation_width" in inp:
+                inp["generation_width"] = w
+            if "generation_height" in inp:
+                inp["generation_height"] = h
+
+
+def _inject_model(workflow: dict, params: dict, models: dict) -> None:
+    """If user passed unet/unet_high override, point WanVideoModelLoader to it.
+
+    Falls back to the workflow's default model. If that default isn't in the
+    user's diffusion_models list, picks `wan2.2_ti2v_5B_fp16` if present.
+    """
+    override = params.get("unet") or params.get("unet_high")
+    diffusion_models = models.get("diffusion_models", []) or []
+
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        if node.get("class_type") != "WanVideoModelLoader":
+            continue
+        inp = node.setdefault("inputs", {})
+        current = inp.get("model", "")
+        target = override or current
+        # If target isn't on disk, fall back to ti2v_5B or first available
+        if target not in diffusion_models and diffusion_models:
+            preferred = next((m for m in diffusion_models if "ti2v_5b" in m.lower() or "ti2v" in m.lower()), None)
+            target = preferred or diffusion_models[0]
+        if target:
+            inp["model"] = target
+
+
+def _inject_loras(workflow: dict, params: dict) -> None:
+    """Inject up to 5 LoRAs into WanVideoLoraSelectMulti (preferred)
+    or fall back to a single WanVideoLoraSelect / LoraLoader.
+    """
+    loras_list = params.get("loras")  # optional list of {name, strength}
+    if not loras_list:
+        if params.get("lora_name"):
+            loras_list = [{"name": params["lora_name"],
+                           "strength": float(params.get("lora_strength", 1.0))}]
+    if not loras_list:
+        return
+
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        ct = node.get("class_type", "")
+        if ct == "WanVideoLoraSelectMulti":
+            inp = node.setdefault("inputs", {})
+            for i in range(5):
+                if i < len(loras_list):
+                    inp[f"lora_{i}"] = loras_list[i]["name"]
+                    inp[f"strength_{i}"] = float(loras_list[i].get("strength", 1.0))
+                else:
+                    inp[f"lora_{i}"] = "none"
+                    inp[f"strength_{i}"] = 1.0
+            return
+        if ct == "WanVideoLoraSelect":
+            node["inputs"]["lora"] = loras_list[0]["name"]
+            node["inputs"]["strength"] = float(loras_list[0].get("strength", 1.0))
+            return
+        if "LoraLoader" in ct:
+            inp = node.setdefault("inputs", {})
+            inp["lora_name"] = loras_list[0]["name"]
+            s = float(loras_list[0].get("strength", 1.0))
+            for k in ("strength", "strength_model", "strength_clip"):
+                if k in inp:
+                    inp[k] = s
+            return
+
 
 
 def _randomize_seeds(workflow: dict) -> None:
     for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
         ct = node.get("class_type", "")
         inp = node.get("inputs", {})
         if "Seed" in ct or "seed" in inp:
-            # Only randomise if it's currently -1 (auto) or 0
             cur = inp.get("seed")
             if cur in (-1, 0, None):
                 inp["seed"] = random.randint(1, 2**31 - 1)
