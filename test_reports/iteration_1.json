@@ -1,0 +1,38 @@
+{
+  "summary": "Backend-only testing of Génesis (Omni-Video-Factory inspired) video generation API. All 13 pytest cases passed against the public REACT_APP_BACKEND_URL covering root metadata, engine status/config (with persistence + mode switching), file upload (PNG accepted, .exe rejected with 400), full i2v/t2v/extend generation in mock mode (jobs polled to completion with valid GoogleAPIs sample video URLs), jobs listing in descending order, and job deletion with subsequent 404. Engine was reset to 'mock' at the end of the suite.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/jobs/{id} (DELETE)", "issue": "Deletes the DB record but does not clean up the background generation task; an in-flight job may still continue running in the background after delete (no UPDATE failures because Mongo update_one on missing doc is a no-op). Not blocking but worth a follow-up cancel mechanism."},
+      {"endpoint": "/api/upload", "issue": "No file size limit enforced; large uploads could consume disk. Also returns absolute server filesystem path in 'path' field which is internal info — fine for local but consider stripping in prod."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py: app.add_middleware(CORSMiddleware, ...) is added AFTER app.include_router(api). FastAPI applies middleware globally regardless of order so this works today, but conventional ordering is to add middleware before mounting routers — recommend moving the CORSMiddleware block above app.include_router(api) for clarity.",
+    "server.py uses deprecated FastAPI '@app.on_event(\"shutdown\")' — should migrate to the lifespan context manager (FastAPI >=0.93).",
+    "engines.config is process-local in-memory state; if multiple uvicorn workers are ever used, /api/engine/config updates won't be visible across workers. Persist to MongoDB or document the single-worker assumption.",
+    "/api/upload returns local absolute filesystem path ('path' field). Frontend doesn't need it; safer to drop or hide behind a debug flag.",
+    "_run_generation logs 'Job %s failed' but the error string returned to the client via 'message'/'error' is raw exception text — fine for dev, consider sanitizing for prod.",
+    "engines._generate_hf normalisation `result[0]` will raise if result is a non-indexable type — add explicit branching/typing. Not exercised in mock mode but a latent issue."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py (new)"
+  ],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "skipped"},
+  "test_credentials": "N/A (no auth)",
+  "seed_data_creation": "Test data created via API and prefixed with TEST_genesis; deletion test removes one job. Other test-created jobs remain in DB (gallery). Engine reset to 'mock' at end.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "All backend endpoints verified end-to-end against the public preview URL. Mock engine takes ~6-7s per job (5 stages × 1.2s). Polling implemented with 40s timeout in tests. hf_space mode was only verified for config persistence — no real HF call was made because HF_TOKEN is absent. local_comfyui mode also not exercised (no COMFYUI_URL). Re-run via: `cd /app && python -m pytest backend/tests/backend_test.py -v`.",
+  "rca of the issue": "No bugs found; nothing to RCA."
+}
