@@ -64,6 +64,8 @@ class GenerateI2VRequest(BaseModel):
     model: str = "OmniVideo"
     lora_name: Optional[str] = None
     lora_strength: float = 1.0
+    unet_high: Optional[str] = None
+    unet_low: Optional[str] = None
 
 
 class GenerateT2VRequest(BaseModel):
@@ -75,6 +77,8 @@ class GenerateT2VRequest(BaseModel):
     model: str = "OmniVideo"
     lora_name: Optional[str] = None
     lora_strength: float = 1.0
+    unet_high: Optional[str] = None
+    unet_low: Optional[str] = None
 
 
 class GenerateExtendRequest(BaseModel):
@@ -84,6 +88,8 @@ class GenerateExtendRequest(BaseModel):
     model: str = "OmniVideo"
     lora_name: Optional[str] = None
     lora_strength: float = 1.0
+    unet_high: Optional[str] = None
+    unet_low: Optional[str] = None
 
 
 class JobOut(BaseModel):

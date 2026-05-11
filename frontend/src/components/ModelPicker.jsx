@@ -1,13 +1,32 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { X, Search, Sparkles } from "lucide-react";
+import { X, Search, Sparkles, Box } from "lucide-react";
 
 /**
- * LoraPicker — fetches available LoRAs from connected ComfyUI and lets the user
- * pick one + strength. Returns null in onChange when cleared.
+ * ModelPicker — generic picker for any ComfyUI model list.
+ *
+ * Props:
+ *   kind          → key in /api/engine/models (e.g. "loras", "diffusion_models")
+ *   value         → current selected filename (string)
+ *   onChange      → (filename) => void
+ *   strength      → optional, when present renders a slider
+ *   onStrengthChange
+ *   strengthRange → [min, max, step] tuple, defaults to [0, 2, 0.05]
+ *   label         → user-visible label
+ *   testid        → base testid
  */
-export default function LoraPicker({ value, strength, onChange, onStrengthChange, testid = "lora" }) {
-    const [loras, setLoras] = useState([]);
+export default function ModelPicker({
+    kind,
+    value,
+    onChange,
+    strength,
+    onStrengthChange,
+    strengthRange = [0, 2, 0.05],
+    label = "Modelo",
+    testid = "model",
+    icon: IconCmp = Box,
+}) {
+    const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(false);
     const [query, setQuery] = useState("");
     const [open, setOpen] = useState(false);
@@ -18,22 +37,22 @@ export default function LoraPicker({ value, strength, onChange, onStrengthChange
         setLoading(true);
         api.get("/engine/models").then((r) => {
             if (!alive) return;
-            const list = r.data.loras || [];
-            setLoras(list);
+            const list = r.data[kind] || [];
+            setItems(list);
             setAvailable(list.length > 0);
         }).catch(() => setAvailable(false))
         .finally(() => alive && setLoading(false));
         return () => { alive = false; };
-    }, []);
+    }, [kind]);
 
     const filtered = query
-        ? loras.filter((l) => l.toLowerCase().includes(query.toLowerCase())).slice(0, 50)
-        : loras.slice(0, 50);
+        ? items.filter((l) => l.toLowerCase().includes(query.toLowerCase())).slice(0, 80)
+        : items.slice(0, 80);
 
     if (!available && !loading) {
         return (
             <div className="text-xs p-3 rounded-lg" style={{ background: "var(--surface-2)", color: "var(--text-muted)" }} data-testid={`${testid}-unavailable`}>
-                Conecta ComfyUI Local para ver tus LoRAs.
+                Conecta ComfyUI Local para ver {label.toLowerCase()}.
             </div>
         );
     }
@@ -48,8 +67,8 @@ export default function LoraPicker({ value, strength, onChange, onStrengthChange
                     data-testid={`${testid}-trigger`}
                 >
                     <span className="truncate flex items-center gap-2">
-                        <Sparkles size={11} style={{ color: value ? "var(--local)" : "var(--text-muted)" }} />
-                        {value || (loading ? "Cargando LoRAs..." : `Selecciona LoRA (${loras.length})`)}
+                        <IconCmp size={11} style={{ color: value ? "var(--local)" : "var(--text-muted)" }} />
+                        {value || (loading ? `Cargando ${label.toLowerCase()}...` : `Auto (${items.length} disponibles)`)}
                     </span>
                     {value && (
                         <span
@@ -69,7 +88,7 @@ export default function LoraPicker({ value, strength, onChange, onStrengthChange
                         style={{
                             background: "var(--surface)",
                             border: "1px solid var(--border)",
-                            maxHeight: 260,
+                            maxHeight: 280,
                         }}
                     >
                         <div className="p-2 sticky top-0" style={{ background: "var(--surface)", borderBottom: "1px solid var(--border)" }}>
@@ -105,14 +124,15 @@ export default function LoraPicker({ value, strength, onChange, onStrengthChange
                 )}
             </div>
 
-            {value && (
+            {value && strength !== undefined && onStrengthChange && (
                 <div>
                     <div className="flex justify-between mb-1">
-                        <span className="label">Fuerza LoRA</span>
+                        <span className="label">Fuerza</span>
                         <span className="font-mono text-xs">{strength.toFixed(2)}</span>
                     </div>
                     <input
-                        type="range" min={0} max={2} step={0.05}
+                        type="range"
+                        min={strengthRange[0]} max={strengthRange[1]} step={strengthRange[2]}
                         value={strength}
                         onChange={(e) => onStrengthChange(+e.target.value)}
                         data-testid={`${testid}-strength`}

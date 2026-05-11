@@ -116,16 +116,21 @@ async def check_connection() -> dict:
 
 
 async def list_models() -> dict:
-    """Query ComfyUI's /object_info for LoRA / checkpoint / VAE lists."""
+    """Query ComfyUI's /object_info for available models from common folders."""
     if config.mode != "local_comfyui" or not config.comfyui_url:
         return {"loras": [], "checkpoints": [], "vaes": [], "ipadapters": [],
+                "diffusion_models": [], "gguf_unets": [], "clip_models": [],
                 "note": "Solo disponible en modo local_comfyui"}
-    out = {"loras": [], "checkpoints": [], "vaes": [], "ipadapters": []}
+    out = {"loras": [], "checkpoints": [], "vaes": [], "ipadapters": [],
+           "diffusion_models": [], "gguf_unets": [], "clip_models": []}
     queries = {
-        "loras": ("LoraLoader", "lora_name"),
-        "checkpoints": ("CheckpointLoaderSimple", "ckpt_name"),
-        "vaes": ("VAELoader", "vae_name"),
-        "ipadapters": ("IPAdapterModelLoader", "ipadapter_file"),
+        "loras":            ("LoraLoader",              "lora_name"),
+        "checkpoints":      ("CheckpointLoaderSimple",  "ckpt_name"),
+        "vaes":             ("VAELoader",               "vae_name"),
+        "ipadapters":       ("IPAdapterModelLoader",    "ipadapter_file"),
+        "diffusion_models": ("UNETLoader",              "unet_name"),
+        "gguf_unets":       ("UnetLoaderGGUF",          "unet_name"),
+        "clip_models":      ("CLIPLoader",              "clip_name"),
     }
     try:
         async with httpx.AsyncClient(timeout=15.0) as cli:
@@ -265,6 +270,10 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
     workflow = json.loads(template_path.read_text())
 
     async with httpx.AsyncClient(timeout=120.0) as cli:
+        # 0. Discover available models so we can adapt the workflow to what the user has
+        models = await _fetch_models(cli, base)
+        _adapt_unet_loaders(workflow, models, params)
+
         # 1. Upload image to ComfyUI input/ if i2v/extend
         if job_type in {"i2v", "extend"} and params.get("image_path"):
             await progress_cb(stage="uploading", message="Subiendo imagen a ComfyUI...", progress=8)
@@ -272,10 +281,10 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             _inject_image(workflow, uploaded_name)
         if job_type == "extend" and params.get("video_path"):
             await progress_cb(stage="uploading", message="Subiendo video a ComfyUI...", progress=10)
-            uploaded_video = await _comfy_upload_image(cli, base, params["video_path"])  # same endpoint
+            uploaded_video = await _comfy_upload_image(cli, base, params["video_path"])
             _inject_video(workflow, uploaded_video)
 
-        # 2. Inject prompt(s) + LoRA params
+        # 2. Inject prompt(s) + LoRA + seeds
         prompts = params.get("prompts") or [params.get("prompt", "")]
         prompts = [p for p in prompts if p and p.strip()]
         if prompts:
@@ -291,15 +300,15 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             resp = await cli.post(f"{base}/prompt", json={"prompt": workflow, "client_id": client_id})
             resp.raise_for_status()
         except httpx.HTTPStatusError as e:
-            body = e.response.text[:500]
+            body = e.response.text[:600]
             raise RuntimeError(f"ComfyUI /prompt error {e.response.status_code}: {body}") from e
         prompt_id = resp.json().get("prompt_id")
         if not prompt_id:
             raise RuntimeError(f"ComfyUI no devolvió prompt_id: {resp.text[:300]}")
 
-        # 4. Poll history (and queue position for nicer progress)
+        # 4. Poll history
         last_pct = 15
-        for attempt in range(360):  # ~12 min max
+        for attempt in range(360):  # ~12 min
             await asyncio.sleep(2)
             hist = await cli.get(f"{base}/history/{prompt_id}")
             if hist.status_code == 200 and hist.json().get(prompt_id):
@@ -315,7 +324,6 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                     msgs = data.get("status", {}).get("messages", [])
                     raise RuntimeError(f"ComfyUI error: {msgs}")
 
-            # Show queue position while waiting
             try:
                 q = await cli.get(f"{base}/queue")
                 if q.status_code == 200:
@@ -332,6 +340,108 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                 pass
 
     raise RuntimeError("Timeout esperando ComfyUI (12 min sin salida)")
+
+
+async def _fetch_models(cli: httpx.AsyncClient, base: str) -> dict:
+    """Fetch available model lists in parallel (LoRA + Unet + GGUF unet + checkpoints)."""
+    out = {"diffusion_models": [], "gguf_unets": [], "loras": [], "checkpoints": []}
+    queries = {
+        "diffusion_models": ("UNETLoader", "unet_name"),
+        "gguf_unets":       ("UnetLoaderGGUF", "unet_name"),
+        "loras":            ("LoraLoader", "lora_name"),
+        "checkpoints":      ("CheckpointLoaderSimple", "ckpt_name"),
+    }
+    for key, (node_cls, input_key) in queries.items():
+        try:
+            r = await cli.get(f"{base}/object_info/{node_cls}")
+            if r.status_code == 200:
+                vals = r.json().get(node_cls, {}).get("input", {}).get("required", {}).get(input_key, [[]])[0]
+                if isinstance(vals, list):
+                    out[key] = vals
+        except Exception:
+            continue
+    return out
+
+
+def _adapt_unet_loaders(workflow: dict, models: dict, params: dict) -> None:
+    """If the workflow uses UnetLoaderGGUF nodes pointing to files not on disk,
+    swap them in-place to UNETLoader using the user's safetensors equivalents.
+
+    Strategy:
+      - For each UnetLoaderGGUF node: read its title (HIGH / LOW / single)
+      - Pick the best matching diffusion_models file by name keywords
+      - If user has explicit overrides in params['unet_high']/['unet_low']/['unet'], use them
+      - Replace class_type to UNETLoader and inputs to {unet_name, weight_dtype}
+    """
+    gguf_unets = models.get("gguf_unets", []) or []
+    diffusion_models = models.get("diffusion_models", []) or []
+
+    for node in workflow.values():
+        ct = node.get("class_type", "")
+        if ct != "UnetLoaderGGUF":
+            continue
+        current = node.get("inputs", {}).get("unet_name", "")
+        title = (node.get("_meta", {}).get("title", "") or "").lower()
+
+        # If the referenced GGUF already exists on user's disk, keep it
+        if current and current in gguf_unets:
+            continue
+
+        # Find role: high noise / low noise / single
+        role = "high" if "high" in title else "low" if "low" in title else "single"
+        chosen = _pick_diffusion_model(diffusion_models, role, params)
+        if not chosen:
+            # No replacement found — leave as-is so error from ComfyUI is descriptive
+            continue
+
+        node["class_type"] = "UNETLoader"
+        node["inputs"] = {"unet_name": chosen, "weight_dtype": params.get("weight_dtype", "default")}
+        logger.info("Adapted UnetLoaderGGUF[%s] → UNETLoader(%s) [role=%s]",
+                    node.get("_meta", {}).get("title", "?"), chosen, role)
+
+
+def _pick_diffusion_model(diffusion_models: list[str], role: str, params: dict) -> Optional[str]:
+    """Pick a Wan-family model from diffusion_models matching the role.
+
+    role ∈ {"high", "low", "single"}. Explicit overrides via params win.
+    """
+    if role == "high" and params.get("unet_high"):
+        return params["unet_high"]
+    if role == "low" and params.get("unet_low"):
+        return params["unet_low"]
+    if params.get("unet"):
+        return params["unet"]
+
+    # Auto-detection by filename keywords
+    def score(name: str) -> int:
+        n = name.lower()
+        s = 0
+        if role == "high" and "high" in n:
+            s += 100
+        if role == "low" and "low" in n:
+            s += 100
+        if role == "single" and ("ti2v" in n or "5b" in n):
+            s += 50
+        if "wan2.2" in n or "wan22" in n:
+            s += 30
+        if "t2v" in n or "i2v" in n or "ti2v" in n:
+            s += 10
+        if "fun_camera" in n or "animate" in n or "fun_control" in n or "fun_inpaint" in n:
+            s -= 30
+        # Prefer smaller variants for typical 8GB cards
+        if "5b" in n:
+            s += 5
+        if "fp8" in n:
+            s += 3
+        if "bf16" in n:
+            s += 1
+        return s
+
+    if not diffusion_models:
+        return None
+    ranked = sorted(diffusion_models, key=score, reverse=True)
+    best = ranked[0]
+    return best if score(best) > 0 else (ranked[0] if ranked else None)
 
 
 async def _comfy_upload_image(cli: httpx.AsyncClient, base: str, local_path: str) -> str:
