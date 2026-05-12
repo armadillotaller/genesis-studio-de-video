@@ -1,0 +1,29 @@
+Verificación deduplicación LoRA (post-cuarentena / post-borrado duplicados)
+================================================================================
+Fecha verificación (UTC aprox.): 2026-05-12 — generado por revisión automática del workspace.
+
+Qué se comprobó
+----------------
+1) Biblioteca madre Génesis (no debe perderse):
+   Ruta: backend/data/loras/library  →  D:\ARMADILLO VIDEO STUDIO\genesis-studio-de-video\backend\data\loras\library
+   Resultado: 299 archivos en carpeta (biblioteca conservada).
+
+2) Orígenes externos (muestra):
+   - D:\ComfyUI_Portable\ComfyUI\models\loras  →  0 archivos .safetensors/.pt/.ckpt (carpeta sin esos modelos; coherente con haber movido/borrado duplicados).
+   - D:\IA_PROYECTOS\stable-diffusion-webui\models\Lora  →  1 archivo modelo (el externo único que no tenía equivalente SHA en Génesis en el informe apply).
+   - Bajo D:\ComfyUI_Portable\ComfyUI\models (recursivo): 29 archivos .safetensors/.pt/.ckpt restantes (otras subcarpetas, p. ej. ipadapter; pueden ser añadidos tras la cuarentena o no coincidir con el barrido previo según estado del disco).
+
+3) Cuarentena D:\GENESIS_LORA_DELETE_CANDIDATES\
+   - Carpeta reports/: informes dry-run y apply (CSV/JSON) presentes.
+   - Carpeta files/: vacía o inexistente en esta comprobación → los 333 duplicados movidos en apply ya no están en cuarentena (eliminación definitiva de esas copias en disco; la copia canónica sigue en Génesis).
+
+Conclusión
+----------
+- La biblioteca del proyecto (Génesis) sigue siendo la copia de referencia (299 entradas en disco).
+- Los duplicados externos ya no están en sus rutas originales (ej. loras vacía de modelos).
+- Si se vació files/ en cuarentena, el espacio liberado corresponde a borrar las copias en cuarentena; Génesis no se tocó en esa operación.
+
+Referencias
+-----------
+- Script cuarentena: tools/lora_external_duplicate_quarantine.py
+- Informe apply (ejemplo de sesión documentada): D:\GENESIS_LORA_DELETE_CANDIDATES\reports\external_duplicate_scan_apply_20260512_144335.csv
