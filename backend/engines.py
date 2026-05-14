@@ -23,6 +23,17 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
+
+def _disable_hf_offline_mode() -> None:
+    """The desktop app must be allowed to reach HF when HF Space mode is selected."""
+    for key in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_DATASETS_OFFLINE"):
+        if os.environ.get(key):
+            logger.warning("Disabling %s for HF Space generation", key)
+            os.environ.pop(key, None)
+
+
+_disable_hf_offline_mode()
+
 SAMPLE_VIDEOS = [
     "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
     "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
@@ -41,6 +52,7 @@ class EngineConfig:
         self.mode: str = os.environ.get("ENGINE_MODE", "mock")
         self.hf_space_id: str = os.environ.get("HF_SPACE_ID", "FrameAI4687/Omni-Video-Factory")
         self.hf_token: Optional[str] = os.environ.get("HF_TOKEN") or None
+        self.hf_api_name: Optional[str] = (os.environ.get("GENESIS_HF_API_NAME") or "").strip() or None
         self.comfyui_url: Optional[str] = os.environ.get("COMFYUI_URL") or None
 
     def to_dict(self) -> dict:
@@ -48,6 +60,7 @@ class EngineConfig:
             "mode": self.mode,
             "hf_space_id": self.hf_space_id,
             "has_hf_token": bool(self.hf_token),
+            "hf_api_name": self.hf_api_name or "",
             "comfyui_url": self.comfyui_url or "",
             "available_modes": ["mock", "hf_space", "local_comfyui"],
         }
@@ -59,8 +72,11 @@ class EngineConfig:
         self.hf_space_id = doc.get("hf_space_id", self.hf_space_id)
         self.hf_token = doc.get("hf_token") or self.hf_token
         self.comfyui_url = doc.get("comfyui_url") or self.comfyui_url
+        if "hf_api_name" in doc:
+            raw = doc.get("hf_api_name")
+            self.hf_api_name = str(raw).strip() if raw else None
 
-    def update(self, mode=None, hf_token=None, comfyui_url=None, hf_space_id=None) -> None:
+    def update(self, mode=None, hf_token=None, comfyui_url=None, hf_space_id=None, hf_api_name=None) -> None:
         if mode and mode in {"mock", "hf_space", "local_comfyui"}:
             self.mode = mode
         if hf_token is not None:
@@ -69,6 +85,8 @@ class EngineConfig:
             self.comfyui_url = (comfyui_url.rstrip("/") if comfyui_url else None) or None
         if hf_space_id:
             self.hf_space_id = hf_space_id
+        if hf_api_name is not None:
+            self.hf_api_name = hf_api_name.strip() or None
 
 
 config = EngineConfig()
@@ -159,11 +177,15 @@ async def generate(job_type: str, params: dict, progress_cb) -> dict:
     logger.info("Generation job_type=%s mode=%s", job_type, mode)
 
     if mode == "hf_space":
-        try:
-            return await _generate_hf(job_type, params, progress_cb)
-        except Exception as e:
-            logger.exception("HF Space failed, fallback mock")
-            return await _generate_mock(job_type, params, progress_cb, note=f"Fallback mock (HF error: {e})")
+        out = await _generate_hf(job_type, params, progress_cb)
+        url = (out.get("video_url") or "").strip()
+        if not url:
+            raise RuntimeError(
+                "Hugging Face respondió pero no hay URL de vídeo reconocible. "
+                "En Motor → HF, rellena «Ruta API Gradio» con el endpoint exacto del Space (como en la pestaña API de Gradio), "
+                "o revisa la consola del backend."
+            )
+        return out
 
     if mode == "local_comfyui":
         return await _generate_comfyui(job_type, params, progress_cb)
@@ -192,67 +214,172 @@ async def _generate_mock(job_type, params, progress_cb, note="Motor mock") -> di
 
 
 # ---------------------------------------------------------------------------
-# HuggingFace Space (dynamic endpoint discovery)
+# HuggingFace Space (gradio_client)
 # ---------------------------------------------------------------------------
 
+
+def _extract_hf_video_url(result: Any) -> str:
+    if result is None:
+        return ""
+    if isinstance(result, str):
+        s = result.strip()
+        return s if s else ""
+    if isinstance(result, dict):
+        for k in ("video", "url", "path", "name", "data", "value", "file"):
+            v = result.get(k)
+            if isinstance(v, str) and v.strip():
+                return v.strip()
+            if v is not None and not isinstance(v, (int, float, bool)):
+                inner = _extract_hf_video_url(v)
+                if inner:
+                    return inner
+        for v in result.values():
+            if isinstance(v, (dict, list, tuple)) or hasattr(v, "path"):
+                inner = _extract_hf_video_url(v)
+                if inner:
+                    return inner
+        return ""
+    if isinstance(result, (list, tuple)):
+        for item in result:
+            inner = _extract_hf_video_url(item)
+            if inner:
+                return inner
+        return ""
+    pa = getattr(result, "path", None)
+    if isinstance(pa, str) and pa.strip():
+        return pa.strip()
+    ua = getattr(result, "url", None)
+    if isinstance(ua, str) and ua.strip():
+        return ua.strip()
+    return ""
+
+
+def _pick_hf_endpoint(named: dict, job_type: str, forced: Optional[str]) -> str:
+    if forced:
+        f = forced.strip()
+        if f in named:
+            return f
+        for k in named:
+            if k.rstrip("/") == f.rstrip("/") or k.endswith(f.split("/")[-1]):
+                return k
+        logger.warning("hf_api_name=%r no coincide con ningún endpoint; uso heurística", f)
+    token_map = {
+        "i2v": ["i2v", "img2vid", "image2video", "image_to", "image2vid"],
+        "t2v": ["t2v", "text2vid", "text2video", "txt2vid", "text_to"],
+        "extend": ["extend", "v2v", "video2video", "continue", "vid2vid"],
+    }
+    toks = token_map.get(job_type, [])
+    for ep_name in named:
+        low = ep_name.lower()
+        if any(tok in low for tok in toks):
+            return ep_name
+    if named:
+        return next(iter(named))
+    raise RuntimeError("HF Space no expone named_endpoints (¿Space apagado o en arranque?)")
+
+
+def _build_hf_args(sig: list, job_type: str, params: dict, handle_file_fn) -> list[Any]:
+    image_path = params.get("image_path")
+    video_path = params.get("video_path")
+    prompt = (params.get("prompt") or "").strip()
+    args: list[Any] = []
+
+    for p in sig:
+        pname = (p.get("parameter_name") or "").strip()
+        label = (p.get("label") or "").strip()
+        default = p.get("parameter_default")
+        combined = f"{pname} {label}".lower()
+        ptype = ""
+        t = p.get("python_type") or p.get("type")
+        if isinstance(t, dict):
+            ptype = str(t.get("type", "")).lower()
+        elif isinstance(t, str):
+            ptype = t.lower()
+        blob = f"{combined} {ptype}"
+
+        val: Any = None
+        if job_type == "i2v" and image_path:
+            if any(x in blob for x in ("image", "img", "photo", "frame", "reference", "filepath")):
+                val = handle_file_fn(image_path)
+        if val is None and job_type == "extend" and video_path:
+            if any(x in blob for x in ("video", "mp4", "clip", "movie", "filepath")):
+                val = handle_file_fn(video_path)
+        if val is None and any(x in blob for x in ("prompt", "positive", "caption", "instruction")):
+            if "negative" not in blob:
+                val = prompt if prompt else default
+        if val is None and "negative" in blob:
+            val = params.get("negative_prompt") or default
+        if val is None and any(x in blob for x in ("resolution", "width", "height", "size")):
+            val = params.get("resolution", 512)
+        if val is None and any(x in blob for x in ("second", "duration", "length")):
+            val = params.get("seconds_per_scene", 3)
+            # Omni-Video-Factory currently exposes duration choices [3, 5].
+            # Normalize here too so old jobs/UI state cannot send unsupported values like 6.
+            try:
+                val = 5 if int(val) >= 4 else 3
+            except Exception:
+                val = 3
+        if val is None and "scene" in blob:
+            val = params.get("scene_count", 1)
+        if val is None:
+            val = default
+        args.append(val)
+
+    if job_type == "i2v" and image_path and sig:
+        img = handle_file_fn(image_path)
+        placed = False
+        for i, p in enumerate(sig):
+            key = f"{p.get('parameter_name', '')} {p.get('label', '')}".lower()
+            if any(x in key for x in ("image", "img", "photo", "frame", "input")):
+                args[i] = img
+                placed = True
+                break
+        if not placed:
+            args[0] = img
+
+    return args
+
+
 async def _generate_hf(job_type, params, progress_cb) -> dict:
-    await progress_cb(stage="queued", message="Conectando con HF Space ZeroGPU...", progress=5)
+    await progress_cb(stage="queued", message="Conectando con HF Space…", progress=5)
+    forced = config.hf_api_name
 
     def _sync() -> Any:
+        _disable_hf_offline_mode()
         from gradio_client import Client, handle_file  # noqa: WPS433
-        client = Client(config.hf_space_id, hf_token=config.hf_token)
-        api = client.view_api(return_format="dict")  # discovery
-        named = api.get("named_endpoints", {})
-        # Heuristic: pick endpoint whose name contains the job_type token
-        token_map = {"i2v": ["i2v", "image"], "t2v": ["t2v", "text"], "extend": ["extend", "v2v", "video"]}
-        chosen = None
-        for ep_name in named:
-            low = ep_name.lower()
-            if any(tok in low for tok in token_map.get(job_type, [])):
-                chosen = ep_name
-                break
-        if not chosen and named:
-            chosen = next(iter(named))
-        if not chosen:
-            raise RuntimeError("HF Space no expone endpoints accesibles")
 
-        # Build args positionally from the endpoint signature, falling back to defaults
-        sig = named[chosen].get("parameters", [])
-        args = []
-        for p in sig:
-            label = (p.get("label") or p.get("parameter_name") or "").lower()
-            ptype = (p.get("python_type", {}).get("type") or p.get("type") or "").lower()
-            if "image" in label or ("file" in ptype and job_type == "i2v"):
-                args.append(handle_file(params["image_path"]) if params.get("image_path") else None)
-            elif "video" in label and job_type == "extend":
-                args.append(handle_file(params["video_path"]) if params.get("video_path") else None)
-            elif "prompt" in label or "text" in label:
-                args.append(params.get("prompt", ""))
-            elif "resolution" in label or "size" in label:
-                args.append(params.get("resolution", 512))
-            elif "second" in label or "duration" in label:
-                args.append(params.get("seconds_per_scene", 3))
-            elif "scene" in label or "count" in label:
-                args.append(params.get("scene_count", 1))
-            else:
-                args.append(p.get("parameter_default"))
+        # gradio_client ≥2.x usa el parámetro `token`, no `hf_token`
+        client = Client(config.hf_space_id, token=config.hf_token or None)
+        api = client.view_api(return_format="dict")
+        named = api.get("named_endpoints") or {}
+        if not named:
+            if api.get("unnamed_endpoints"):
+                raise RuntimeError(
+                    "Este Space solo publica unnamed_endpoints; hace falta fijar fn_index. "
+                    "Usa ComfyUI local o un Space con API nombrada en Gradio."
+                )
+            raise RuntimeError("No hay API Gradio (¿Space arrancando?). Espera 1–2 min y reintenta.")
+
+        chosen = _pick_hf_endpoint(named, job_type, forced)
+        sig = (named.get(chosen) or {}).get("parameters") or []
+        logger.info("HF predict space=%s job_type=%s api_name=%s n_params=%d", config.hf_space_id, job_type, chosen, len(sig))
+
+        args = _build_hf_args(sig, job_type, params, handle_file)
         return client.predict(*args, api_name=chosen)
 
-    await progress_cb(stage="processing", message="Esperando ZeroGPU...", progress=40)
-    result = await asyncio.to_thread(_sync)
-    await progress_cb(stage="complete", message="HF Space respondió", progress=100)
+    await progress_cb(stage="processing", message="Esperando al Space (ZeroGPU puede tardar)…", progress=30)
+    try:
+        result = await asyncio.wait_for(asyncio.to_thread(_sync), timeout=600.0)
+    except asyncio.TimeoutError as e:
+        raise RuntimeError("Tiempo de espera agotado (10 min) con Hugging Face.") from e
 
-    # Normalise result
-    if isinstance(result, str):
-        video_path = result
-    elif isinstance(result, dict):
-        video_path = result.get("video") or result.get("url") or next(iter(result.values()), "")
-    elif isinstance(result, (list, tuple)) and result:
-        first = result[0]
-        video_path = first if isinstance(first, str) else (first.get("video") if isinstance(first, dict) else str(first))
-    else:
-        video_path = ""
-    return {"video_url": video_path, "meta": {"engine": "hf_space", "raw_type": type(result).__name__}}
+    await progress_cb(stage="decode", message="Interpretando respuesta…", progress=92)
+    video_url = _extract_hf_video_url(result)
+    meta: dict[str, Any] = {"engine": "hf_space", "raw_type": type(result).__name__}
+    if not video_url:
+        meta["hint"] = repr(result)[:400]
+        logger.error("HF sin URL de vídeo. %s", meta["hint"])
+    return {"video_url": video_url, "meta": meta}
 
 
 # ---------------------------------------------------------------------------
@@ -284,15 +411,25 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             uploaded = await _comfy_upload_image(cli, base, params["video_path"])
             _inject_video(workflow, uploaded)
 
-        # 2. Inject prompt(s) + LoRA(s) + model + resolution + seeds
+        # 2a. Upload mask for sculptor
+        if job_type == "sculptor" and params.get("mask_path"):
+            await progress_cb(stage="uploading", message="Subiendo máscara a ComfyUI...", progress=12)
+            mask_uploaded = await _comfy_upload_image(cli, base, params["mask_path"])
+            _inject_mask(workflow, mask_uploaded)
+
+        # 2b. Inject prompt(s) + LoRA(s) + model + resolution + seeds
         prompts = params.get("prompts") or [params.get("prompt", "")]
         prompts = [p for p in prompts if p and p.strip()]
         if prompts:
             _inject_prompts(workflow, prompts)
+        if params.get("negative_prompt"):
+            _inject_negative_prompt(workflow, params["negative_prompt"])
         _inject_resolution(workflow, params)
         _inject_model(workflow, params, models)
         _inject_loras(workflow, params)
-        _adapt_unet_loaders(workflow, models, params)  # legacy fallback if user has UnetLoaderGGUF
+        _adapt_unet_loaders(workflow, models, params)
+        if params.get("denoise_strength") is not None:
+            _inject_denoise(workflow, float(params["denoise_strength"]))
         _randomize_seeds(workflow)
 
         # 3. Submit
@@ -478,6 +615,44 @@ def _inject_image(workflow: dict, filename: str) -> None:
     for node in workflow.values():
         if isinstance(node, dict) and node.get("class_type") == "LoadImage":
             node["inputs"]["image"] = filename
+
+
+def _inject_mask(workflow: dict, filename: str) -> None:
+    """Point the mask LoadImage node (title contains 'mask') to the uploaded mask file."""
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        ct = node.get("class_type", "")
+        title = (node.get("_meta", {}).get("title", "") or "").lower()
+        if ct == "LoadImage" and "mask" in title:
+            node["inputs"]["image"] = filename
+            return
+
+
+def _inject_negative_prompt(workflow: dict, neg: str) -> None:
+    if not neg:
+        return
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        ct = node.get("class_type", "")
+        if ct == "WanVideoTextEncode" and "negative_prompt" in node.get("inputs", {}):
+            node["inputs"]["negative_prompt"] = neg
+        elif ct == "CLIPTextEncode":
+            title = (node.get("_meta", {}).get("title", "") or "").lower()
+            if "negative" in title:
+                node["inputs"]["text"] = neg
+
+
+def _inject_denoise(workflow: dict, strength: float) -> None:
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        inp = node.get("inputs", {})
+        if "denoise_strength" in inp:
+            inp["denoise_strength"] = strength
+        if "denoise" in inp:
+            inp["denoise"] = strength
 
 
 def _inject_video(workflow: dict, filename: str) -> None:

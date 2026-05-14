@@ -1,0 +1,744 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, absUrl, formatAxiosDetail } from "../lib/api";
+import { saveLoraPack } from "../lib/genesisLoraPack";
+import {
+    BookOpen,
+    Brush,
+    FolderOpen,
+    GraduationCap,
+    Image as ImageIcon,
+    Loader2,
+    Play,
+    RefreshCw,
+    Trash2,
+    Upload,
+    Users,
+    Video,
+    Wand2,
+    X,
+} from "lucide-react";
+
+const STATUS_LABEL = {
+    solo_referencias: "Solo referencias",
+    dataset_preparado: "Dataset preparado",
+    entrenando: "Entrenando",
+    lora_listo: "LoRA listo",
+    error: "Error",
+    archivado: "Archivado",
+};
+
+const TYPES = [
+    { id: "person", label: "Persona" },
+    { id: "animal", label: "Animal" },
+    { id: "cartoon", label: "Caricatura / dibujo animado" },
+    { id: "creature", label: "Criatura" },
+    { id: "object", label: "Objeto / producto visual" },
+];
+
+/**
+ * Módulo Personajes: ficha maestra + dataset + fase Kohya + biblioteca.
+ * initialAppView: char_lib | char_create | lora_train (desde App / sidebar).
+ */
+export function CharactersWorkshop({
+    initialAppView = "char_lib",
+    onError,
+    onCreated,
+    onUseInVideo,
+    onUseInImage,
+    onNavigateView,
+}) {
+    const [main, setMain] = useState(() =>
+        initialAppView === "char_create" ? "create" : initialAppView === "lora_train" ? "train" : "library",
+    );
+    const [sub, setSub] = useState("ficha");
+    const [list, setList] = useState([]);
+    const [loadingList, setLoadingList] = useState(true);
+    const [selectedId, setSelectedId] = useState(null);
+    const [detail, setDetail] = useState(null);
+    const [loadingDetail, setLoadingDetail] = useState(false);
+
+    const [createName, setCreateName] = useState("");
+    const [createType, setCreateType] = useState("person");
+    const [createTrigger, setCreateTrigger] = useState("");
+    const [createNotesPhys, setCreateNotesPhys] = useState("");
+    const [createNotesStyle, setCreateNotesStyle] = useState("");
+    const [createPhotos, setCreatePhotos] = useState([]);
+    const [createBusy, setCreateBusy] = useState(false);
+
+    const [importPath, setImportPath] = useState("");
+    const [importBusy, setImportBusy] = useState(false);
+    const [repeat, setRepeat] = useState(50);
+    const [prepBusy, setPrepBusy] = useState(false);
+    const [trainBusy, setTrainBusy] = useState(false);
+    const [regBusy, setRegBusy] = useState(false);
+    const [kohyaStatus, setKohyaStatus] = useState(null);
+    const [trainMeta, setTrainMeta] = useState(null);
+    const [trainStatus, setTrainStatus] = useState(null);
+    const [trainSteps, setTrainSteps] = useState(2000);
+    const [outName, setOutName] = useState("");
+
+    useEffect(() => {
+        if (initialAppView === "char_create") setMain("create");
+        else if (initialAppView === "lora_train") setMain("train");
+        else setMain("library");
+    }, [initialAppView]);
+
+    const refreshList = useCallback(async () => {
+        setLoadingList(true);
+        try {
+            const r = await api.get("/characters");
+            setList(r.data);
+        } catch (e) {
+            onError?.(formatAxiosDetail(e));
+        } finally {
+            setLoadingList(false);
+        }
+    }, [onError]);
+
+    useEffect(() => {
+        refreshList();
+    }, [refreshList]);
+
+    const loadDetail = useCallback(
+        async (id) => {
+            if (!id) {
+                setDetail(null);
+                return;
+            }
+            setLoadingDetail(true);
+            try {
+                const r = await api.get(`/characters/${id}`);
+                setDetail(r.data);
+                if (!outName && r.data?.character_slug) setOutName(`lora_${r.data.character_slug}`);
+            } catch (e) {
+                onError?.(formatAxiosDetail(e));
+            } finally {
+                setLoadingDetail(false);
+            }
+        },
+        [onError, outName],
+    );
+
+    useEffect(() => {
+        if (selectedId) loadDetail(selectedId);
+    }, [selectedId, loadDetail]);
+
+    useEffect(() => {
+        api.get("/training/kohya-status")
+            .then((r) => setKohyaStatus(r.data))
+            .catch(() => setKohyaStatus(null));
+    }, []);
+
+    useEffect(() => {
+        if (main !== "train" || !selectedId || !detail || detail.status !== "entrenando") return;
+        const t = setInterval(async () => {
+            try {
+                const r = await api.get(`/characters/${selectedId}/training-status`);
+                setTrainStatus(r.data);
+                if (!r.data.process_running && r.data.newest_output_safetensors) {
+                    loadDetail(selectedId);
+                }
+            } catch {
+                /* ignore */
+            }
+        }, 3000);
+        return () => clearInterval(t);
+    }, [main, selectedId, detail?.status, loadDetail]); // eslint-disable-line react-hooks/exhaustive-deps -- poll solo cuando cambia estado de entrenamiento; `detail` entero reiniciaría el interval en cada PATCH
+
+    async function handleCreatePhotos(e) {
+        const files = [...(e.target.files || [])];
+        if (!files.length) return;
+        setCreateBusy(true);
+        try {
+            const results = await Promise.all(
+                files.map(async (f) => {
+                    const fd = new FormData();
+                    fd.append("file", f);
+                    const r = await api.post("/upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
+                    return { url: r.data.url, name: f.name };
+                }),
+            );
+            setCreatePhotos((prev) => [...prev, ...results]);
+        } catch (err) {
+            onError?.(formatAxiosDetail(err));
+        } finally {
+            setCreateBusy(false);
+        }
+    }
+
+    async function saveNewCharacter() {
+        const name = createName.trim();
+        if (!name) {
+            onError?.("Indica un nombre para la ficha.");
+            return;
+        }
+        setCreateBusy(true);
+        try {
+            const r = await api.post("/characters", {
+                name,
+                character_type: createType,
+                trigger_word: createTrigger.trim(),
+                notes_physical: createNotesPhys.trim(),
+                notes_style: createNotesStyle.trim(),
+                image_urls: createPhotos.map((p) => p.url),
+            });
+            onError?.(null);
+            setSelectedId(r.data.id);
+            setDetail(r.data);
+            setCreateName("");
+            setCreateTrigger("");
+            setCreateNotesPhys("");
+            setCreateNotesStyle("");
+            setCreatePhotos([]);
+            setCreateType("person");
+            setOutName(`lora_${r.data.character_slug}`);
+            await refreshList();
+            setMain("detail");
+            setSub("ficha");
+            onCreated?.(r.data);
+        } catch (err) {
+            onError?.(formatAxiosDetail(err));
+        } finally {
+            setCreateBusy(false);
+        }
+    }
+
+    async function patchFicha(patch) {
+        if (!selectedId) return;
+        try {
+            const r = await api.patch(`/characters/${selectedId}`, patch);
+            setDetail(r.data);
+            onError?.(null);
+            await refreshList();
+        } catch (e) {
+            onError?.(formatAxiosDetail(e));
+        }
+    }
+
+    async function doImport() {
+        if (!selectedId || !importPath.trim()) {
+            onError?.("Escribe la ruta local de la carpeta a importar.");
+            return;
+        }
+        setImportBusy(true);
+        try {
+            await api.post(`/characters/${selectedId}/import-folder`, { source_path: importPath.trim() });
+            onError?.(null);
+            setImportPath("");
+            await loadDetail(selectedId);
+            await refreshList();
+        } catch (e) {
+            onError?.(formatAxiosDetail(e));
+        } finally {
+            setImportBusy(false);
+        }
+    }
+
+    async function uploadToCharacter(e) {
+        const files = [...(e.target.files || [])];
+        if (!selectedId || !files.length) return;
+        const fd = new FormData();
+        files.forEach((f) => fd.append("files", f));
+        setImportBusy(true);
+        try {
+            await api.post(`/characters/${selectedId}/upload-images`, fd, {
+                headers: { "Content-Type": "multipart/form-data" },
+            });
+            onError?.(null);
+            await loadDetail(selectedId);
+            await refreshList();
+        } catch (err) {
+            onError?.(formatAxiosDetail(err));
+        } finally {
+            setImportBusy(false);
+            e.target.value = "";
+        }
+    }
+
+    async function syncAllRawToSelected() {
+        if (!selectedId) return;
+        setPrepBusy(true);
+        try {
+            await api.post(`/characters/${selectedId}/sync-selection`, { use_all_raw: true });
+            await loadDetail(selectedId);
+        } catch (e) {
+            onError?.(formatAxiosDetail(e));
+        } finally {
+            setPrepBusy(false);
+        }
+    }
+
+    async function prepareDs() {
+        if (!selectedId) return;
+        setPrepBusy(true);
+        try {
+            await api.post(`/characters/${selectedId}/prepare-dataset`, {
+                repeat,
+                overwrite_captions: false,
+            });
+            onError?.(null);
+            await loadDetail(selectedId);
+            await refreshList();
+        } catch (e) {
+            onError?.(formatAxiosDetail(e));
+        } finally {
+            setPrepBusy(false);
+        }
+    }
+
+    async function launchTrain() {
+        if (!selectedId) return;
+        setTrainBusy(true);
+        setTrainMeta(null);
+        setTrainStatus(null);
+        try {
+            const r = await api.post(`/characters/${selectedId}/train-lora`, {
+                output_name: outName.replace(/\s+/g, "_") || undefined,
+                max_train_steps: trainSteps,
+                pretrained_model_name_or_path: "runwayml/stable-diffusion-v1-5",
+                network_dim: 16,
+                run_caption_first: true,
+                caption_overwrite: false,
+            });
+            setTrainMeta(r.data);
+            onError?.(null);
+            await loadDetail(selectedId);
+            const st = await api.get(`/characters/${selectedId}/training-status`);
+            setTrainStatus(st.data);
+        } catch (e) {
+            onError?.(formatAxiosDetail(e));
+            await loadDetail(selectedId);
+        } finally {
+            setTrainBusy(false);
+        }
+    }
+
+    async function refreshTrainStatus() {
+        if (!selectedId) return;
+        try {
+            const st = await api.get(`/characters/${selectedId}/training-status`);
+            setTrainStatus(st.data);
+        } catch {
+            /* ignore */
+        }
+    }
+
+    async function registerLora() {
+        if (!selectedId) return;
+        setRegBusy(true);
+        try {
+            await api.post(`/characters/${selectedId}/register-lora`, { safetensors_name: "" });
+            onError?.(null);
+            await loadDetail(selectedId);
+            await refreshList();
+        } catch (e) {
+            onError?.(formatAxiosDetail(e));
+        } finally {
+            setRegBusy(false);
+        }
+    }
+
+    async function delCharacter(id) {
+        if (!window.confirm("¿Eliminar esta ficha y su carpeta de dataset?")) return;
+        try {
+            await api.delete(`/characters/${id}`);
+            if (selectedId === id) {
+                setSelectedId(null);
+                setDetail(null);
+                setMain("library");
+            }
+            await refreshList();
+        } catch (e) {
+            onError?.(formatAxiosDetail(e));
+        }
+    }
+
+    function activateLoraPack() {
+        if (!detail?.lora_library_filename) return;
+        saveLoraPack({ identityStrength: 1, loraName: detail.lora_library_filename });
+    }
+
+    const mainNavHighlight = main === "detail" ? "library" : main;
+
+    const mainTabs = useMemo(
+        () => [
+            { id: "library", label: "Biblioteca", legacy: "char_lib" },
+            { id: "create", label: "Crear personaje", legacy: "char_create" },
+            { id: "train", label: "Entrenar LoRA", legacy: "lora_train" },
+            { id: "refs", label: "Datasets / referencias", legacy: null },
+        ],
+        [],
+    );
+
+    const subTabs = useMemo(
+        () => [
+            { id: "ficha", label: "Ficha", icon: Users },
+            { id: "dataset", label: "Fotos y dataset", icon: FolderOpen },
+            { id: "train", label: "Entrenar LoRA", icon: GraduationCap },
+            { id: "history", label: "Historial", icon: BookOpen },
+        ],
+        [],
+    );
+
+    return (
+        <div className="char-workshop" data-testid="characters-workshop">
+            <header className="char-workshop__head">
+                <h2 className="char-workshop__title">Personajes</h2>
+                <p className="char-workshop__sub">
+                    La ficha es el archivo maestro: referencias, dataset y LoRA viven en la misma entidad. El entrenamiento Kohya es una fase dentro de la ficha.
+                </p>
+                <nav className="char-workshop__mainnav" role="tablist">
+                    {mainTabs.map((t) => (
+                        <button
+                            key={t.id}
+                            type="button"
+                            role="tab"
+                            className={`char-workshop__tab${mainNavHighlight === t.id ? " char-workshop__tab--on" : ""}`}
+                            onClick={() => {
+                                setMain(t.id);
+                                if (["library", "create", "train", "refs"].includes(t.id)) setSelectedId(null);
+                                if (t.legacy) onNavigateView?.(t.legacy);
+                            }}
+                        >
+                            {t.label}
+                        </button>
+                    ))}
+                </nav>
+            </header>
+
+            {main === "library" && (
+                <section className="char-workshop__section">
+                    {loadingList ? (
+                        <Loader2 className="animate-spin" />
+                    ) : !list.length ? (
+                        <div className="char-empty">
+                            <Users size={36} style={{ color: "var(--text-faint)" }} />
+                            <p className="mt-3">No hay fichas todavía.</p>
+                            <button type="button" className="btn btn-primary mt-3" onClick={() => { setMain("create"); onNavigateView?.("char_create"); }}>
+                                Crear primera ficha
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="char-lib-grid">
+                            {list.map((c) => (
+                                <button
+                                    key={c.id}
+                                    type="button"
+                                    className={`char-card char-card--btn${selectedId === c.id ? " char-card--active" : ""}`}
+                                    onClick={() => {
+                                        setSelectedId(c.id);
+                                        setMain("detail");
+                                        setSub("ficha");
+                                        onNavigateView?.("char_lib");
+                                    }}
+                                >
+                                    <div className="char-card__photos">
+                                        {(c.image_urls || []).slice(0, 3).map((u, i) => (
+                                            <img key={i} src={absUrl(u)} alt="" className="char-card__photo" />
+                                        ))}
+                                    </div>
+                                    <div className="char-card__name">{c.name}</div>
+                                    <div className="char-card__sub">{STATUS_LABEL[c.status] || c.status}</div>
+                                    <div className="char-card__sub text-xs">{c.trigger_word}</div>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </section>
+            )}
+
+            {main === "create" && (
+                <section className="char-workshop__section char-panel">
+                    <div className="char-panel__field">
+                        <div className="label">Nombre de la ficha</div>
+                        <input className="input mt-1" value={createName} onChange={(e) => setCreateName(e.target.value)} />
+                    </div>
+                    <div className="char-panel__field">
+                        <div className="label">Tipo</div>
+                        <select className="select mt-1" value={createType} onChange={(e) => setCreateType(e.target.value)}>
+                            {TYPES.map((t) => (
+                                <option key={t.id} value={t.id}>
+                                    {t.label}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="char-panel__field">
+                        <div className="label">Trigger principal (para captions / LoRA)</div>
+                        <input
+                            className="input mt-1"
+                            placeholder="ej: mi_personaje_oc"
+                            value={createTrigger}
+                            onChange={(e) => setCreateTrigger(e.target.value)}
+                        />
+                    </div>
+                    <div className="char-panel__field">
+                        <div className="label">Notas físicas (rasgos, ropa…)</div>
+                        <textarea className="textarea mt-1" rows={2} value={createNotesPhys} onChange={(e) => setCreateNotesPhys(e.target.value)} />
+                    </div>
+                    <div className="char-panel__field">
+                        <div className="label">Notas de estilo</div>
+                        <textarea className="textarea mt-1" rows={2} value={createNotesStyle} onChange={(e) => setCreateNotesStyle(e.target.value)} />
+                    </div>
+                    <div className="char-panel__field">
+                        <div className="label">Fotos (opcional al crear; puedes añadir después en la ficha)</div>
+                        <div className="char-photo-grid mt-2">
+                            {createPhotos.map((p, i) => (
+                                <div key={i} className="char-photo-thumb">
+                                    <img src={absUrl(p.url)} alt={p.name} />
+                                    <button type="button" className="char-photo-thumb__del" onClick={() => setCreatePhotos((prev) => prev.filter((_, k) => k !== i))}>
+                                        <X size={12} />
+                                    </button>
+                                </div>
+                            ))}
+                            <label className="char-photo-add">
+                                <Upload size={20} style={{ color: "var(--text-muted)" }} />
+                                <span>{createBusy ? "Subiendo…" : "Añadir fotos"}</span>
+                                <input type="file" accept="image/*" multiple className="hidden" onChange={handleCreatePhotos} />
+                            </label>
+                        </div>
+                    </div>
+                    <button type="button" className="btn btn-primary w-full mt-3" disabled={createBusy || !createName.trim()} onClick={saveNewCharacter}>
+                        {createBusy ? "Guardando…" : "Crear ficha de personaje"}
+                    </button>
+                </section>
+            )}
+
+            {main === "refs" && (
+                <section className="char-workshop__section char-workshop__panel space-y-3">
+                    <p className="text-sm" style={{ color: "var(--text-muted)" }}>
+                        Cada <strong>ficha</strong> tiene su carpeta de dataset (raw, selected, captions, train). Abre un personaje en{" "}
+                        <strong>Biblioteca</strong> y entra en <strong>Fotos y dataset</strong> para importar referencias, preparar captions y generar el árbol Kohya.
+                    </p>
+                    <p className="text-sm" style={{ color: "var(--text-muted)" }}>
+                        El <strong>LoRA</strong> es un resultado técnico ligado a la ficha: al terminar el entrenamiento, regístralo en la biblioteca Génesis desde la misma ficha.
+                    </p>
+                    <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => {
+                            setMain("library");
+                            setSelectedId(null);
+                            onNavigateView?.("char_lib");
+                        }}
+                    >
+                        Ir a biblioteca
+                    </button>
+                </section>
+            )}
+
+            {main === "detail" && selectedId && (
+                <section className="char-workshop__section">
+                    <button type="button" className="g2-btn g2-btn--ghost mb-3" onClick={() => { setMain("library"); setSelectedId(null); onNavigateView?.("char_lib"); }}>
+                        ← Biblioteca
+                    </button>
+                    {loadingDetail || !detail ? (
+                        <Loader2 className="animate-spin" />
+                    ) : (
+                        <>
+                            <div className="char-workshop__ficha-head">
+                                <h3 className="char-workshop__ficha-title">{detail.name}</h3>
+                                <span className="char-workshop__badge">{STATUS_LABEL[detail.status] || detail.status}</span>
+                            </div>
+                            <nav className="char-workshop__subnav">
+                                {subTabs.map((t) => {
+                                    const Icon = t.icon;
+                                    return (
+                                        <button
+                                            key={t.id}
+                                            type="button"
+                                            className={`char-workshop__subtab${sub === t.id ? " char-workshop__subtab--on" : ""}`}
+                                            onClick={() => setSub(t.id)}
+                                        >
+                                            <Icon size={14} /> {t.label}
+                                        </button>
+                                    );
+                                })}
+                            </nav>
+
+                            {sub === "ficha" && (
+                                <div className="char-workshop__panel space-y-3">
+                                    <p className="text-sm" style={{ color: "var(--text-muted)" }}>
+                                        Slug dataset: <code className="pz-code">{detail.character_slug}</code> · Carpeta:{" "}
+                                        <code className="pz-code">{detail.dataset_root_abs}</code>
+                                    </p>
+                                    <div>
+                                        <div className="label">Trigger</div>
+                                        <input className="input mt-1" defaultValue={detail.trigger_word} key={detail.trigger_word} id="ficha-trigger" />
+                                    </div>
+                                    <div>
+                                        <div className="label">Notas físicas</div>
+                                        <textarea className="textarea mt-1" rows={2} defaultValue={detail.notes_physical} key={detail.notes_physical} id="ficha-phys" />
+                                    </div>
+                                    <div>
+                                        <div className="label">Notas de estilo</div>
+                                        <textarea className="textarea mt-1" rows={2} defaultValue={detail.notes_style} key={detail.notes_style} id="ficha-style" />
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="btn btn-primary"
+                                        onClick={() => {
+                                            const tw = document.getElementById("ficha-trigger")?.value ?? "";
+                                            const np = document.getElementById("ficha-phys")?.value ?? "";
+                                            const ns = document.getElementById("ficha-style")?.value ?? "";
+                                            patchFicha({ trigger_word: tw, notes_physical: np, notes_style: ns });
+                                        }}
+                                    >
+                                        Guardar ficha
+                                    </button>
+                                    <div className="flex flex-wrap gap-2 mt-4">
+                                        <button type="button" className="btn btn-ghost" onClick={() => onUseInVideo?.(detail)}>
+                                            <Video size={14} /> Usar en vídeo
+                                        </button>
+                                        <button type="button" className="btn btn-ghost" onClick={() => onUseInImage?.(detail)}>
+                                            <ImageIcon size={14} /> Usar en imagen
+                                        </button>
+                                        <button type="button" className="btn btn-ghost" onClick={() => { activateLoraPack(); onNavigateView?.("sculptor"); }}>
+                                            <Brush size={14} /> Escultor (LoRA)
+                                        </button>
+                                        {detail.lora_library_filename && (
+                                            <button type="button" className="btn btn-ghost" onClick={activateLoraPack}>
+                                                <Wand2 size={14} /> Activar LoRA en pack
+                                            </button>
+                                        )}
+                                        <button type="button" className="btn btn-ghost text-red-600" onClick={() => delCharacter(detail.id)}>
+                                            <Trash2 size={14} /> Eliminar ficha
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {sub === "dataset" && (
+                                <div className="char-workshop__panel space-y-3">
+                                    <p>
+                                        Raw: <strong>{detail.raw_image_count}</strong> · Selected: <strong>{detail.selected_image_count}</strong> · Train listo:{" "}
+                                        <strong>{detail.train_ready ? "sí" : "no"}</strong>
+                                    </p>
+                                    <div>
+                                        <div className="label">Importar carpeta local (solo copia imágenes; no borra el origen)</div>
+                                        <div className="flex gap-2 mt-1">
+                                            <input
+                                                className="input flex-1 font-mono text-xs"
+                                                placeholder="D:\ruta\carpeta_fotos"
+                                                value={importPath}
+                                                onChange={(e) => setImportPath(e.target.value)}
+                                            />
+                                            <button type="button" className="btn btn-primary" disabled={importBusy} onClick={doImport}>
+                                                {importBusy ? "…" : "Importar"}
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div className="label">Subir imágenes a raw/</div>
+                                        <label className="btn btn-ghost mt-1 cursor-pointer">
+                                            <Upload size={14} /> Elegir archivos
+                                            <input type="file" accept="image/*" multiple className="hidden" onChange={uploadToCharacter} />
+                                        </label>
+                                    </div>
+                                    <button type="button" className="btn btn-ghost" disabled={prepBusy} onClick={syncAllRawToSelected}>
+                                        Copiar todo raw → selected
+                                    </button>
+                                    <div>
+                                        <div className="label">Repeats Kohya (carpeta N_trigger)</div>
+                                        <input type="number" className="input mt-1 w-32" min={1} max={999} value={repeat} onChange={(e) => setRepeat(+e.target.value || 50)} />
+                                    </div>
+                                    <button type="button" className="btn btn-primary" disabled={prepBusy} onClick={prepareDs}>
+                                        {prepBusy ? "Preparando…" : "Preparar dataset (train/ + captions)"}
+                                    </button>
+                                </div>
+                            )}
+
+                            {sub === "train" && (
+                                <div className="char-workshop__panel space-y-3">
+                                    {kohyaStatus && (
+                                        <div className="text-sm p-3 rounded border" style={{ borderColor: "var(--border)", background: "var(--surface-2)" }}>
+                                            <div>
+                                                sd-scripts: {kohyaStatus.sd_scripts_configured ? <strong style={{ color: "var(--ok)" }}>OK</strong> : <strong style={{ color: "var(--err)" }}>Falta GENESIS_SD_SCRIPTS_DIR</strong>}
+                                            </div>
+                                            <div>
+                                                accelerate: {kohyaStatus.accelerate_found ? <strong style={{ color: "var(--ok)" }}>OK</strong> : <strong style={{ color: "var(--err)" }}>No encontrado</strong>}
+                                            </div>
+                                        </div>
+                                    )}
+                                    <div>
+                                        <div className="label">Nombre salida LoRA</div>
+                                        <input className="input mt-1 font-mono text-sm" value={outName} onChange={(e) => setOutName(e.target.value)} />
+                                    </div>
+                                    <div>
+                                        <div className="label">Pasos</div>
+                                        <input type="number" className="input mt-1 w-40" value={trainSteps} min={100} onChange={(e) => setTrainSteps(+e.target.value || 2000)} />
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="btn btn-primary"
+                                        disabled={trainBusy || !kohyaStatus?.sd_scripts_configured || kohyaStatus?.accelerate_found === false}
+                                        onClick={launchTrain}
+                                    >
+                                        <Play size={14} /> Lanzar Kohya (esta ficha)
+                                    </button>
+                                    {trainMeta?.pid && (
+                                        <p className="text-sm text-green-600">
+                                            PID {trainMeta.pid} · Log: <code className="text-xs">{trainMeta.log_path}</code>
+                                        </p>
+                                    )}
+                                    <button type="button" className="btn btn-ghost" onClick={refreshTrainStatus}>
+                                        <RefreshCw size={14} /> Refrescar estado / log
+                                    </button>
+                                    {trainStatus && (
+                                        <pre className="text-xs p-2 rounded overflow-auto max-h-48" style={{ background: "#111", color: "#ddd" }}>
+                                            {trainStatus.log_tail || "(sin log aún)"}
+                                        </pre>
+                                    )}
+                                    <button type="button" className="btn btn-primary mt-2" disabled={regBusy} onClick={registerLora}>
+                                        {regBusy ? "…" : "Registrar LoRA en biblioteca Génesis"}
+                                    </button>
+                                    <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                                        Copia el .safetensors a <code>backend/data/loras/library/characters/</code> y crea el sidecar <code>.genesis.json</code>.
+                                    </p>
+                                </div>
+                            )}
+
+                            {sub === "history" && (
+                                <div className="char-workshop__panel">
+                                    <pre className="text-xs overflow-auto max-h-96 p-2 rounded" style={{ background: "var(--surface-2)" }}>
+                                        {JSON.stringify(detail.training_versions || [], null, 2)}
+                                    </pre>
+                                </div>
+                            )}
+                        </>
+                    )}
+                </section>
+            )}
+
+            {main === "train" && !selectedId && (
+                <section className="char-workshop__section">
+                    <p className="text-sm" style={{ color: "var(--text-muted)" }}>
+                        Elige una ficha en <strong>Biblioteca</strong> y entra en <strong>Entrenar LoRA</strong> dentro de la ficha. Aquí el entrenamiento siempre está ligado al personaje.
+                    </p>
+                    <button type="button" className="btn btn-primary mt-2" onClick={() => { setMain("library"); setSelectedId(null); onNavigateView?.("char_lib"); }}>
+                        Ir a biblioteca
+                    </button>
+                </section>
+            )}
+        </div>
+    );
+}
+
+export default CharactersWorkshop;
+
+/** Compatibilidad: la app puede seguir importando estos nombres; redirigen al taller unificado. */
+export function CharacterCreatePanel({ onCreated, onError, onNavigateView }) {
+    return <CharactersWorkshop initialAppView="char_create" onCreated={onCreated} onError={onError} onNavigateView={onNavigateView} />;
+}
+
+export function CharacterLibPanel({ onUseInVideo, onUseInImage, onError, onNavigateView }) {
+    return (
+        <CharactersWorkshop
+            initialAppView="char_lib"
+            onError={onError}
+            onUseInVideo={onUseInVideo}
+            onUseInImage={onUseInImage}
+            onNavigateView={onNavigateView}
+        />
+    );
+}

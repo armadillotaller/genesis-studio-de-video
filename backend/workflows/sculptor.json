@@ -1,0 +1,157 @@
+{
+  "_comment": "Genesis Sculptor (inpaint) workflow for ComfyUI. Uses SetLatentNoiseMask for masked inpaint with optional LoRA sliders. Genesis backend injects: image, mask, prompt, LoRAs, resolution, seeds.",
+
+  "1": {
+    "class_type": "WanVideoBlockSwap",
+    "_meta": {"title": "Block Swap (8GB VRAM)"},
+    "inputs": {
+      "blocks_to_swap": 20,
+      "offload_img_emb": true,
+      "offload_txt_emb": true
+    }
+  },
+
+  "2": {
+    "class_type": "WanVideoLoraSelectMulti",
+    "_meta": {"title": "LoRAs (Sliders)"},
+    "inputs": {
+      "lora_0": "none", "strength_0": 1.0,
+      "lora_1": "none", "strength_1": 1.0,
+      "lora_2": "none", "strength_2": 1.0,
+      "lora_3": "none", "strength_3": 1.0,
+      "lora_4": "none", "strength_4": 1.0
+    }
+  },
+
+  "3": {
+    "class_type": "WanVideoModelLoader",
+    "_meta": {"title": "Wan 2.2 Model Loader"},
+    "inputs": {
+      "model": "wan2.2_ti2v_5B_fp16.safetensors",
+      "base_precision": "bf16",
+      "quantization": "fp8_e4m3fn",
+      "load_device": "offload_device",
+      "block_swap_args": ["1", 0],
+      "lora": ["2", 0]
+    }
+  },
+
+  "4": {
+    "class_type": "WanVideoVAELoader",
+    "_meta": {"title": "Wan VAE"},
+    "inputs": {
+      "model_name": "wan2.2_vae.safetensors"
+    }
+  },
+
+  "5": {
+    "class_type": "LoadWanVideoT5TextEncoder",
+    "_meta": {"title": "T5 Text Encoder"},
+    "inputs": {
+      "model_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "precision": "bf16"
+    }
+  },
+
+  "6": {
+    "class_type": "WanVideoTextEncode",
+    "_meta": {"title": "Prompt"},
+    "inputs": {
+      "positive_prompt": "same person, same face, high quality, detailed",
+      "negative_prompt": "low quality, blurry, distorted, watermark, text, ugly, deformed, different person",
+      "t5": ["5", 0]
+    }
+  },
+
+  "7": {
+    "class_type": "LoadImage",
+    "_meta": {"title": "Source Image"},
+    "inputs": {
+      "image": "input.png"
+    }
+  },
+
+  "8": {
+    "class_type": "LoadImage",
+    "_meta": {"title": "Mask Image"},
+    "inputs": {
+      "image": "mask.png"
+    }
+  },
+
+  "9": {
+    "class_type": "WanVideoImageToVideoEncode",
+    "_meta": {"title": "I2V Encode (Inpaint)"},
+    "inputs": {
+      "width": 832,
+      "height": 480,
+      "num_frames": 1,
+      "noise_aug_strength": 0.0,
+      "start_latent_strength": 1.0,
+      "end_latent_strength": 1.0,
+      "force_offload": true,
+      "vae": ["4", 0],
+      "start_image": ["7", 0],
+      "tiled_vae": true
+    }
+  },
+
+  "10": {
+    "class_type": "SetLatentNoiseMask",
+    "_meta": {"title": "Apply Inpaint Mask"},
+    "inputs": {
+      "samples": ["9", 0],
+      "mask": ["8", 1]
+    }
+  },
+
+  "11": {
+    "class_type": "WanVideoSampler",
+    "_meta": {"title": "Sampler (Inpaint)"},
+    "inputs": {
+      "model": ["3", 0],
+      "image_embeds": ["10", 0],
+      "text_embeds": ["6", 0],
+      "steps": 25,
+      "cfg": 7.0,
+      "shift": 5.0,
+      "seed": 0,
+      "force_offload": true,
+      "scheduler": "unipc",
+      "riflex_freq_index": 0,
+      "denoise_strength": 0.65
+    }
+  },
+
+  "12": {
+    "class_type": "WanVideoDecode",
+    "_meta": {"title": "VAE Decode"},
+    "inputs": {
+      "vae": ["4", 0],
+      "samples": ["11", 0],
+      "enable_vae_tiling": true,
+      "tile_x": 272,
+      "tile_y": 272,
+      "tile_stride_x": 144,
+      "tile_stride_y": 128
+    }
+  },
+
+  "13": {
+    "class_type": "VHS_VideoCombine",
+    "_meta": {"title": "Save Result"},
+    "inputs": {
+      "images": ["12", 0],
+      "frame_rate": 1,
+      "loop_count": 0,
+      "filename_prefix": "genesis_sculptor",
+      "format": "video/h264-mp4",
+      "pix_fmt": "yuv420p",
+      "crf": 15,
+      "save_metadata": true,
+      "trim_to_audio": false,
+      "pingpong": false,
+      "save_output": true
+    }
+  }
+}

@@ -1,332 +1,1106 @@
-import { useEffect, useRef, useState } from "react";
-import { api, absUrl } from "./lib/api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, absUrl, formatAxiosDetail } from "./lib/api";
+import { saveLoraPack } from "./lib/genesisLoraPack";
 import EngineDialog from "./components/EngineDialog";
 import { Img2VidPanel, Text2VidPanel, ExtendPanel } from "./components/Panels";
+import CameraAnglePanel from "./components/CameraAnglePanel";
+import PersonalizadorPanel from "./components/PersonalizadorPanel";
+import SculptorPanel from "./components/SculptorPanel";
 import Gallery from "./components/Gallery";
+import ImageLabPanel from "./components/ImageLabPanel";
+import NarrativePromptDirectorPanel from "./components/NarrativePromptDirectorPanel";
+import CharactersWorkshop from "./components/CharacterPanel";
+import TrainingPanel from "./components/TrainingPanel";
 import {
-    Sparkles, Image as ImageIcon, Type, Film,
-    Sun, Moon, Settings2, History, Home, Cpu, Cloud, Play, Loader2, Download,
+    BookOpen, Bot, Brush, Camera, ChevronLeft, ChevronRight, Cloud, Cpu, Download, Film, FolderOpen,
+    GraduationCap, History, Home, Image as ImageIcon, Landmark, Layers, Loader2, Maximize2, Moon, Palette,
+    PenLine, Play, Scroll, Settings2, SlidersHorizontal, Sparkles, Sun, Trash2, Users, Video, Wand2, X, Zap,
 } from "lucide-react";
+import {
+    EFFECT_THUMBS,
+    ILLUSTRATION_PRESETS,
+    ILLUSTRATION_PROMPTS,
+    PRESET_THUMBS,
+} from "./stylePresetCatalog";
 import "./App.css";
 
-const TABS = [
-    { id: "i2v", label: "Img → Video", icon: ImageIcon },
-    { id: "t2v", label: "Texto → Video", icon: Type },
-    { id: "extend", label: "Extender", icon: Film },
+const ILLUSTRATION_ICONS = { Landmark, Scroll, BookOpen, Layers, PenLine };
+
+/* ══════════════════════════════════════════════════════════
+   Datos de UI (nav, módulos del ecosistema, presets, efectos)
+   ══════════════════════════════════════════════════════════ */
+
+/* TopBar: módulos principales del ecosistema */
+const TOP_MENU = [
+    { id: "home",       label: "Inicio",     icon: Home,       view: "i2v" },
+    { id: "create",     label: "Crear",      icon: Sparkles,   view: "i2v" },
+    { id: "sculptor",   label: "Escultor",   icon: Brush,      view: "sculptor" },
+    { id: "personalizador", label: "Personalizador", icon: SlidersHorizontal, view: "personalizador" },
+    { id: "characters", label: "Personajes", icon: Users,      view: "characters" },
+    { id: "camera_ia",   label: "Cámara IA",  icon: Camera,     view: "camera_ia" },
+    { id: "n_prompt",    label: "Director",   icon: PenLine,       view: "narrative_prompt" },
+    { id: "training",   label: "Entrenar",   icon: GraduationCap, view: "training" },
+    { id: "effects",    label: "Efectos",    icon: Palette,       view: "effects" },
+    { id: "upscale",    label: "Upscale",    icon: Maximize2,     view: "upscale" },
+    { id: "history",    label: "Historial",  icon: History,       view: "gallery" },
 ];
 
-function EngineBadge({ status, onClick }) {
-    if (!status) return null;
-    const mode = status.mode;
-    const color = mode === "hf_space" ? "var(--hf)" : mode === "local_comfyui" ? "var(--local)" : "var(--proc)";
-    const Icon = mode === "hf_space" ? Cloud : mode === "local_comfyui" ? Cpu : Sparkles;
-    const label = mode === "hf_space" ? "HF SPACE" : mode === "local_comfyui" ? "COMFYUI LOCAL" : "MOCK DEMO";
-    const latency = status.latency_ms;
+/* Sidebar izquierdo: accesos a sub-herramientas */
+const NAV_ITEMS = [
+    { id: "i2v",              label: "Imagen → Vídeo",   icon: Video },
+    { id: "t2v",              label: "Texto → Vídeo",    icon: Sparkles },
+    { id: "extend",           label: "Extender clip",    icon: Film },
+    { id: "sculptor",         label: "Escultor",          icon: Brush },
+    { id: "characters",       label: "Personajes",       icon: Users },
+    { id: "camera_ia",        label: "Cámara IA",        icon: Camera },
+    { id: "narrative_prompt", label: "Director prompts", icon: PenLine },
+    { id: "training",         label: "Entrenar LoRA",    icon: GraduationCap },
+    { id: "personalizador",   label: "Personalizador",   icon: SlidersHorizontal },
+    { id: "effects",          label: "Efectos",          icon: Palette },
+    { id: "upscale",          label: "Upscale 4K",       icon: Maximize2 },
+    { id: "gallery",          label: "Historial",        icon: History },
+];
 
-    return (
-        <button
-            onClick={onClick}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-full font-mono text-[10px] uppercase tracking-widest transition-all hover:opacity-80"
-            style={{
-                background: "var(--surface-2)",
-                border: `1px solid ${color}`,
-                color,
-            }}
-            data-testid="engine-badge"
-            title={status.detail}
-        >
-            <span
-                className={`inline-block w-1.5 h-1.5 rounded-full ${status.connected ? "pulse-dot" : ""}`}
-                style={{ background: status.connected ? color : "var(--err)" }}
-            />
-            <Icon size={12} />
-            <span>{label}</span>
-            {status.connected && typeof latency === "number" && latency > 0 && (
-                <span style={{ color: "var(--text-muted)" }} data-testid="engine-latency">
-                    · {latency}ms
-                </span>
-            )}
-            {!status.connected && (
-                <span style={{ color: "var(--err)" }}>· OFFLINE</span>
-            )}
-        </button>
-    );
-}
+const MODE_TABS = [
+    { id: "video", label: "Vídeo",  icon: Video,     match: ["i2v", "t2v", "extend"],                                                                        target: "i2v" },
+    { id: "image", label: "Imagen", icon: ImageIcon, match: ["img_gen", "effects", "upscale", "gallery"],                                                     target: "img_gen" },
+    { id: "agent", label: "Agente", icon: Bot,       match: ["characters", "personalizador", "sculptor", "camera_ia", "narrative_prompt", "training"],        target: "narrative_prompt" },
+];
+
+const QUICK_ACTIONS = [
+    { id: "i2v",         label: "Imagen → Vídeo",  icon: Video,     view: "i2v" },
+    { id: "t2v",         label: "Texto → Vídeo",   icon: Sparkles,  view: "t2v" },
+    { id: "extend",      label: "Extender clip",   icon: Film,      view: "extend" },
+    { id: "sculptor",    label: "Escultor",         icon: Brush,     view: "sculptor" },
+    { id: "characters",  label: "Personajes",      icon: Users,     view: "characters" },
+    { id: "camera_ia",   label: "Cámara IA",       icon: Camera,    view: "camera_ia" },
+    { id: "n_prompt",    label: "Director prompts", icon: PenLine,  view: "narrative_prompt" },
+    { id: "personalizador", label: "Personalizador", icon: SlidersHorizontal, view: "personalizador" },
+    { id: "upscale",     label: "Upscale 4K",      icon: Maximize2, view: "upscale" },
+    { id: "effects",     label: "Efectos",         icon: Palette,   view: "effects" },
+];
+
+const PRESETS = [
+    { id: "cinema",   title: "Cinematográfico", desc: "Cine, teal-orange", icon: Film,      tone: 0, thumb: PRESET_THUMBS.cinema },
+    { id: "anime",    title: "Anime",            desc: "Trazo limpio",       icon: Sparkles,  tone: 1, thumb: PRESET_THUMBS.anime },
+    { id: "portrait", title: "Retrato",          desc: "Primer plano, dof",  icon: Users,     tone: 2, thumb: PRESET_THUMBS.portrait },
+    { id: "wide",     title: "Plano general",    desc: "Gran angular",       icon: Layers,    tone: 3, thumb: PRESET_THUMBS.wide },
+    { id: "macro",    title: "Macro",            desc: "Detalle extremo",    icon: ImageIcon, tone: 4, thumb: PRESET_THUMBS.macro },
+    { id: "loop",     title: "Loop perfecto",    desc: "Bucle natural",      icon: Play,      tone: 5, thumb: PRESET_THUMBS.loop },
+];
+
+const PRESET_PROMPTS = {
+    cinema:
+        "Plano cinematográfico, luz dorada, teal y naranja, profundidad de campo, grano de película sutil, encuadre anamórfico",
+    anime: "Estilo anime limpio, trazos nítidos, colores saturados equilibrados, cámara estable, sin deformaciones",
+    portrait: "Retrato cinematográfico, luz suave en el rostro, poca profundidad de campo, bokeh delicado, piel natural",
+    wide: "Plano general gran angular, horizonte estable, atmósfera épica, detalle del entorno, sin distorsión excesiva",
+    macro: "Macro extremo, textura detallada, profundidad de campo muy reducida, luz lateral dramática",
+    loop: "Bucle visual coherente, movimiento cíclico natural, continuidad perfecta al cerrar el ciclo",
+    ...ILLUSTRATION_PROMPTS,
+};
+
+const EFFECTS = [
+    { id: "filmgrain", title: "Film grain",     desc: "Grano fotoquímico",  icon: Sparkles, tone: 0, thumb: EFFECT_THUMBS.filmgrain },
+    { id: "bw",        title: "Blanco y negro", desc: "Alto contraste",     icon: Layers,   tone: 4, thumb: EFFECT_THUMBS.bw },
+    { id: "bloom",     title: "Bloom suave",    desc: "Brillo difuminado",  icon: Zap,      tone: 1, thumb: EFFECT_THUMBS.bloom },
+    { id: "vintage",   title: "Vintage",        desc: "Color vintage 70s",  icon: Palette,  tone: 3, thumb: EFFECT_THUMBS.vintage },
+    { id: "lowlight",  title: "Low light",      desc: "Atmósfera nocturna", icon: Moon,     tone: 2, thumb: EFFECT_THUMBS.lowlight },
+    { id: "vivid",     title: "Vivid",          desc: "Saturación viva",    icon: Sparkles, tone: 5, thumb: EFFECT_THUMBS.vivid },
+];
+
+const TOOLS = [
+    { id: "i2v",         title: "Imagen → Vídeo",   desc: "Anima fotos",            icon: Video,     view: "i2v" },
+    { id: "t2v",         title: "Texto → Vídeo",    desc: "Genera desde prompt",    icon: Sparkles,  view: "t2v" },
+    { id: "sculptor",    title: "Escultor de Cuerpo", desc: "Inpaint con sliders anatómicos", icon: Brush, view: "sculptor" },
+    { id: "characters",  title: "Personajes",       desc: "Ficha maestra, dataset, Kohya y uso en generadores", icon: Users, view: "characters" },
+    { id: "camera_ia",   title: "Cámara IA",        desc: "Nuevas vistas y ángulos desde una foto", icon: Camera, view: "camera_ia" },
+    { id: "n_prompt",    title: "Director de prompts", desc: "IA textual: narrativa, prompts y briefings para foto/serie/vídeo", icon: PenLine, view: "narrative_prompt" },
+    { id: "extend",      title: "Extender clip",    desc: "Continúa una toma",      icon: Film,      view: "extend" },
+    { id: "personalizador", title: "Personalizador", desc: "Prompts y carpetas locales", icon: SlidersHorizontal, view: "personalizador" },
+    { id: "gallery",     title: "Historial",        desc: "Tus generaciones",       icon: History,   view: "gallery" },
+    { id: "effects",     title: "Efectos",          desc: "Estilos y filtros",      icon: Palette,   view: "effects" },
+    { id: "upscale",     title: "Upscale 4K",       desc: "Mejora resolución",      icon: Maximize2, view: "upscale" },
+];
+
+const HERO_COPY = {
+    i2v:         { title: "Crea a la velocidad del pensamiento",  sub: "Anima imágenes, escribe escenas o construye personajes — todo en un solo lugar." },
+    t2v:         { title: "Convierte ideas en vídeo",              sub: "Describe la escena y deja que Génesis la genere por ti." },
+    extend:      { title: "Continúa cualquier vídeo",              sub: "Sube un clip y prolonga la narrativa con coherencia visual." },
+    characters:  { title: "Personajes",                            sub: "La ficha es el archivo maestro: biblioteca, referencias y dataset por personaje; el entrenamiento LoRA (Kohya) es una fase dentro de esa ficha." },
+    camera_ia:   { title: "Cámara IA · Multiángulo",              sub: "Foto multiángulo por proveedor externo (mock hoy; fal/Replicate después). ComfyUI solo legacy opcional." },
+    narrative_prompt: { title: "Director de prompts · IA textual", sub: "Modelo seleccionable (p. ej. Gemma Aggressive E4B vía Ollama): narrativa, prompts maestros, shot list y briefings. El motor de imagen/vídeo consume el texto; aquí no se generan píxeles." },
+    img_gen:     { title: "Laboratorio de imagen",                 sub: "Efectos y upscale locales; FLUX (HF o local) para texto→imagen. Exporta PNG a Imagen → Vídeo o personajes." },
+    gallery:     { title: "Historia · Galería",                    sub: "Todas tus generaciones en una vista." },
+    effects:     { title: "Efectos fotográficos",                  sub: "Estilos, look y filtros aplicables a cualquier resultado." },
+    upscale:     { title: "Upscale y mejora",                      sub: "Aumenta resolución y limpia ruido con un clic." },
+    personalizador: { title: "Personalizador de prompts",          sub: "Arma prompts para imagen/vídeo, revisa la carpeta local de referencias y envía al generador." },
+    sculptor:      { title: "Escultor de Cuerpo",                  sub: "Pinta la zona, ajusta los sliders y genera: inpaint + LoRA sliders aplicados solo a la máscara." },
+    training:      { title: "Entrenamiento LoRA (Kohya)",          sub: "Prepara el dataset, lanza Kohya sd-scripts y ajusta los sliders de LoRA de identidad y edad." },
+};
+
+/* ══════════════════════════════════════════════════════════
+   Auxiliares
+   ══════════════════════════════════════════════════════════ */
 
 function StageBar({ job }) {
     if (!job) return null;
     const pct = job.progress || 0;
     const isDone = job.status === "completed";
-    const isErr = job.status === "failed";
-    const color = isErr ? "var(--err)" : isDone ? "var(--local)" : "var(--proc)";
+    const isErr  = job.status === "failed";
+    const color  = isErr ? "var(--err)" : isDone ? "var(--ok)" : "var(--accent)";
     return (
-        <div className="space-y-2" data-testid="stage-bar">
-            <div className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                    {!isDone && !isErr && <Loader2 size={12} className="animate-spin" style={{ color }} />}
-                    <span className="font-mono uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-                        {job.stage || job.status}
-                    </span>
-                    <span style={{ color: "var(--text-muted)" }}>·</span>
-                    <span>{job.message}</span>
+        <div className="g2-stagebar">
+            <div className="g2-stagebar__top">
+                <div className="flex items-center gap-2 min-w-0">
+                    {!isDone && !isErr && <Loader2 size={13} className="animate-spin" style={{ color }} />}
+                    <span className="g2-stagebar__label">{job.stage || job.status}</span>
                 </div>
-                <span className="font-mono" style={{ color }}>{pct}%</span>
+                <span className="g2-stagebar__pct" style={{ color }}>{pct}%</span>
             </div>
-            <div className="relative h-1 rounded-full overflow-hidden" style={{ background: "var(--surface-2)" }}>
-                <div
-                    className="absolute inset-y-0 left-0 transition-all duration-300 shimmer"
-                    style={{ width: `${pct}%`, background: color }}
-                />
+            <div className="g2-stagebar__msg">{job.message}</div>
+            <div className="g2-stagebar__track">
+                <div className="g2-stagebar__fill" style={{ width: `${pct}%`, background: color }} />
             </div>
         </div>
     );
 }
 
+function HorizontalCarousel({ title, action, children, testid }) {
+    const trackRef = useRef(null);
+    const scroll = (dir) => {
+        const el = trackRef.current;
+        if (!el) return;
+        el.scrollBy({ left: dir * (el.clientWidth * 0.8), behavior: "smooth" });
+    };
+    return (
+        <section className="g2-carousel" data-testid={testid}>
+            <header className="g2-carousel__head">
+                <h3 className="g2-carousel__title">{title}</h3>
+                <div className="g2-carousel__ctrls">
+                    {action}
+                    <button className="g2-carousel__arrow" onClick={() => scroll(-1)} aria-label="Anterior">
+                        <ChevronLeft size={16} />
+                    </button>
+                    <button className="g2-carousel__arrow" onClick={() => scroll(1)} aria-label="Siguiente">
+                        <ChevronRight size={16} />
+                    </button>
+                </div>
+            </header>
+            <div className="g2-carousel__track" ref={trackRef}>
+                {children}
+            </div>
+        </section>
+    );
+}
+
+function ThemeToggle({ theme, onToggle }) {
+    return (
+        <button
+            className="g2-theme-toggle"
+            onClick={onToggle}
+            aria-label={`Cambiar a tema ${theme === "dark" ? "claro" : "oscuro"}`}
+            title={`Tema: ${theme === "dark" ? "oscuro" : "claro"}`}
+            data-testid="theme-toggle"
+        >
+            <span className={`g2-theme-toggle__thumb${theme === "dark" ? " g2-theme-toggle__thumb--right" : ""}`}>
+                {theme === "dark" ? <Moon size={13}/> : <Sun size={13}/>}
+            </span>
+            <span className="g2-theme-toggle__icon"><Sun size={12} /></span>
+            <span className="g2-theme-toggle__icon"><Moon size={12} /></span>
+        </button>
+    );
+}
+
+/* ══════════════════════════════════════════════════════════
+   App
+   ══════════════════════════════════════════════════════════ */
+
 export default function App() {
-    const [theme, setTheme] = useState(() => localStorage.getItem("theme") || "dark");
-    const [tab, setTab] = useState("i2v");
+    const [theme,        setTheme]        = useState(() => localStorage.getItem("theme") || "light");
+    const [view,         setView]         = useState("i2v");
     const [engineStatus, setEngineStatus] = useState(null);
-    const [dialogOpen, setDialogOpen] = useState(false);
-    const [jobs, setJobs] = useState([]);
-    const [currentJob, setCurrentJob] = useState(null);
-    const [submitting, setSubmitting] = useState(false);
+    const [dialogOpen,   setDialogOpen]   = useState(false);
+    const [jobs,         setJobs]         = useState([]);
+    const [currentJob,   setCurrentJob]   = useState(null);
+    const [submitting,   setSubmitting]   = useState(false);
+    const [apiError,     setApiError]     = useState(null);
+    const [promptPrefill, setPromptPrefill] = useState({ text: "", nonce: 0 });
+    /** Pestaña inicial del taller Personajes (también alias legacy: char_lib | char_create | lora_train). */
+    const [charactersTab, setCharactersTab] = useState("char_lib");
+    const [imageLabEffectId, setImageLabEffectId] = useState(null);
+    const [previewMediaError, setPreviewMediaError] = useState(false);
     const pollRef = useRef(null);
 
-    // Theme handling
+    const refreshStatus = useCallback(async () => {
+        try {
+            const r = await api.get("/engine/status");
+            setEngineStatus(r.data);
+        } catch { /* ignore */ }
+    }, []);
+
+    const refreshJobs = useCallback(async () => {
+        try {
+            const r = await api.get("/jobs?limit=40");
+            setJobs(r.data);
+        } catch { /* ignore */ }
+    }, []);
+
+    const openCharacters = useCallback((tab = "char_lib") => {
+        setCharactersTab(tab);
+        setView("characters");
+    }, []);
+
+    const handleWorkshopNav = useCallback((navId) => {
+        if (navId === "char_create" || navId === "char_lib" || navId === "lora_train") {
+            setCharactersTab(navId);
+            setView("characters");
+            return;
+        }
+        setView(navId);
+    }, []);
+
+    /** Rutas legacy: mismas vistas internas del taller, una sola pantalla `characters`. */
+    useEffect(() => {
+        if (view === "char_lib" || view === "char_create" || view === "lora_train") {
+            setCharactersTab(view);
+            setView("characters");
+        }
+    }, [view]);
+
     useEffect(() => {
         document.documentElement.classList.toggle("light", theme === "light");
-        document.documentElement.classList.toggle("dark", theme === "dark");
+        document.documentElement.classList.toggle("dark",  theme === "dark");
         localStorage.setItem("theme", theme);
     }, [theme]);
 
-    // Engine status + jobs initial load
     useEffect(() => {
         refreshStatus();
         refreshJobs();
         const t = setInterval(refreshStatus, 8000);
         return () => clearInterval(t);
-    }, []);
+    }, [refreshStatus, refreshJobs]);
 
-    async function refreshStatus() {
-        try {
-            const r = await api.get("/engine/status");
-            setEngineStatus(r.data);
-        } catch (e) { /* ignore */ }
-    }
-
-    async function refreshJobs() {
-        try {
-            const r = await api.get("/jobs?limit=40");
-            setJobs(r.data);
-        } catch (e) { /* ignore */ }
-    }
-
-    // Poll current job until completed
     useEffect(() => {
-        if (!currentJob || ["completed", "failed"].includes(currentJob.status)) return;
+        if (view !== "effects") setImageLabEffectId(null);
+    }, [view]);
+
+    useEffect(() => {
+        setPreviewMediaError(false);
+    }, [currentJob?.id]);
+
+    useEffect(() => {
+        const job = currentJob;
+        if (!job?.id || ["completed", "failed"].includes(job.status)) return;
+        const jid = job.id;
+        let errCount = 0;
         pollRef.current = setInterval(async () => {
             try {
-                const r = await api.get(`/jobs/${currentJob.id}`);
-                setCurrentJob(r.data);
-                setJobs((prev) => {
-                    const others = prev.filter((j) => j.id !== r.data.id);
-                    return [r.data, ...others];
-                });
-                if (["completed", "failed"].includes(r.data.status)) {
-                    clearInterval(pollRef.current);
+                const r = await api.get(`/jobs/${jid}`);
+                errCount = 0;
+                const j = r.data;
+                setCurrentJob(j);
+                setJobs((prev) => [j, ...prev.filter((x) => x.id !== j.id)]);
+                if (["completed", "failed"].includes(j.status)) {
+                    if (pollRef.current) clearInterval(pollRef.current);
+                    pollRef.current = null;
                     setSubmitting(false);
+                    await refreshJobs();
                 }
-            } catch (e) { /* keep trying */ }
+            } catch (e) {
+                errCount += 1;
+                if (errCount >= 6) {
+                    if (pollRef.current) clearInterval(pollRef.current);
+                    pollRef.current = null;
+                    setSubmitting(false);
+                    setApiError(formatAxiosDetail(e) || "No se pudo leer el estado del trabajo (¿API caída?).");
+                }
+            }
         }, 1200);
-        return () => clearInterval(pollRef.current);
-    }, [currentJob?.id, currentJob?.status]);
-
+        return () => {
+            if (pollRef.current) clearInterval(pollRef.current);
+            pollRef.current = null;
+        };
+    }, [currentJob?.id, currentJob?.status, refreshJobs]); // eslint-disable-line react-hooks/exhaustive-deps -- poll solo al cambiar id/estado de cola
     async function submit(endpoint, payload) {
+        setApiError(null);
         setSubmitting(true);
         try {
             const r = await api.post(`/generate/${endpoint}`, payload);
             setCurrentJob(r.data);
-            setJobs((prev) => [r.data, ...prev]);
+            setJobs(prev => [r.data, ...prev]);
         } catch (e) {
-            console.error(e);
+            setApiError(formatAxiosDetail(e));
             setSubmitting(false);
         }
     }
 
     async function deleteJob(id) {
         await api.delete(`/jobs/${id}`);
-        setJobs((prev) => prev.filter((j) => j.id !== id));
+        setJobs(prev => prev.filter(j => j.id !== id));
         if (currentJob?.id === id) setCurrentJob(null);
     }
 
-    function copyPrompt(job) {
-        navigator.clipboard?.writeText(job.prompt || "");
+    function applyPersonalizadorT2v(text) {
+        setPromptPrefill({ text, nonce: Date.now() });
+        setView("t2v");
+    }
+    function applyPersonalizadorI2v(text) {
+        setPromptPrefill({ text, nonce: Date.now() });
+        setView("i2v");
+    }
+
+    function useCharacterForVideo(detail) {
+        if (detail?.lora_library_filename) saveLoraPack({ loraName: detail.lora_library_filename });
+        const tw = (detail?.trigger_word || "").trim();
+        if (tw) setPromptPrefill({ text: `${tw}, `, nonce: Date.now() });
+        setView("i2v");
+    }
+
+    function useCharacterForImage(detail) {
+        if (detail?.lora_library_filename) saveLoraPack({ loraName: detail.lora_library_filename });
+        const tw = (detail?.trigger_word || "").trim();
+        if (tw) setPromptPrefill({ text: `${tw}, `, nonce: Date.now() });
+        setView("img_gen");
+    }
+
+    function applyNarrativeToImage(text) {
+        setPromptPrefill({ text, nonce: Date.now() });
+        setView("img_gen");
+    }
+    function applyNarrativeToVideo(text) {
+        setPromptPrefill({ text, nonce: Date.now() });
+        setView("t2v");
     }
 
     const videoUrl = currentJob?.video_url ? absUrl(currentJob.video_url) : null;
-    const showRunning = currentJob && currentJob.status === "running";
+    const fluxImageUrl =
+        currentJob?.type === "flux_image" && currentJob?.thumbnail_url ? absUrl(currentJob.thumbnail_url) : null;
+    const refThumbUrl = currentJob?.thumbnail_url ? absUrl(currentJob.thumbnail_url) : "";
+    const showVideo = Boolean(videoUrl) && currentJob?.type !== "flux_image" && !previewMediaError;
+    const downloadMediaUrl = videoUrl || fluxImageUrl;
+    const jobInProgress = currentJob && ["queued", "running"].includes(currentJob.status);
+    const completedNoVideo =
+        currentJob?.status === "completed" &&
+        currentJob?.type !== "flux_image" &&
+        !String(currentJob?.video_url || "").trim() &&
+        !fluxImageUrl;
+
+    const eMode  = engineStatus?.mode;
+    const eColor = eMode === "hf_space" ? "var(--hf)" : eMode === "local_comfyui" ? "var(--ok)" : "var(--accent)";
+    const eLabel = eMode === "hf_space" ? "HF Space" : eMode === "local_comfyui" ? "ComfyUI" : "Demo";
+    const EIcon  = eMode === "hf_space" ? Cloud : eMode === "local_comfyui" ? Cpu : Sparkles;
+
+    const activeMode = useMemo(() => {
+        return MODE_TABS.find(t => t.match.includes(view))?.id || "video";
+    }, [view]);
+
+    const recent = jobs.filter(j => j.video_url || j.thumbnail_url).slice(0, 8);
+    const isComposerView = ["i2v", "t2v", "extend", "img_gen"].includes(view);
+    const isFullPage     = ["gallery", "characters", "effects", "upscale", "personalizador", "sculptor", "camera_ia", "narrative_prompt"].includes(view);
+    const hero = HERO_COPY[view] || HERO_COPY.i2v;
 
     return (
-        <div className="App flex h-screen" style={{ background: "var(--bg)", color: "var(--text)" }}>
-            {/* LEFT NAV */}
-            <aside
-                className="flex-shrink-0 flex flex-col items-center py-5 gap-2"
-                style={{ width: 72, borderRight: "1px solid var(--border)", background: "var(--surface)" }}
-                data-testid="left-nav"
-            >
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center font-heading font-bold text-lg"
-                    style={{ background: "var(--accent)", color: "var(--accent-fg)" }} data-testid="brand-logo">
-                    G
-                </div>
-                <div className="flex-1 mt-4 flex flex-col gap-1">
-                    <NavBtn icon={Home} active label="Studio" testid="nav-studio" />
-                    <NavBtn icon={History} label="Galería" testid="nav-gallery" />
-                </div>
-                <NavBtn
-                    icon={theme === "dark" ? Sun : Moon}
-                    onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-                    label="Tema"
-                    testid="theme-toggle"
-                />
-                <NavBtn icon={Settings2} onClick={() => setDialogOpen(true)} label="Motor" testid="nav-settings" />
-            </aside>
+        <div className="g2-shell">
 
-            {/* CENTER CANVAS */}
-            <main className="flex-1 flex flex-col min-w-0">
-                {/* Header */}
-                <header
-                    className="flex items-center justify-between px-6 py-4"
-                    style={{ borderBottom: "1px solid var(--border)" }}
-                >
+            {/* ═══════════════════ TOPBAR ═══════════════════ */}
+            <header className="g2-topbar" data-testid="topbar">
+                <div className="g2-topbar__brand">
+                    <div className="g2-topbar__logo">G</div>
                     <div>
-                        <div className="label">Omni-Video-Factory</div>
-                        <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="app-title">
-                            Génesis<span style={{ color: "var(--text-muted)" }}> Studio</span>
-                        </h1>
+                        <div className="g2-topbar__name">Génesis</div>
+                        <div className="g2-topbar__tag">Studio · IA creativa</div>
                     </div>
-                    <div className="flex items-center gap-3">
-                        <EngineBadge status={engineStatus} onClick={() => setDialogOpen(true)} />
-                    </div>
-                </header>
+                </div>
 
-                {/* Video Canvas */}
-                <div className="flex-1 relative overflow-hidden noise" style={{ background: "var(--bg)" }}>
-                    <div className="absolute inset-0 flex items-center justify-center p-8">
-                        {videoUrl ? (
-                            <video
-                                src={videoUrl}
-                                controls
-                                autoPlay
-                                loop
-                                className="max-h-full max-w-full rounded-xl shadow-2xl"
-                                style={{ background: "#000" }}
-                                data-testid="canvas-video"
-                                key={videoUrl}
+                <nav className="g2-topbar__nav">
+                    {TOP_MENU.map(item => {
+                        const Icon = item.icon;
+                        const active = view === item.view ||
+                            (item.id === "home" && view === "i2v") ||
+                            (item.id === "create" && ["i2v", "t2v", "extend", "img_gen", "personalizador", "characters", "camera_ia", "narrative_prompt"].includes(view));
+                        return (
+                            <button
+                                key={item.id}
+                                className={`g2-topnav-item${active ? " g2-topnav-item--active" : ""}`}
+                                onClick={() => (item.id === "characters" ? openCharacters("char_lib") : setView(item.view))}
+                                data-testid={`top-${item.id}`}
+                            >
+                                <Icon size={15} />
+                                <span>{item.label}</span>
+                            </button>
+                        );
+                    })}
+                </nav>
+
+                <div className="g2-topbar__actions">
+                    {engineStatus && (
+                        <button
+                            className="g2-engine g2-engine--top"
+                            onClick={() => setDialogOpen(true)}
+                            style={{ borderColor: eColor }}
+                            data-testid="engine-badge"
+                            title={engineStatus.detail}
+                        >
+                            <span
+                                className={`g2-engine__dot ${engineStatus.connected ? "g2-pulse" : ""}`}
+                                style={{ background: engineStatus.connected ? eColor : "var(--err)" }}
                             />
-                        ) : showRunning ? (
-                            <div className="text-center fade-up" data-testid="canvas-running">
-                                <Loader2 size={36} className="animate-spin mx-auto mb-4" style={{ color: "var(--proc)" }} />
-                                <div className="label">Procesando</div>
-                                <div className="font-heading text-xl mt-1">{currentJob.message || "Generando..."}</div>
-                            </div>
-                        ) : (
-                            <div className="text-center max-w-md fade-up" data-testid="canvas-empty">
-                                <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl mb-4"
-                                    style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}>
-                                    <Play size={22} style={{ color: "var(--text-muted)" }} />
-                                </div>
-                                <h2 className="font-heading text-2xl font-semibold">
-                                    Crea tu primer video
-                                </h2>
-                                <p className="text-sm mt-2" style={{ color: "var(--text-muted)" }}>
-                                    Sube una imagen, escribe un prompt o extiende un clip existente. El motor activo se muestra arriba a la derecha.
-                                </p>
-                            </div>
-                        )}
-                    </div>
+                            <EIcon size={12} />
+                            <span style={{ color: eColor }}>{eLabel}</span>
+                        </button>
+                    )}
+                    <ThemeToggle theme={theme} onToggle={() => setTheme(t => t === "dark" ? "light" : "dark")} />
+                    <button
+                        className="g2-icon-btn g2-icon-btn--ring"
+                        onClick={() => setDialogOpen(true)}
+                        title="Ajustes y motor"
+                        data-testid="topbar-settings"
+                    >
+                        <Settings2 size={16} />
+                    </button>
                 </div>
+            </header>
 
-                {/* Stage + Gallery */}
-                {currentJob && (
-                    <div className="px-6 py-3" style={{ borderTop: "1px solid var(--border)", background: "var(--surface)" }}>
-                        <div className="flex items-center justify-between mb-2">
-                            <div className="label">Job actual · {currentJob.id.slice(0, 8)}</div>
-                            {videoUrl && (
-                                <a className="btn btn-ghost" href={videoUrl} download data-testid="canvas-download">
-                                    <Download size={13} /> Descargar
-                                </a>
-                            )}
-                        </div>
-                        <StageBar job={currentJob} />
-                    </div>
-                )}
-
-                <div style={{ borderTop: "1px solid var(--border)", background: "var(--surface)" }}>
-                    <div className="px-5 pt-3 flex items-center justify-between">
-                        <div className="label">Historial · {jobs.length}</div>
-                    </div>
-                    <Gallery
-                        jobs={jobs}
-                        selectedId={currentJob?.id}
-                        onSelect={(j) => setCurrentJob(j)}
-                        onDelete={deleteJob}
-                        onCopyPrompt={copyPrompt}
-                    />
+            {apiError && (
+                <div className="g2-alert">
+                    <span className="flex-1">{apiError}</span>
+                    <button onClick={() => setApiError(null)} className="g2-alert__close" aria-label="Cerrar">
+                        <X size={15}/>
+                    </button>
                 </div>
-            </main>
+            )}
 
-            {/* RIGHT SIDEBAR */}
-            <aside
-                className="flex-shrink-0 flex flex-col"
-                style={{ width: 380, borderLeft: "1px solid var(--border)", background: "var(--surface)" }}
-                data-testid="right-sidebar"
-            >
-                <div className="p-4" style={{ borderBottom: "1px solid var(--border)" }}>
-                    <div className="label mb-2">Modo de creación</div>
-                    <div className="flex gap-1 p-1 rounded-xl" style={{ background: "var(--bg)", border: "1px solid var(--border)" }}>
-                        {TABS.map((t) => {
-                            const Icon = t.icon;
+            <div className="g2-layout">
+
+                {/* ═══════════════════ SIDEBAR ═══════════════════ */}
+                <aside className="g2-sidebar" data-testid="sidebar">
+                    <div className="g2-sidebar__section">Crear</div>
+                    <nav className="g2-sidebar__nav">
+                        {NAV_ITEMS.map(item => {
+                            const Icon = item.icon;
+                            const active =
+                                item.id === "characters"
+                                    ? view === "characters"
+                                    : item.id === "narrative_prompt"
+                                      ? view === "narrative_prompt"
+                                      : view === item.id;
                             return (
                                 <button
-                                    key={t.id}
-                                    onClick={() => setTab(t.id)}
-                                    className={`tab ${tab === t.id ? "active" : ""} flex items-center justify-center gap-1.5`}
-                                    data-testid={`tab-${t.id}`}
+                                    key={item.id}
+                                    className={`g2-nav-item${active ? " g2-nav-item--active" : ""}`}
+                                    onClick={() => (item.id === "characters" ? openCharacters("char_lib") : setView(item.id))}
+                                    data-testid={`nav-${item.id}`}
                                 >
-                                    <Icon size={12} />
-                                    <span>{t.label}</span>
+                                    <Icon size={17} />
+                                    <span>{item.label}</span>
                                 </button>
                             );
                         })}
-                    </div>
-                </div>
+                    </nav>
+                </aside>
 
-                <div className="flex-1 scroll-y p-5">
-                    {tab === "i2v" && <Img2VidPanel onSubmit={(p) => submit("i2v", p)} submitting={submitting} />}
-                    {tab === "t2v" && <Text2VidPanel onSubmit={(p) => submit("t2v", p)} submitting={submitting} />}
-                    {tab === "extend" && <ExtendPanel onSubmit={(p) => submit("extend", p)} submitting={submitting} />}
-                </div>
-            </aside>
+                {/* ═══════════════════ CONTENT ═══════════════════ */}
+                <div className={`g2-content${isFullPage ? " g2-content--full" : ""}`}>
 
-            <EngineDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onSaved={(s) => setEngineStatus(s)} />
+                    <main className="g2-main" data-testid="main">
+
+                        {/* HERO + COMPOSER (vistas creativas) */}
+                        {isComposerView && (
+                            <>
+                                <div className="g2-hero">
+                                    <span className="g2-hero__eyebrow">
+                                        <Sparkles size={12} /> Génesis · Studio 2.0
+                                    </span>
+                                    <h1 className="g2-hero__title">{hero.title}</h1>
+                                    <p className="g2-hero__sub">{hero.sub}</p>
+
+                                    <div className="g2-segmented" role="tablist">
+                                        {MODE_TABS.map(m => {
+                                            const Icon = m.icon;
+                                            return (
+                                                <button
+                                                    key={m.id}
+                                                    className={`g2-segmented__item${activeMode === m.id ? " g2-segmented__item--active" : ""}`}
+                                                    onClick={() => setView(m.target)}
+                                                    role="tab"
+                                                    data-testid={`mode-${m.id}`}
+                                                >
+                                                    <Icon size={16} />
+                                                    {m.label}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                <section className="g2-creator">
+                                    <div className="g2-creator__glow" aria-hidden />
+                                    <div className="g2-creator__body">
+                                        {view === "i2v"    && (
+                                            <Img2VidPanel
+                                                onSubmit={p => submit("i2v",    p)}
+                                                submitting={submitting}
+                                                onUploadError={setApiError}
+                                                initialPrompt={promptPrefill.text}
+                                                initialPromptNonce={promptPrefill.nonce}
+                                            />
+                                        )}
+                                        {view === "t2v"    && (
+                                            <Text2VidPanel
+                                                onSubmit={p => submit("t2v",    p)}
+                                                submitting={submitting}
+                                                initialPrompt={promptPrefill.text}
+                                                initialPromptNonce={promptPrefill.nonce}
+                                            />
+                                        )}
+                                        {view === "extend" && <ExtendPanel   onSubmit={p => submit("extend", p)} submitting={submitting} onUploadError={setApiError} />}
+                                        {view === "img_gen" && (
+                                            <>
+                                                <ImageLabPanel
+                                                    variant="studio"
+                                                    engineStatus={engineStatus}
+                                                    onError={setApiError}
+                                                    onFluxSubmit={(p) => submit("flux-image", p)}
+                                                    submitting={submitting}
+                                                />
+                                                <p className="g2-muted-sm" style={{ marginTop: "0.75rem" }}>
+                                                    <button type="button" className="g2-link" onClick={() => setView("narrative_prompt")}>
+                                                        Director de prompts (IA textual)
+                                                    </button>
+                                                    {" · "}
+                                                    Briefings y prompts para foto/serie antes del laboratorio.
+                                                </p>
+                                            </>
+                                        )}
+                                    </div>
+                                </section>
+
+                                {/* QUICK ACTIONS */}
+                                <section className="g2-quick">
+                                    {QUICK_ACTIONS.map(qa => {
+                                        const Icon = qa.icon;
+                                        const active = view === qa.view;
+                                        return (
+                                            <button
+                                                key={qa.id}
+                                                className={`g2-quick__item${active ? " g2-quick__item--active" : ""}`}
+                                                onClick={() => (qa.view === "characters" ? openCharacters("char_lib") : setView(qa.view))}
+                                                data-testid={`quick-${qa.id}`}
+                                            >
+                                                <Icon size={15} />
+                                                {qa.label}
+                                            </button>
+                                        );
+                                    })}
+                                </section>
+
+                                {/* CARRUSELES */}
+                                <HorizontalCarousel title="Presets" testid="carousel-presets">
+                                    {PRESETS.map((p) => {
+                                        const Icon = p.icon;
+                                        const hint = PRESET_PROMPTS[p.id] || "";
+                                        return (
+                                            <button
+                                                key={p.id}
+                                                type="button"
+                                                className={`g2-preset g2-preset--t${p.tone}`}
+                                                onClick={() => {
+                                                    if (hint) {
+                                                        setPromptPrefill({ text: hint, nonce: Date.now() });
+                                                        setView("t2v");
+                                                    }
+                                                }}
+                                                title={hint ? "Abrir Texto → Vídeo con este estilo en el prompt" : ""}
+                                            >
+                                                {p.thumb ? (
+                                                    <div className="g2-preset__thumb" aria-hidden>
+                                                        <img src={p.thumb} alt="" loading="lazy" decoding="async" />
+                                                    </div>
+                                                ) : null}
+                                                <div className="g2-preset__icon"><Icon size={22} strokeWidth={1.7} /></div>
+                                                <div className="g2-preset__title">{p.title}</div>
+                                                <div className="g2-preset__desc">{p.desc}</div>
+                                            </button>
+                                        );
+                                    })}
+                                </HorizontalCarousel>
+
+                                <HorizontalCarousel title="Efectos fotográficos" testid="carousel-effects">
+                                    {EFFECTS.map((p) => {
+                                        const Icon = p.icon;
+                                        return (
+                                            <button
+                                                key={p.id}
+                                                type="button"
+                                                className={`g2-preset g2-preset--t${p.tone}`}
+                                                onClick={() => {
+                                                    setImageLabEffectId(p.id);
+                                                    setView("effects");
+                                                }}
+                                                title="Abrir laboratorio de efectos con este filtro"
+                                            >
+                                                {p.thumb ? (
+                                                    <div className="g2-preset__thumb" aria-hidden>
+                                                        <img src={p.thumb} alt="" loading="lazy" decoding="async" />
+                                                    </div>
+                                                ) : null}
+                                                <div className="g2-preset__icon"><Icon size={22} strokeWidth={1.7} /></div>
+                                                <div className="g2-preset__title">{p.title}</div>
+                                                <div className="g2-preset__desc">{p.desc}</div>
+                                            </button>
+                                        );
+                                    })}
+                                </HorizontalCarousel>
+
+                                <HorizontalCarousel title="Ilustración histórica · grabado" testid="carousel-illustration">
+                                    {ILLUSTRATION_PRESETS.map((p) => {
+                                        const Icon = ILLUSTRATION_ICONS[p.iconKey] || BookOpen;
+                                        const hint = ILLUSTRATION_PROMPTS[p.id] || "";
+                                        return (
+                                            <button
+                                                key={p.id}
+                                                type="button"
+                                                className={`g2-preset g2-preset--t${p.tone}`}
+                                                onClick={() => {
+                                                    if (hint) {
+                                                        setPromptPrefill({ text: hint, nonce: Date.now() });
+                                                        setView("t2v");
+                                                    }
+                                                }}
+                                                title={hint ? "Abrir Texto → Vídeo con este look de ilustración" : ""}
+                                            >
+                                                {p.thumb ? (
+                                                    <div className="g2-preset__thumb" aria-hidden>
+                                                        <img src={p.thumb} alt="" loading="lazy" decoding="async" />
+                                                    </div>
+                                                ) : null}
+                                                <div className="g2-preset__icon"><Icon size={22} strokeWidth={1.7} /></div>
+                                                <div className="g2-preset__title">{p.title}</div>
+                                                <div className="g2-preset__desc">{p.desc}</div>
+                                            </button>
+                                        );
+                                    })}
+                                </HorizontalCarousel>
+
+                                <HorizontalCarousel title="Herramientas" testid="carousel-tools">
+                                    {TOOLS.map(t => {
+                                        const Icon = t.icon;
+                                        return (
+                                            <button
+                                                key={t.id}
+                                                className="g2-tool"
+                                                onClick={() => (t.view === "characters" ? openCharacters("char_lib") : setView(t.view))}
+                                                data-testid={`tool-${t.id}`}
+                                            >
+                                                <div className="g2-tool__icon"><Icon size={22} strokeWidth={1.7} /></div>
+                                                <div>
+                                                    <div className="g2-tool__title">{t.title}</div>
+                                                    <div className="g2-tool__desc">{t.desc}</div>
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
+                                </HorizontalCarousel>
+
+                                {recent.length > 0 && (
+                                    <HorizontalCarousel
+                                        title="Generaciones recientes"
+                                        action={
+                                            <button className="g2-link" onClick={() => setView("gallery")}>
+                                                Ver todo
+                                            </button>
+                                        }
+                                        testid="carousel-recent"
+                                    >
+                                        {recent.map(j => {
+                                            const thumb = absUrl(j.thumbnail_url);
+                                            const url   = absUrl(j.video_url);
+                                            return (
+                                                <button
+                                                    key={j.id}
+                                                    className="g2-recent"
+                                                    onClick={() => setCurrentJob(j)}
+                                                    data-testid={`recent-${j.id}`}
+                                                >
+                                                    <div className="g2-recent__thumb">
+                                                        {url ? (
+                                                            <video src={url} muted preload="metadata" playsInline />
+                                                        ) : thumb ? (
+                                                            <img src={thumb} alt="" />
+                                                        ) : (
+                                                            <div className="g2-recent__placeholder"><Play size={16}/></div>
+                                                        )}
+                                                    </div>
+                                                    <div className="g2-recent__meta">
+                                                        <span className="g2-recent__type">{j.type}</span>
+                                                        <span className="g2-recent__prompt">
+                                                            {(j.prompt || "Sin prompt").slice(0, 36)}
+                                                        </span>
+                                                    </div>
+                                                </button>
+                                            );
+                                        })}
+                                    </HorizontalCarousel>
+                                )}
+                            </>
+                        )}
+
+                        {/* PÁGINAS COMPLETAS */}
+                        {view === "gallery" && (
+                            <section className="g2-page" data-testid="page-gallery">
+                                <header className="g2-page__head">
+                                    <div>
+                                        <h2 className="g2-page__title">Historial · Galería</h2>
+                                        <p className="g2-page__sub">Vídeos e imágenes FLUX de esta sesión.</p>
+                                    </div>
+                                    <button className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>
+                                        ← Volver al creador
+                                    </button>
+                                </header>
+                                <Gallery
+                                    variant="grid"
+                                    jobs={jobs}
+                                    selectedId={currentJob?.id}
+                                    onSelect={(j) => {
+                                        setCurrentJob(j);
+                                        setView(j.type === "flux_image" ? "img_gen" : "i2v");
+                                    }}
+                                    onDelete={deleteJob}
+                                    onCopyPrompt={j => navigator.clipboard?.writeText(j.prompt || "")}
+                                />
+                            </section>
+                        )}
+
+                        {view === "characters" && (
+                            <section className="g2-page g2-page--flush" data-testid="page-characters">
+                                <header className="g2-page__head">
+                                    <div>
+                                        <h2 className="g2-page__title">{HERO_COPY.characters.title}</h2>
+                                        <p className="g2-page__sub">{HERO_COPY.characters.sub}</p>
+                                    </div>
+                                    <div className="flex gap-2 flex-wrap">
+                                        <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>← Volver</button>
+                                        <button type="button" className="g2-btn g2-btn--primary" onClick={() => openCharacters("char_create")}>
+                                            Crear personaje
+                                        </button>
+                                    </div>
+                                </header>
+                                <div className="g2-assets-bar">
+                                    <button type="button" className="g2-chip-action" onClick={() => setView("personalizador")}>
+                                        <FolderOpen size={14} /> Personalizador / carpetas
+                                    </button>
+                                    <button type="button" className="g2-chip-action" onClick={() => openCharacters("lora_train")}>
+                                        <GraduationCap size={14} /> Entrenar LoRA
+                                    </button>
+                                    <span className="g2-assets-bar__sep" />
+                                    <span className="g2-assets-bar__note">
+                                        Dataset, captions y carpeta de entrenamiento: abre un personaje y usa la pestaña «Fotos y dataset» dentro de la ficha.
+                                    </span>
+                                </div>
+                                <CharactersWorkshop
+                                    initialAppView={charactersTab}
+                                    onUseInVideo={useCharacterForVideo}
+                                    onUseInImage={useCharacterForImage}
+                                    onError={setApiError}
+                                    onNavigateView={handleWorkshopNav}
+                                />
+                            </section>
+                        )}
+
+                        {view === "effects" && (
+                            <section className="g2-page" data-testid="page-effects">
+                                <header className="g2-page__head">
+                                    <div>
+                                        <h2 className="g2-page__title">{hero.title}</h2>
+                                        <p className="g2-page__sub">{hero.sub}</p>
+                                    </div>
+                                    <button className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>← Volver</button>
+                                </header>
+                                <ImageLabPanel
+                                    variant="effects"
+                                    initialEffectId={imageLabEffectId}
+                                    engineStatus={engineStatus}
+                                    onError={setApiError}
+                                />
+                            </section>
+                        )}
+
+                        {view === "upscale" && (
+                            <section className="g2-page" data-testid="page-upscale">
+                                <header className="g2-page__head">
+                                    <div>
+                                        <h2 className="g2-page__title">{hero.title}</h2>
+                                        <p className="g2-page__sub">{hero.sub}</p>
+                                    </div>
+                                    <button className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>← Volver</button>
+                                </header>
+                                <ImageLabPanel variant="upscale" engineStatus={engineStatus} onError={setApiError} />
+                            </section>
+                        )}
+
+                        {view === "personalizador" && (
+                            <section className="g2-page g2-page--flush" data-testid="page-personalizador">
+                                <header className="g2-page__head">
+                                    <div>
+                                        <h2 className="g2-page__title">Personalizador</h2>
+                                        <p className="g2-page__sub">{HERO_COPY.personalizador.sub}</p>
+                                    </div>
+                                    <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>← Volver al creador</button>
+                                </header>
+                                <PersonalizadorPanel
+                                    onApplyT2v={applyPersonalizadorT2v}
+                                    onApplyI2v={applyPersonalizadorI2v}
+                                    onError={setApiError}
+                                />
+                            </section>
+                        )}
+
+                        {view === "sculptor" && (
+                            <section className="g2-page g2-page--flush" data-testid="page-sculptor">
+                                <header className="g2-page__head">
+                                    <div>
+                                        <h2 className="g2-page__title">{HERO_COPY.sculptor.title}</h2>
+                                        <p className="g2-page__sub">{HERO_COPY.sculptor.sub}</p>
+                                    </div>
+                                    <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>← Creador</button>
+                                </header>
+                                <SculptorPanel onError={setApiError} />
+                            </section>
+                        )}
+
+                        {view === "camera_ia" && (
+                            <section className="g2-page g2-page--flush" data-testid="page-camera-ia">
+                                <header className="g2-page__head">
+                                    <div>
+                                        <h2 className="g2-page__title">{HERO_COPY.camera_ia.title}</h2>
+                                        <p className="g2-page__sub">{HERO_COPY.camera_ia.sub}</p>
+                                    </div>
+                                    <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>← Creador</button>
+                                </header>
+                                <CameraAnglePanel onError={setApiError} engineStatus={engineStatus} />
+                            </section>
+                        )}
+
+                        {view === "narrative_prompt" && (
+                            <section className="g2-page g2-page--flush" data-testid="page-narrative-prompt">
+                                <header className="g2-page__head">
+                                    <div>
+                                        <h2 className="g2-page__title">{HERO_COPY.narrative_prompt.title}</h2>
+                                        <p className="g2-page__sub">{HERO_COPY.narrative_prompt.sub}</p>
+                                    </div>
+                                    <div className="flex gap-2 flex-wrap">
+                                        <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("img_gen")}>
+                                            Laboratorio imagen
+                                        </button>
+                                        <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>
+                                            ← Creador
+                                        </button>
+                                    </div>
+                                </header>
+                                <NarrativePromptDirectorPanel
+                                    onError={setApiError}
+                                    onSendToImage={applyNarrativeToImage}
+                                    onSendToVideo={applyNarrativeToVideo}
+                                />
+                            </section>
+                        )}
+
+                        {view === "training" && (
+                            <section className="g2-page g2-page--flush" data-testid="page-training">
+                                <header className="g2-page__head">
+                                    <div>
+                                        <h2 className="g2-page__title">{HERO_COPY.training.title}</h2>
+                                        <p className="g2-page__sub">{HERO_COPY.training.sub}</p>
+                                    </div>
+                                    <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("characters")}>← Personajes</button>
+                                </header>
+                                <TrainingPanel onError={setApiError} />
+                            </section>
+                        )}
+
+                    </main>
+
+                    {/* ═══════════════════ ASIDE pequeño ═══════════════════ */}
+                    {!isFullPage && (
+                        <aside className="g2-aside" data-testid="aside">
+                            <div className="g2-aside__card">
+                                <header className="g2-aside__head">
+                                    <span>Preview</span>
+                                    {currentJob && (
+                                        <button
+                                            className="g2-icon-btn"
+                                            onClick={() => setCurrentJob(null)}
+                                            title="Cerrar preview"
+                                        >
+                                            <X size={13} />
+                                        </button>
+                                    )}
+                                </header>
+
+                                <div className="g2-aside__preview">
+                                    {showVideo ? (
+                                        <video
+                                            key={videoUrl}
+                                            src={videoUrl}
+                                            controls
+                                            autoPlay
+                                            loop
+                                            playsInline
+                                            onError={() => setPreviewMediaError(true)}
+                                            data-testid="preview-video"
+                                        />
+                                    ) : fluxImageUrl ? (
+                                        <img
+                                            key={fluxImageUrl}
+                                            src={fluxImageUrl}
+                                            alt="FLUX"
+                                            data-testid="preview-flux-image"
+                                            style={{ width: "100%", height: "100%", objectFit: "contain", background: "#111" }}
+                                        />
+                                    ) : previewMediaError && videoUrl ? (
+                                        <div className="g2-aside__placeholder">
+                                            <Play size={26} strokeWidth={1.5} />
+                                            <span>No se pudo cargar el vídeo (red, CORS o formato).</span>
+                                            <a href={videoUrl} target="_blank" rel="noopener noreferrer" className="g2-link g2-link--sm">
+                                                Abrir URL en pestaña nueva
+                                            </a>
+                                        </div>
+                                    ) : jobInProgress ? (
+                                        <div className="g2-aside__placeholder">
+                                            <Loader2 size={28} className="animate-spin" />
+                                            <span>{currentJob?.status === "queued" ? "En cola…" : "Generando…"}</span>
+                                        </div>
+                                    ) : completedNoVideo ? (
+                                        <div className="g2-aside__preview-miss">
+                                            {refThumbUrl ? (
+                                                <img src={refThumbUrl} alt="" className="g2-aside__preview-ref" />
+                                            ) : null}
+                                            <div className="g2-aside__placeholder g2-aside__preview-miss__msg">
+                                                <span>Trabajo completado sin vídeo.</span>
+                                                <span className="g2-aside__preview-hint">
+                                                    Comprueba el motor (Demo / HF / Comfy) y que el Space devuelva URL de vídeo.
+                                                </span>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="g2-aside__placeholder">
+                                            <Play size={26} strokeWidth={1.5} />
+                                            <span>El resultado aparecerá aquí</span>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {currentJob && <StageBar job={currentJob} />}
+
+                                {downloadMediaUrl && !completedNoVideo && (
+                                    <a href={downloadMediaUrl} download className="g2-btn g2-btn--ghost g2-btn--block">
+                                        <Download size={14}/> Descargar
+                                    </a>
+                                )}
+                            </div>
+
+                            <div className="g2-aside__card">
+                                <header className="g2-aside__head">
+                                    <span>Recientes</span>
+                                    {jobs.length > 0 && (
+                                        <button className="g2-link g2-link--sm" onClick={() => setView("gallery")}>
+                                            Todos
+                                        </button>
+                                    )}
+                                </header>
+                                {jobs.length === 0 ? (
+                                    <p className="g2-aside__empty">Aún no hay generaciones.</p>
+                                ) : (
+                                    <ul className="g2-mini-list">
+                                        {jobs.slice(0, 5).map(j => {
+                                            const thumb = absUrl(j.thumbnail_url);
+                                            const url   = absUrl(j.video_url);
+                                            return (
+                                                <li key={j.id}>
+                                                    <button
+                                                        className={`g2-mini-row${currentJob?.id === j.id ? " g2-mini-row--active" : ""}`}
+                                                        onClick={() => setCurrentJob(j)}
+                                                        data-testid={`mini-${j.id}`}
+                                                    >
+                                                        <div className="g2-mini-row__thumb">
+                                                            {j.type === "flux_image" && thumb ? (
+                                                                <img src={thumb} alt="" />
+                                                            ) : url ? (
+                                                                <video src={url} muted preload="metadata" playsInline />
+                                                            ) : thumb ? (
+                                                                <img src={thumb} alt="" />
+                                                            ) : (
+                                                                <Play size={12} />
+                                                            )}
+                                                        </div>
+                                                        <div className="g2-mini-row__meta">
+                                                            <span className="g2-mini-row__title">
+                                                                {(j.prompt || "Sin prompt").slice(0, 30) || "Sin prompt"}
+                                                            </span>
+                                                            <span className="g2-mini-row__sub">
+                                                                {j.type} · {j.status}
+                                                            </span>
+                                                        </div>
+                                                        <span
+                                                            role="button"
+                                                            tabIndex={0}
+                                                            className="g2-icon-btn"
+                                                            onClick={(e) => { e.stopPropagation(); deleteJob(j.id); }}
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === "Enter" || e.key === " ") {
+                                                                    e.preventDefault();
+                                                                    e.stopPropagation();
+                                                                    deleteJob(j.id);
+                                                                }
+                                                            }}
+                                                            aria-label="Eliminar"
+                                                        >
+                                                            <Trash2 size={12} />
+                                                        </span>
+                                                    </button>
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                )}
+                            </div>
+
+                            <div className="g2-aside__card">
+                                <header className="g2-aside__head">
+                                    <span>Atajos</span>
+                                </header>
+                                <button className="g2-aside__link" onClick={() => setView("camera_ia")}>
+                                    <Camera size={14}/> Cámara IA
+                                </button>
+                                <button className="g2-aside__link" onClick={() => openCharacters("char_lib")}>
+                                    <Users size={14}/> Personajes
+                                </button>
+                                <button className="g2-aside__link" onClick={() => openCharacters("lora_train")}>
+                                    <GraduationCap size={14}/> Entrenar LoRA
+                                </button>
+                                <button className="g2-aside__link" onClick={() => setView("sculptor")}>
+                                    <Brush size={14}/> Escultor
+                                </button>
+                                <button className="g2-aside__link" onClick={() => setView("personalizador")}>
+                                    <SlidersHorizontal size={14}/> Personalizador
+                                </button>
+                                <button className="g2-aside__link" onClick={() => setView("effects")}>
+                                    <Palette size={14}/> Efectos
+                                </button>
+                                <button className="g2-aside__link" onClick={() => setView("upscale")}>
+                                    <Maximize2 size={14}/> Upscale
+                                </button>
+                                <button className="g2-aside__link" onClick={() => setDialogOpen(true)}>
+                                    <Settings2 size={14}/> Configurar motor
+                                </button>
+                            </div>
+                        </aside>
+                    )}
+                </div>
+            </div>
+
+            <EngineDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onSaved={s => setEngineStatus(s)} />
         </div>
-    );
-}
-
-function NavBtn({ icon: Icon, label, active, onClick, testid }) {
-    return (
-        <button
-            onClick={onClick}
-            className="w-12 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors"
-            style={{
-                background: active ? "var(--surface-2)" : "transparent",
-                color: active ? "var(--text)" : "var(--text-muted)",
-            }}
-            title={label}
-            data-testid={testid}
-        >
-            <Icon size={17} />
-            <span style={{ fontSize: 9, fontFamily: "JetBrains Mono", letterSpacing: 0.5 }}>{label}</span>
-        </button>
     );
 }
