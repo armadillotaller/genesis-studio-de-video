@@ -24,8 +24,10 @@ numpy>=1.26.0
 python-multipart>=0.0.9
 jq>=1.6.0
 typer>=0.9.0
-emergentintegrations==0.1.0
+# emergentintegrations: solo en despliegue Emergent (no está en PyPI); instalar a mano si hace falta
 gradio_client==2.5.0
 httpx==0.28.1
 aiofiles==25.1.0
 websockets==16.0
+Pillow>=10.2.0
+fal-client>=0.14.1

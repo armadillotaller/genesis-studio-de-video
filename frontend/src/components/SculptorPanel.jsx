@@ -1,0 +1,610 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, absUrl, formatAxiosDetail, loraPreviewUrl } from "../lib/api";
+import ModelPicker from "./ModelPicker";
+import {
+    Brush,
+    Eraser,
+    FolderSync,
+    Image as ImageIcon,
+    Loader2,
+    Minus,
+    Plus,
+    RotateCcw,
+    Sparkles,
+    Trash2,
+} from "lucide-react";
+
+const BODY_SLIDERS = [
+    { id: "breast_size", label: "Pecho · volumen", defaultFile: "breast_size_slider.safetensors" },
+    { id: "belly", label: "Abdomen · definición", defaultFile: "belly_slider.safetensors" },
+    { id: "hips", label: "Caderas · ancho", defaultFile: "hips_slider.safetensors" },
+    { id: "nose_shape", label: "Nariz · forma", defaultFile: "nose_shape_slider.safetensors" },
+    { id: "eye_size", label: "Ojos · tamaño", defaultFile: "eye_size_slider.safetensors" },
+    { id: "jaw", label: "Mandíbula", defaultFile: "jaw_slider.safetensors" },
+    { id: "muscle", label: "Musculatura", defaultFile: "muscle_slider.safetensors" },
+    { id: "age", label: "Edad aparente", defaultFile: "age_slider.safetensors" },
+];
+
+export default function SculptorPanel({ onError }) {
+    const [image, setImage] = useState(null);
+    const [uploading, setUploading] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const [resultUrl, setResultUrl] = useState(null);
+    const [jobStatus, setJobStatus] = useState(null);
+
+    const [brushSize, setBrushSize] = useState(30);
+    const [brushMode, setBrushMode] = useState("paint");
+    const [prompt, setPrompt] = useState("same person, same pose, high quality, detailed");
+    const [denoise, setDenoise] = useState(0.65);
+
+    const [sliders, setSliders] = useState(() =>
+        BODY_SLIDERS.map((s) => ({ ...s, value: 0, active: false }))
+    );
+    const [customLora, setCustomLora] = useState("");
+    const [customStrength, setCustomStrength] = useState(0);
+
+    const [bindings, setBindings] = useState({});
+    const [comfyLoras, setComfyLoras] = useState([]);
+    const [libraryItems, setLibraryItems] = useState([]);
+    const [libraryConfigured, setLibraryConfigured] = useState(false);
+    const [organizeBusy, setOrganizeBusy] = useState(false);
+    const [organizeSummary, setOrganizeSummary] = useState("");
+
+    const overlayRef = useRef(null);
+    const imgRef = useRef(null);
+    const fileRef = useRef(null);
+    const drawing = useRef(false);
+    const pollRef = useRef(null);
+
+    const canvasW = 640;
+    const canvasH = 480;
+
+    const metaByFilename = useCallback(() => {
+        const m = {};
+        for (const it of libraryItems) {
+            if (it.filename) m[it.filename] = it;
+        }
+        return m;
+    }, [libraryItems]);
+
+    useEffect(() => {
+        let alive = true;
+        Promise.all([
+            api.get("/loras/sculptor-bindings").catch(() => ({ data: { bindings: {} } })),
+            api.get("/loras/library").catch(() => ({ data: { items: [], configured: false } })),
+            api.get("/engine/models").catch(() => ({ data: { loras: [] } })),
+        ]).then(([b, lib, models]) => {
+            if (!alive) return;
+            setBindings(b.data?.bindings || {});
+            setLibraryItems(lib.data?.items || []);
+            setLibraryConfigured(!!lib.data?.configured);
+            setComfyLoras(models.data?.loras || []);
+        });
+        return () => { alive = false; };
+    }, []);
+
+    async function persistBinding(sliderId, filenameOrNull) {
+        try {
+            await api.put("/loras/sculptor-bindings", { bindings: { [sliderId]: filenameOrNull } });
+            const r = await api.get("/loras/sculptor-bindings");
+            setBindings(r.data?.bindings || {});
+            onError?.(null);
+        } catch (e) {
+            onError?.(formatAxiosDetail(e));
+        }
+    }
+
+    async function runOrganizeLibrary() {
+        if (!libraryConfigured) {
+            onError?.("Configura GENESIS_LORA_SCAN_DIRS (carpeta de loras de ComfyUI) antes de organizar.");
+            return;
+        }
+        setOrganizeBusy(true);
+        setOrganizeSummary("");
+        onError?.(null);
+        try {
+            const planRes = await api.post("/loras/organize-sync", {
+                apply: false,
+                max_files: 800,
+                skip_sorted: true,
+                hash_workers: 8,
+            });
+            const plan = planRes.data;
+            if (!plan.ok) {
+                onError?.(plan.error || "No se pudo planificar la reorganización.");
+                return;
+            }
+            const acts = plan.actions || [];
+            if (acts.length === 0) {
+                window.alert("No hay archivos candidatos (o ya están en estilos/, anatomia/, nude/, artistas/). Aumenta max_files o desactiva skip_sorted para reprocesar.");
+                return;
+            }
+            const nOrg = acts.filter((a) => a.type === "organize").length;
+            const nOrp = acts.filter((a) => a.type === "move_orphan").length;
+            const nSk = acts.filter((a) => a.type === "skip").length;
+            const okApply = window.confirm(
+                `Simulación Civitai: ${acts.length} acciones previstas.\n` +
+                    `· Reorganizar y renombrar: ${nOrg}\n` +
+                    `· Mover a _POR_CLASIFICAR (sin match / corrupto): ${nOrp}\n` +
+                    `· Sin cambios: ${nSk}\n\n` +
+                    "¿Aplicar ahora (mover archivos y descargar previews oficiales cuando existan)?"
+            );
+            if (!okApply) return;
+
+            const doneRes = await api.post("/loras/organize-sync", {
+                apply: true,
+                max_files: 800,
+                skip_sorted: true,
+                hash_workers: 8,
+            });
+            const done = doneRes.data;
+            if (!done.ok) {
+                onError?.(done.error || "Fallo al aplicar la reorganización.");
+                return;
+            }
+            const withErr = (done.actions || []).filter((a) => a.error);
+            setOrganizeSummary(
+                `Listo: ${(done.actions || []).length} acciones ejecutadas` +
+                    (withErr.length ? ` (${withErr.length} con error; revisa el backend).` : ".")
+            );
+            const [lib, models] = await Promise.all([
+                api.get("/loras/library"),
+                api.get("/engine/models").catch(() => ({ data: { loras: [] } })),
+            ]);
+            setLibraryItems(lib.data?.items || []);
+            setComfyLoras(models.data?.loras || []);
+        } catch (e) {
+            onError?.(formatAxiosDetail(e));
+        } finally {
+            setOrganizeBusy(false);
+        }
+    }
+
+    function loraLabel(fn) {
+        const meta = metaByFilename()[fn];
+        if (meta?.display_name && meta.display_name !== fn) return meta.display_name;
+        return fn;
+    }
+
+    function updateSlider(idx, val) {
+        setSliders((prev) => prev.map((s, i) => (i === idx ? { ...s, value: val, active: val !== 0 } : s)));
+    }
+
+    async function handleUpload(e) {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        setUploading(true);
+        setResultUrl(null);
+        setJobStatus(null);
+        try {
+            const fd = new FormData();
+            fd.append("file", f);
+            const r = await api.post("/upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
+            setImage({ url: r.data.url, name: f.name });
+            onError?.(null);
+            clearMask();
+        } catch (err) {
+            onError?.(formatAxiosDetail(err));
+        } finally {
+            setUploading(false);
+            if (fileRef.current) fileRef.current.value = "";
+        }
+    }
+
+    const drawOnCanvas = useCallback((clientX, clientY) => {
+        const canvas = overlayRef.current;
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        const x = (clientX - rect.left) * scaleX;
+        const y = (clientY - rect.top) * scaleY;
+        const ctx = canvas.getContext("2d");
+        ctx.globalCompositeOperation = brushMode === "erase" ? "destination-out" : "source-over";
+        ctx.beginPath();
+        ctx.arc(x, y, brushSize * scaleX, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 50, 50, 0.55)";
+        ctx.fill();
+    }, [brushSize, brushMode]);
+
+    function onPointerDown(e) {
+        drawing.current = true;
+        drawOnCanvas(e.clientX, e.clientY);
+    }
+    function onPointerMove(e) {
+        if (!drawing.current) return;
+        drawOnCanvas(e.clientX, e.clientY);
+    }
+    function onPointerUp() { drawing.current = false; }
+
+    function clearMask() {
+        const canvas = overlayRef.current;
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+    function getMaskDataUrl() {
+        const src = overlayRef.current;
+        if (!src) return "";
+        const tmp = document.createElement("canvas");
+        tmp.width = src.width;
+        tmp.height = src.height;
+        const ctx = tmp.getContext("2d");
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, tmp.width, tmp.height);
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.drawImage(src, 0, 0);
+        ctx.globalCompositeOperation = "source-over";
+        const id = ctx.getImageData(0, 0, tmp.width, tmp.height);
+        for (let i = 0; i < id.data.length; i += 4) {
+            const isBlack = id.data[i] === 0 && id.data[i + 1] === 0 && id.data[i + 2] === 0;
+            if (isBlack) {
+                id.data[i] = 0; id.data[i + 1] = 0; id.data[i + 2] = 0; id.data[i + 3] = 255;
+            } else {
+                id.data[i] = 255; id.data[i + 1] = 255; id.data[i + 2] = 255; id.data[i + 3] = 255;
+            }
+        }
+        ctx.putImageData(id, 0, 0);
+        return tmp.toDataURL("image/png");
+    }
+
+    function resolvedFilename(slider) {
+        const b = bindings[slider.id];
+        if (typeof b === "string" && b.trim()) return b.trim();
+        if (slider.defaultFile && comfyLoras.includes(slider.defaultFile)) return slider.defaultFile;
+        const hint = slider.id.replace(/_/g, "");
+        const loose = comfyLoras.find((n) => n.toLowerCase().includes(hint));
+        return loose || slider.defaultFile || "";
+    }
+
+    async function handleGenerate() {
+        if (!image) return;
+        setSubmitting(true);
+        setResultUrl(null);
+        setJobStatus(null);
+        onError?.(null);
+
+        const loras = [];
+        for (const s of sliders) {
+            if (!s.active || s.value === 0) continue;
+            const fn = resolvedFilename(s);
+            if (fn) loras.push({ name: fn, strength: s.value });
+        }
+        if (customLora && customStrength !== 0) {
+            loras.push({ name: customLora, strength: customStrength });
+        }
+
+        try {
+            const r = await api.post("/generate/sculptor", {
+                image_url: image.url,
+                mask_dataurl: getMaskDataUrl(),
+                prompt,
+                denoise_strength: denoise,
+                resolution: 512,
+                loras,
+            });
+            const job = r.data;
+            setJobStatus(job);
+            pollRef.current = setInterval(async () => {
+                try {
+                    const pr = await api.get(`/jobs/${job.id}`);
+                    setJobStatus(pr.data);
+                    if (["completed", "failed"].includes(pr.data.status)) {
+                        clearInterval(pollRef.current);
+                        setSubmitting(false);
+                        if (pr.data.video_url) setResultUrl(absUrl(pr.data.video_url));
+                        if (pr.data.status === "failed") onError?.(pr.data.error || "Generación fallida");
+                    }
+                } catch { /* retry */ }
+            }, 1500);
+        } catch (err) {
+            onError?.(formatAxiosDetail(err));
+            setSubmitting(false);
+        }
+    }
+
+    useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
+
+    const activeCount = sliders.filter((s) => s.active).length + (customLora && customStrength !== 0 ? 1 : 0);
+    const meta = metaByFilename();
+
+    return (
+        <div className="sculptor" data-testid="sculptor-panel">
+            <div className="sculptor__intro">
+                <Brush size={28} strokeWidth={1.6} />
+                <div>
+                    <h3 className="sculptor__title">Escultor de Cuerpo</h3>
+                    <p className="sculptor__lead">
+                        Pinta la máscara, vincula cada slider a un archivo <code className="pz-code">.safetensors</code> de ComfyUI
+                        (se guarda en <code className="pz-code">backend/data/sculptor_lora_bindings.json</code>).
+                        Los nombres legibles y previews vienen de <code className="pz-code">GENESIS_LORA_SCAN_DIRS</code>.
+                    </p>
+                </div>
+            </div>
+
+            {!libraryConfigured && (
+                <p className="g2-training__warn mb-3 text-sm">
+                    Biblioteca LoRA no configurada: define <code className="pz-code">GENESIS_LORA_SCAN_DIRS</code> apuntando a la misma carpeta
+                    que ComfyUI (p. ej. <code className="pz-code">D:/ComfyUI/models/loras</code>) para ver nombres reales, triggers y miniaturas.
+                </p>
+            )}
+
+            <div className="sculptor__card mb-3">
+                <div className="flex items-start gap-2 mb-2">
+                    <FolderSync size={18} className="shrink-0 mt-0.5" strokeWidth={1.6} />
+                    <div className="min-w-0">
+                        <span className="label">Sincronizar y Organizar Biblioteca</span>
+                        <p className="text-[11px] pz-muted mt-1">
+                            SHA-256 del archivo completo (sin fiar del nombre), consulta Civitai, renombra
+                            (p. ej. <code className="pz-code">Estilo_Carboncillo_autor.safetensors</code>) y coloca en{" "}
+                            <code className="pz-code">estilos/pintura</code>, <code className="pz-code">estilos/fotografia</code>,{" "}
+                            <code className="pz-code">anatomia/sliders</code>, <code className="pz-code">nude</code> o{" "}
+                            <code className="pz-code">artistas</code>. Descarga miniatura oficial; guarda triggers en{" "}
+                            <code className="pz-code">.genesis.json</code> (Génesis los antepone al prompt al generar). Sin match →{" "}
+                            <code className="pz-code">_POR_CLASIFICAR/</code>. Recomendado: <code className="pz-code">CIVITAI_API_KEY</code>.
+                        </p>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    className="g2-btn g2-btn--ghost text-sm"
+                    disabled={organizeBusy || !libraryConfigured}
+                    onClick={runOrganizeLibrary}
+                    data-testid="sculptor-organize-library"
+                >
+                    {organizeBusy ? (
+                        <>
+                            <Loader2 size={16} className="inline animate-spin mr-1 align-text-bottom" />
+                            Procesando biblioteca…
+                        </>
+                    ) : (
+                        "Sincronizar y Organizar Biblioteca"
+                    )}
+                </button>
+                {organizeSummary && (
+                    <p className="text-xs pz-muted mt-2 font-mono">{organizeSummary}</p>
+                )}
+            </div>
+
+            <div className="sculptor__layout">
+                <div className="sculptor__canvas-area">
+                    <div className="sculptor__toolbar">
+                        <button
+                            type="button"
+                            className={`sculptor__tool-btn ${brushMode === "paint" ? "sculptor__tool-btn--active" : ""}`}
+                            onClick={() => setBrushMode("paint")}
+                            title="Pincel"
+                        >
+                            <Brush size={16} />
+                        </button>
+                        <button
+                            type="button"
+                            className={`sculptor__tool-btn ${brushMode === "erase" ? "sculptor__tool-btn--active" : ""}`}
+                            onClick={() => setBrushMode("erase")}
+                            title="Borrar"
+                        >
+                            <Eraser size={16} />
+                        </button>
+                        <div className="sculptor__brush-size">
+                            <button type="button" className="sculptor__tool-btn" onClick={() => setBrushSize((v) => Math.max(5, v - 5))}>
+                                <Minus size={14} />
+                            </button>
+                            <span className="font-mono text-xs">{brushSize}px</span>
+                            <button type="button" className="sculptor__tool-btn" onClick={() => setBrushSize((v) => Math.min(100, v + 5))}>
+                                <Plus size={14} />
+                            </button>
+                        </div>
+                        <button type="button" className="sculptor__tool-btn" onClick={clearMask} title="Limpiar máscara">
+                            <RotateCcw size={14} />
+                        </button>
+                        <button type="button" className="g2-btn g2-btn--ghost text-xs py-1 px-2" onClick={clearMask} data-testid="sculptor-clear-mask">
+                            Limpiar máscara
+                        </button>
+                        {image && (
+                            <button type="button" className="sculptor__tool-btn" onClick={() => { setImage(null); setResultUrl(null); clearMask(); }} title="Quitar imagen">
+                                <Trash2 size={14} />
+                            </button>
+                        )}
+                    </div>
+
+                    <div
+                        className="sculptor__canvas-wrap"
+                        style={{ width: canvasW, maxWidth: "100%" }}
+                    >
+                        {!image ? (
+                            <button
+                                type="button"
+                                className="sculptor__drop"
+                                onClick={() => fileRef.current?.click()}
+                                disabled={uploading}
+                            >
+                                <ImageIcon size={32} style={{ color: "var(--text-muted)" }} />
+                                <span>{uploading ? "Subiendo…" : "Sube una imagen para esculpir"}</span>
+                            </button>
+                        ) : (
+                            <div className="sculptor__canvas-stack" style={{ aspectRatio: `${canvasW}/${canvasH}` }}>
+                                <img
+                                    ref={imgRef}
+                                    src={absUrl(image.url)}
+                                    alt=""
+                                    className="sculptor__img"
+                                    draggable={false}
+                                />
+                                <canvas
+                                    ref={overlayRef}
+                                    width={canvasW}
+                                    height={canvasH}
+                                    className="sculptor__overlay"
+                                    style={{ cursor: brushMode === "erase" ? "crosshair" : `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${brushSize * 2}' height='${brushSize * 2}'><circle cx='${brushSize}' cy='${brushSize}' r='${brushSize - 1}' fill='none' stroke='red' stroke-width='2'/></svg>") ${brushSize} ${brushSize}, crosshair` }}
+                                    onPointerDown={onPointerDown}
+                                    onPointerMove={onPointerMove}
+                                    onPointerUp={onPointerUp}
+                                    onPointerLeave={onPointerUp}
+                                />
+                            </div>
+                        )}
+                        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleUpload} />
+                    </div>
+
+                    {resultUrl && (
+                        <div className="sculptor__result">
+                            <span className="label mb-1">Resultado</span>
+                            <img src={resultUrl} alt="Sculptor result" className="sculptor__result-img" />
+                        </div>
+                    )}
+
+                    {jobStatus && submitting && (
+                        <div className="flex items-center gap-2 mt-3 pz-muted">
+                            <Loader2 size={16} className="animate-spin" />
+                            <span>{jobStatus.message || jobStatus.stage || "Procesando…"}</span>
+                            <span className="font-mono text-xs">{jobStatus.progress ?? 0}%</span>
+                        </div>
+                    )}
+                </div>
+
+                <div className="sculptor__controls">
+                    <div className="sculptor__card">
+                        <span className="label mb-2">Prompt (describe el resultado deseado)</span>
+                        <textarea
+                            className="textarea"
+                            rows={3}
+                            value={prompt}
+                            onChange={(e) => setPrompt(e.target.value)}
+                            data-testid="sculptor-prompt"
+                        />
+                    </div>
+
+                    <div className="sculptor__card">
+                        <span className="label mb-2">Intensidad del cambio (denoise)</span>
+                        <div className="flex justify-between mb-1">
+                            <span className="text-xs pz-muted">Bajo = sutil · Alto = agresivo</span>
+                            <span className="font-mono text-xs">{denoise.toFixed(2)}</span>
+                        </div>
+                        <input
+                            type="range"
+                            min={0.1}
+                            max={1.0}
+                            step={0.05}
+                            value={denoise}
+                            onChange={(e) => setDenoise(parseFloat(e.target.value))}
+                            data-testid="sculptor-denoise"
+                        />
+                    </div>
+
+                    <div className="sculptor__card">
+                        <span className="label mb-2">
+                            Sliders y LoRA vinculado ({activeCount} sliders activos)
+                        </span>
+                        <p className="text-[11px] pz-muted mb-3">
+                            Elige qué archivo de ComfyUI corresponde a cada zona. Si no eliges, se usa el nombre sugerido si existe en tu lista.
+                        </p>
+                        <div className="sculptor__sliders sculptor__sliders--stack">
+                            {sliders.map((s, i) => {
+                                const bound = bindings[s.id];
+                                const sel = bound !== undefined && bound !== "" ? bound : "";
+                                const metaRow = sel ? meta[sel] : null;
+                                const thumb = metaRow?.has_preview && metaRow.preview_rel != null
+                                    ? loraPreviewUrl(metaRow.root_index ?? 0, metaRow.preview_rel)
+                                    : "";
+                                return (
+                                    <div key={s.id} className="sculptor__slider-block">
+                                        <div className="flex items-start gap-2 mb-1">
+                                            {thumb ? (
+                                                <img src={thumb} alt="" className="w-9 h-9 rounded object-cover shrink-0 mt-0.5" />
+                                            ) : (
+                                                <div className="w-9 h-9 rounded shrink-0 bg-[var(--surface-3)] mt-0.5" />
+                                            )}
+                                            <div className="min-w-0 flex-1">
+                                                <div className="sculptor__slider-label">{s.label}</div>
+                                                <select
+                                                    className="select w-full mt-1 text-xs"
+                                                    value={sel}
+                                                    onChange={(e) => {
+                                                        const v = e.target.value;
+                                                        persistBinding(s.id, v === "" ? null : v);
+                                                    }}
+                                                    data-testid={`sculptor-bind-${s.id}`}
+                                                >
+                                                    <option value="">Por defecto: {s.defaultFile}</option>
+                                                    {bindings[s.id] && !comfyLoras.includes(bindings[s.id]) && (
+                                                        <option value={bindings[s.id]}>{bindings[s.id]} (revisa ComfyUI)</option>
+                                                    )}
+                                                    {comfyLoras.map((fn) => (
+                                                        <option key={fn} value={fn}>
+                                                            {loraLabel(fn)}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                                {sel && meta[sel]?.trigger_word && (
+                                                    <div className="text-[10px] text-[var(--text-muted)] mt-0.5 truncate">
+                                                        trigger: {meta[sel].trigger_word}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-2 mt-1">
+                                            <span className="sculptor__slider-val font-mono w-8 text-right">{s.value.toFixed(1)}</span>
+                                            <input
+                                                type="range"
+                                                min={-5}
+                                                max={5}
+                                                step={0.5}
+                                                value={s.value}
+                                                onChange={(e) => updateSlider(i, parseFloat(e.target.value))}
+                                                className="sculptor__slider-input flex-1"
+                                                data-testid={`sculptor-${s.id}`}
+                                            />
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    <div className="sculptor__card">
+                        <span className="label mb-2">LoRA personalizado (ComfyUI)</span>
+                        <ModelPicker
+                            kind="loras"
+                            label="LoRA manual"
+                            icon={Sparkles}
+                            value={customLora}
+                            strength={Math.abs(customStrength)}
+                            onChange={setCustomLora}
+                            onStrengthChange={(v) => setCustomStrength(customStrength < 0 ? -v : v)}
+                            testid="sculptor-custom-lora"
+                            richMetadata
+                        />
+                        {customLora && (
+                            <div className="flex justify-between mt-2 mb-1">
+                                <span className="label">Fuerza (con signo)</span>
+                                <span className="font-mono text-xs">{customStrength}</span>
+                            </div>
+                        )}
+                        {customLora && (
+                            <input
+                                type="range"
+                                min={-5}
+                                max={5}
+                                step={0.5}
+                                value={customStrength}
+                                onChange={(e) => setCustomStrength(parseFloat(e.target.value))}
+                                data-testid="sculptor-custom-strength"
+                            />
+                        )}
+                    </div>
+
+                    <button
+                        type="button"
+                        className="g2-btn g2-btn--primary w-full"
+                        disabled={!image || submitting}
+                        onClick={handleGenerate}
+                        data-testid="sculptor-generate"
+                    >
+                        {submitting ? "Esculpiendo…" : "Generar (Inpaint + Sliders)"}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}

@@ -1,0 +1,3 @@
+{
+  "_comment": "Copia este archivo a camera_angle.workflow.json (o define CAMERA_COMFYUI_WORKFLOW_PATH). Debe ser un grafo ComfyUI válido exportado a API JSON. Génesis: sube la imagen de entrada al primer LoadImage; inyecta el prompt en nodos que contengan el literal GENESIS_CAMERA_PROMPT o en el primer CLIPTextEncode positivo; aleatoriza seeds. La salida debe incluir imágenes en el historial (SaveImage / preview). No incluyas código GPL de terceros en este repo: solo tu exportación."
+}

@@ -63,6 +63,17 @@ chainlit.md
 
 # Data and databases
 agenthub/agents/youtube/db
+backend/data/
+
+# LoRA library dentro del repo (pesos; toda backend/data/ ya está ignorada — líneas explícitas por claridad)
+backend/data/loras/library/**/*.safetensors
+backend/data/loras/library/**/*.ckpt
+backend/data/loras/library/**/*.pt
+backend/data/loras/library/**/*.bin
+backend/data/loras/library/**/*.onnx
+# Informes de consolidación suelen ser pequeños; si crecen, descomenta:
+# backend/data/loras/reports/*.csv
+# backend/data/loras/reports/*.json
 
 # Archive files and large assets
 **/*.zip
