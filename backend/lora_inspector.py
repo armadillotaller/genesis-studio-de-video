@@ -53,9 +53,24 @@ def read_lora_sidecar(lora_path: Path) -> dict[str, Any]:
         return {}
 
 
+_EXPLICIT_FOLDER_NAMES = {"nude", "nsfw", "explicit", "adult", "xxx", "porn", "explicito"}
+_EXPLICIT_FILENAME_PREFIXES = ("explicito_", "xxx", "nsfwpov", "xxlustify", "xxsdxl")
+_EXPLICIT_FILENAME_KEYWORDS = ("nsfw", "nude", "naked", "porn", "sex_lora", "futanari", "futa_",
+                                "bbc_", "_bbc", "gangbang", "blowjob", "anal_", "_anal",
+                                "interracial", "creampie", "cumshot", "ladyboy", "shemale")
+
 def _rel_explicit_tier(rel_path: str) -> bool:
     parts = rel_path.replace("\\", "/").lower().split("/")
-    return "nude" in parts
+    # Carpeta explícita
+    if any(p in _EXPLICIT_FOLDER_NAMES for p in parts):
+        return True
+    # Nombre de archivo explícito
+    filename = parts[-1]
+    if any(filename.startswith(p) for p in _EXPLICIT_FILENAME_PREFIXES):
+        return True
+    if any(k in filename for k in _EXPLICIT_FILENAME_KEYWORDS):
+        return True
+    return False
 
 
 def _rebuild_basename_index() -> dict[str, Path]:
@@ -357,29 +372,59 @@ def _find_preview_file(lora_path: Path) -> Optional[Path]:
 
 def _categorize(display: str, tags: list[str], basename: str, meta: dict[str, Any]) -> str:
     blob = f"{display} {' '.join(tags)} {basename}".lower()
-    if any(x in blob for x in ("face", "eye", "nose", "lip", "mouth", "hair", "brow")):
-        return "rostro"
-    if any(x in blob for x in ("cloth", "shirt", "dress", "outfit", "armor", "suit")):
-        return "ropa"
-    if any(
-        x in blob
-        for x in (
-            "body",
-            "breast",
-            "belly",
-            "hip",
-            "muscle",
-            "abs",
-            "waist",
-            "butt",
-            "slider",
-            "anatomy",
-            "torso",
-        )
-    ):
-        return "anatomía"
-    if any(x in blob for x in ("animal", "creature", "furry", "ear", "tail", "paw")):
+
+    # Contenido adulto / NSFW
+    if any(x in blob for x in ("nude", "nsfw", "naked", "boudoir", "erotic", "porn", "sex", "xxx", "pov", "nsfwpov")):
+        return "adulto"
+
+    # Terror / Horror
+    if any(x in blob for x in ("horror", "creepy", "monster", "demon", "zombie", "ghost", "scarry", "scary", "dark_fantasy", "gore")):
+        return "terror"
+
+    # Vampiro / Gótico
+    if any(x in blob for x in ("vampire", "vamp", "gothic", "goth", "blood", "dark_romance", "dracula", "coffin", "undead")):
+        return "gótico/vampiro"
+
+    # Fantasía / Magia
+    if any(x in blob for x in ("fantasy", "magic", "wizard", "elf", "fairy", "dragon", "medieval", "dungeon", "spell")):
+        return "fantasía"
+
+    # Retrato / Personaje
+    if any(x in blob for x in ("portrait", "face", "character", "person", "girl", "woman", "man", "boy", "photorealist", "photomaker")):
+        return "retrato/personaje"
+
+    # Moda / Ropa
+    if any(x in blob for x in ("fashion", "cloth", "shirt", "dress", "outfit", "armor", "suit", "lingerie", "underwear")):
+        return "moda/ropa"
+
+    # Pose / Cuerpo
+    if any(x in blob for x in ("pose", "body", "anatomy", "slider", "breast", "belly", "hip", "muscle", "abs", "waist", "butt", "torso")):
+        return "pose/cuerpo"
+
+    # Blanco y negro / Monocromático
+    if any(x in blob for x in ("bw", "blackwhite", "black_white", "monochrome", "grayscale", "noir")):
+        return "blanco y negro"
+
+    # Fotografía / Realismo
+    if any(x in blob for x in ("photo", "realistic", "hyperreal", "cinematic", "editorial", "fineart", "fine_art")):
+        return "fotografía/realismo"
+
+    # Ilustración / Arte
+    if any(x in blob for x in ("illustrat", "drawing", "sketch", "anime", "manga", "cartoon", "comic", "ink", "pencil", "watercolor", "paint")):
+        return "ilustración/arte"
+
+    # Vintage / Retro
+    if any(x in blob for x in ("vintage", "retro", "old", "antique", "nostalgic", "film_grain")):
+        return "vintage/retro"
+
+    # Criatura / Animal
+    if any(x in blob for x in ("animal", "creature", "furry", "ear", "tail", "paw", "wolf", "cat", "dog")):
         return "criatura"
+
+    # Rasgos faciales
+    if any(x in blob for x in ("eye", "nose", "lip", "mouth", "hair", "brow", "teeth")):
+        return "rostro/detalle"
+
     return "otros"
 
 

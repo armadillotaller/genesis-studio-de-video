@@ -1,0 +1,92 @@
+{
+  "_comment": "Genesis Studio — SDXL + IPAdapter PLUS. Usar cuando hay imágenes de referencia de sujeto. Requiere: ipadapter/ip-adapter-plus_sdxl_vit-h.safetensors + clip_vision/CLIP-ViT-H-14.safetensors",
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "_meta": { "title": "Checkpoint" },
+    "inputs": {
+      "ckpt_name": "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors"
+    }
+  },
+  "2": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Positive Prompt" },
+    "inputs": {
+      "text": "a beautiful portrait, professional photography, 8k",
+      "clip": ["1", 1]
+    }
+  },
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Negative Prompt" },
+    "inputs": {
+      "text": "ugly, blurry, low quality, deformed, watermark, text",
+      "clip": ["1", 1]
+    }
+  },
+  "4": {
+    "class_type": "EmptyLatentImage",
+    "_meta": { "title": "Canvas" },
+    "inputs": {
+      "width": 1024,
+      "height": 1024,
+      "batch_size": 1
+    }
+  },
+  "10": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Reference Subject Image" },
+    "inputs": {
+      "image": "subject_ref.png",
+      "upload": "image"
+    }
+  },
+  "11": {
+    "class_type": "easy ipadapterApply",
+    "_meta": { "title": "IPAdapter — Subject Reference" },
+    "inputs": {
+      "model": ["1", 0],
+      "image": ["10", 0],
+      "preset": "PLUS (high strength)",
+      "lora_strength": 0.6,
+      "provider": "CUDA",
+      "weight": 0.8,
+      "weight_faceidv2": 1.0,
+      "start_at": 0.0,
+      "end_at": 1.0,
+      "cache_mode": "all",
+      "use_tiled": false
+    }
+  },
+  "5": {
+    "class_type": "KSampler",
+    "_meta": { "title": "KSampler" },
+    "inputs": {
+      "seed": 1234567890,
+      "steps": 25,
+      "cfg": 7.0,
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "denoise": 1.0,
+      "model": ["11", 0],
+      "positive": ["2", 0],
+      "negative": ["3", 0],
+      "latent_image": ["4", 0]
+    }
+  },
+  "6": {
+    "class_type": "VAEDecode",
+    "_meta": { "title": "VAE Decode" },
+    "inputs": {
+      "samples": ["5", 0],
+      "vae": ["1", 2]
+    }
+  },
+  "7": {
+    "class_type": "SaveImage",
+    "_meta": { "title": "Output" },
+    "inputs": {
+      "filename_prefix": "genesis_ref",
+      "images": ["6", 0]
+    }
+  }
+}

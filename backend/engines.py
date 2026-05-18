@@ -386,11 +386,31 @@ async def _hf_probe_http_video(url: str) -> None:
 def _extract_hf_video_url(result: Any) -> str:
     if result is None:
         return ""
-    # Omni-Video-Factory /_submit_i2v: (status, {video: path}, …)
-    if isinstance(result, (list, tuple)) and len(result) >= 2:
-        preferred = _hf_coerce_media_path(result[1])
-        if preferred:
-            return preferred
+
+    # Log all items when it's a list so we can see the actual content
+    if isinstance(result, (list, tuple)):
+        for idx, item in enumerate(result):
+            logger.info(
+                "HF result[%d] type=%s val=%s",
+                idx, type(item).__name__,
+                repr(item)[:200] if not isinstance(item, str) else f"str={item[:200]!r}"
+            )
+        # Try every index, not just index 1
+        for item in result:
+            candidate = _hf_coerce_media_path(item)
+            if candidate and _is_url(candidate):
+                return candidate
+        # Second pass: accept any string with a video extension (even relative paths)
+        for item in result:
+            if isinstance(item, str):
+                s = item.strip()
+                if _media_ext(s) in _VIDEO_EXTS:
+                    return s
+            raw = getattr(item, "path", None) or getattr(item, "url", None) or getattr(item, "name", None)
+            if isinstance(raw, str) and _media_ext(raw) in _VIDEO_EXTS:
+                return raw
+        return ""
+
     found = _hf_coerce_media_path(result)
     return found if found and _is_url(found) else ""
 
@@ -587,9 +607,12 @@ async def _generate_hf(job_type, params, progress_cb) -> dict:
         "hf_api_name": pack.get("api_name"),
     }
     if not video_url:
-        raw_preview = repr(result)[:600]
+        raw_preview = repr(result)[:800]
         meta["hint"] = raw_preview
-        logger.error("HF sin URL de vídeo reconocible. summary=%s", _hf_response_summary(result))
+        logger.error(
+            "HF sin URL de vídeo reconocible. summary=%s full_repr=%s",
+            _hf_response_summary(result), raw_preview
+        )
         if isinstance(result, str) and result.strip():
             raise RuntimeError(
                 f"El Space de HF respondió con texto en lugar de un vídeo. "
@@ -615,7 +638,41 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
     if not base:
         raise RuntimeError("COMFYUI_URL no configurado")
 
-    template_path = Path(__file__).parent / "workflows" / f"{job_type}.json"
+    # Para flux_image: selector automático de workflow según referencias y LoRA
+    if job_type == "flux_image":
+        refs = params.get("_photo_refs", {})
+        subject_refs  = refs.get("subject", [])
+        pose_refs     = refs.get("pose", [])
+        style_refs    = refs.get("style", [])
+        location_refs = refs.get("location", [])
+        has_subject = bool(subject_refs)
+        has_pose    = bool(pose_refs or location_refs)
+        has_style   = bool(style_refs)
+
+        # LoRA válida = nombre no vacío y no "none"
+        lora_name = (params.get("lora_name") or "").strip()
+        has_lora = bool(lora_name and lora_name.lower() != "none")
+
+        wf_dir = Path(__file__).parent / "workflows"
+
+        # Prioridad: workflows con referencias IPAdapter
+        if has_subject and has_pose and has_style and (wf_dir / "flux_image_ref_full.json").exists():
+            template_path = wf_dir / "flux_image_ref_full.json"
+        elif has_subject and has_pose and (wf_dir / "flux_image_ref_pose.json").exists():
+            template_path = wf_dir / "flux_image_ref_pose.json"
+        elif has_subject and (wf_dir / "flux_image_ref.json").exists():
+            template_path = wf_dir / "flux_image_ref.json"
+        # Sin referencias: elegir según si hay LoRA o no
+        elif has_lora and (wf_dir / "flux_image_lora.json").exists():
+            template_path = wf_dir / "flux_image_lora.json"
+        else:
+            template_path = wf_dir / "flux_image.json"
+
+        logger.info("flux_image workflow=%s has_lora=%s subject=%d pose=%d style=%d",
+                    template_path.name, has_lora, len(subject_refs), len(pose_refs), len(style_refs))
+    else:
+        template_path = Path(__file__).parent / "workflows" / f"{job_type}.json"
+
     if not template_path.exists():
         raise FileNotFoundError(f"Workflow template no encontrado: {template_path}")
     workflow = json.loads(template_path.read_text())
@@ -635,6 +692,47 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             uploaded = await _comfy_upload_image(cli, base, params["video_path"])
             _inject_video(workflow, uploaded)
 
+        # flux_image: subir referencias reales (sujeto, pose, estilo)
+        if job_type == "flux_image":
+            refs = params.get("_photo_refs", {})
+            server_base = params.get("_server_base", "http://127.0.0.1:8000")
+
+            async def _upload_first_ref(ref_list, label):
+                """Descarga y sube la primera imagen de una lista de refs. Retorna el nombre en ComfyUI."""
+                for url in ref_list:
+                    local = await _download_ref_image(url, base_url=server_base)
+                    if local and Path(local).exists():
+                        await progress_cb(stage="uploading", message=f"Subiendo referencia {label}...", progress=8)
+                        return await _comfy_upload_image(cli, base, local)
+                return None
+
+            # Sujeto / identidad
+            subject_refs = refs.get("subject", [])
+            if subject_refs:
+                up = await _upload_first_ref(subject_refs, "sujeto")
+                if up:
+                    _inject_node_image(workflow, up, title_keyword="subject")
+
+            # Pose / composición — si no hay pose usar location como fallback
+            pose_refs = refs.get("pose", []) or refs.get("location", [])
+            if pose_refs:
+                up = await _upload_first_ref(pose_refs, "pose")
+                if up:
+                    _inject_node_image(workflow, up, title_keyword="pose")
+
+            # Estilo
+            style_refs = refs.get("style", [])
+            if style_refs:
+                up = await _upload_first_ref(style_refs, "estilo")
+                if up:
+                    _inject_node_image(workflow, up, title_keyword="style")
+
+        # flux_image: subir imagen de entrada para upscale
+        if job_type == "upscale" and params.get("image_path"):
+            await progress_cb(stage="uploading", message="Subiendo imagen para upscale...", progress=8)
+            uploaded = await _comfy_upload_image(cli, base, params["image_path"])
+            _inject_source_image(workflow, uploaded)
+
         # 2a. Upload mask for sculptor
         if job_type == "sculptor" and params.get("mask_path"):
             await progress_cb(stage="uploading", message="Subiendo máscara a ComfyUI...", progress=12)
@@ -653,6 +751,10 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
         _inject_model(workflow, params, models)
         _inject_loras(workflow, params)
         _adapt_unet_loaders(workflow, models, params)
+        # Para flux_image: inyectar checkpoint, steps, CFG dinámicamente
+        if job_type == "flux_image":
+            _inject_checkpoint(workflow, params, models)
+            _inject_steps_cfg(workflow, params)
         if params.get("denoise_strength") is not None:
             _inject_denoise(workflow, float(params["denoise_strength"]))
         _randomize_seeds(workflow)
@@ -680,12 +782,16 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             if hist.status_code == 200 and hist.json().get(prompt_id):
                 data = hist.json()[prompt_id]
                 outputs = data.get("outputs", {})
-                video_url = _extract_comfy_output_url(base, outputs, job_type)
-                if video_url:
+                media_url = _extract_comfy_output_url(base, outputs, job_type)
+                if media_url:
                     await progress_cb(stage="complete", message="ComfyUI completó", progress=100)
-                    return {"video_url": video_url,
+                    is_image_job = job_type in {"flux_image", "upscale", "sculptor"}
+                    result_key = "image_url" if is_image_job else "video_url"
+                    return {result_key: media_url,
+                            "video_url": media_url,  # compatibilidad legacy
                             "meta": {"engine": "local_comfyui", "prompt_id": prompt_id,
-                                     "comfyui_url": base, "outputs_nodes": list(outputs.keys())}}
+                                     "comfyui_url": base, "outputs_nodes": list(outputs.keys()),
+                                     "job_type": job_type}}
                 if data.get("status", {}).get("status_str") == "error":
                     msgs = data.get("status", {}).get("messages", [])
                     raise RuntimeError(f"ComfyUI error: {msgs}")
@@ -829,7 +935,7 @@ def _extract_video_url(base: str, outputs: dict) -> str:
 
 def _extract_comfy_output_url(base: str, outputs: dict, job_type: str) -> str:
     """Extrae URL view de ComfyUI (vídeo o imagen según job)."""
-    prefer_image = job_type == "sculptor"
+    prefer_image = job_type in {"sculptor", "flux_image", "upscale"}
     image_ext = (".png", ".jpg", ".jpeg", ".webp")
     video_ext = (".mp4", ".webm", ".mov", ".gif", ".avi", ".m4v")
     found_image = ""
@@ -860,13 +966,76 @@ def _extract_comfy_output_url(base: str, outputs: dict, job_type: str) -> str:
 # ---------------------------------------------------------------------------
 
 def _inject_source_image(workflow: dict, filename: str) -> None:
-    """LoadImage de entrada (no el nodo de máscara)."""
+    """LoadImage de entrada (no el nodo de máscara ni de referencia)."""
     for node in workflow.values():
         if not isinstance(node, dict) or node.get("class_type") != "LoadImage":
             continue
         title = (node.get("_meta", {}).get("title", "") or "").lower()
-        if "mask" not in title:
+        if "mask" not in title and "reference" not in title and "ref" not in title:
             node["inputs"]["image"] = filename
+
+
+def _inject_ref_image(workflow: dict, filename: str) -> None:
+    """Inyecta imagen de referencia en el nodo LoadImage marcado como 'Reference' (legacy)."""
+    for node in workflow.values():
+        if not isinstance(node, dict) or node.get("class_type") != "LoadImage":
+            continue
+        title = (node.get("_meta", {}).get("title", "") or "").lower()
+        if "reference" in title or "ref" in title:
+            node["inputs"]["image"] = filename
+            return
+
+
+def _inject_node_image(workflow: dict, filename: str, title_keyword: str) -> None:
+    """Inyecta una imagen en el nodo LoadImage cuyo título contiene title_keyword.
+
+    Usado para referencias multi-tipo:
+      title_keyword='subject' → "Reference Subject"
+      title_keyword='pose'    → "Reference Pose"
+      title_keyword='style'   → "Reference Style"
+    """
+    for node in workflow.values():
+        if not isinstance(node, dict) or node.get("class_type") != "LoadImage":
+            continue
+        title = (node.get("_meta", {}).get("title", "") or "").lower()
+        if title_keyword.lower() in title:
+            node["inputs"]["image"] = filename
+            return
+
+
+async def _download_ref_image(ref_url: str, base_url: str = "http://127.0.0.1:8000") -> Optional[str]:
+    """Descarga o localiza una imagen de referencia y devuelve el path local.
+
+    ref_url puede ser:
+    - URL relativa /static/uploads/xxx.png → busca en disco directamente
+    - URL absoluta http://... → descarga temporal
+    """
+    import tempfile
+    if not ref_url:
+        return None
+
+    # Ruta estática local
+    if ref_url.startswith("/static/uploads/"):
+        fname = ref_url.split("/")[-1]
+        local = Path(__file__).parent / "static" / "uploads" / fname
+        if local.exists():
+            return str(local)
+
+    # URL absoluta
+    if ref_url.startswith("http"):
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as cli:
+                r = await cli.get(ref_url)
+                if r.status_code == 200:
+                    suffix = Path(ref_url.split("?")[0]).suffix or ".png"
+                    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
+                    tmp.write(r.content)
+                    tmp.close()
+                    return tmp.name
+        except Exception as e:
+            logger.warning("No se pudo descargar referencia %s: %s", ref_url, e)
+
+    return None
 
 
 def _inject_image(workflow: dict, filename: str) -> None:
@@ -1021,17 +1190,53 @@ def _inject_model(workflow: dict, params: dict, models: dict) -> None:
             inp["model"] = target
 
 
-def _inject_loras(workflow: dict, params: dict) -> None:
-    """Inject up to 5 LoRAs into WanVideoLoraSelectMulti (preferred)
-    or fall back to a single WanVideoLoraSelect / LoraLoader.
+def _resolve_lora_comfy_name(lora_name: str) -> str:
+    """Resolve a bare filename to the ComfyUI-relative path.
+
+    ComfyUI requires the path relative to its loras root (e.g.
+    'estilos/fotografia/Estilo_Foto_CyberRealistic_XL.safetensors').
+    When the frontend sends just a filename we look it up in the
+    GENESIS_LORA_SCAN_DIRS to find the full relative path.
     """
-    loras_list = params.get("loras")  # optional list of {name, strength}
+    if not lora_name or lora_name.lower() == "none":
+        return lora_name
+    # Already contains a path component — use as-is
+    if "/" in lora_name or "\\" in lora_name:
+        return lora_name
+    # Bare filename: search every scan dir for it
+    scan_dirs_raw = os.environ.get("GENESIS_LORA_SCAN_DIRS", "")
+    scan_dirs = [d.strip() for d in scan_dirs_raw.split(";") if d.strip()]
+    for d in scan_dirs:
+        root = Path(d)
+        if not root.exists():
+            continue
+        for f in root.rglob(lora_name):
+            if f.name.lower() == lora_name.lower():
+                rel = f.relative_to(root)
+                rel_str = str(rel)  # Keep OS path separators (backslash on Windows)
+                # Only return a subpath if there IS a subdirectory
+                if os.sep in rel_str:
+                    logger.debug("Resolved LoRA '%s' -> '%s'", lora_name, rel_str)
+                    return rel_str
+                # File is at root of that scan dir — just the filename is fine
+                return lora_name
+    return lora_name
+
+
+def _inject_loras(workflow: dict, params: dict) -> None:
+    """Inject LoRAs into workflow nodes.
+
+    Priority order:
+      1. WanVideoLoraSelectMulti  (Wan video, up to 5)
+      2. WanVideoLoraSelect       (Wan video, single)
+      3. LoraLoader               (SDXL/flux_image workflows)
+    If no LoRA is selected, sets lora_name='none' so the node is a pass-through.
+    """
+    loras_list = params.get("loras")
     if not loras_list:
-        if params.get("lora_name"):
-            loras_list = [{"name": params["lora_name"],
+        if params.get("lora_name") and params["lora_name"] not in ("", "none"):
+            loras_list = [{"name": _resolve_lora_comfy_name(params["lora_name"]),
                            "strength": float(params.get("lora_strength", 1.0))}]
-    if not loras_list:
-        return
 
     for node in workflow.values():
         if not isinstance(node, dict):
@@ -1040,7 +1245,7 @@ def _inject_loras(workflow: dict, params: dict) -> None:
         if ct == "WanVideoLoraSelectMulti":
             inp = node.setdefault("inputs", {})
             for i in range(5):
-                if i < len(loras_list):
+                if loras_list and i < len(loras_list):
                     inp[f"lora_{i}"] = loras_list[i]["name"]
                     inp[f"strength_{i}"] = float(loras_list[i].get("strength", 1.0))
                 else:
@@ -1048,16 +1253,19 @@ def _inject_loras(workflow: dict, params: dict) -> None:
                     inp[f"strength_{i}"] = 1.0
             return
         if ct == "WanVideoLoraSelect":
-            node["inputs"]["lora"] = loras_list[0]["name"]
-            node["inputs"]["strength"] = float(loras_list[0].get("strength", 1.0))
+            if loras_list:
+                node["inputs"]["lora"] = loras_list[0]["name"]
+                node["inputs"]["strength"] = float(loras_list[0].get("strength", 1.0))
             return
-        if "LoraLoader" in ct:
+        if ct == "LoraLoader":
             inp = node.setdefault("inputs", {})
-            inp["lora_name"] = loras_list[0]["name"]
-            s = float(loras_list[0].get("strength", 1.0))
-            for k in ("strength", "strength_model", "strength_clip"):
-                if k in inp:
-                    inp[k] = s
+            if loras_list:
+                inp["lora_name"] = loras_list[0]["name"]
+                s = float(loras_list[0].get("strength", 1.0))
+                inp["strength_model"] = s
+                inp["strength_clip"] = s
+            # Si no hay loras_list, NO tocar el nodo — el workflow flux_image.json
+            # no tiene LoraLoader, y flux_image_lora.json solo se usa cuando hay LoRA.
             return
 
 
@@ -1072,3 +1280,104 @@ def _randomize_seeds(workflow: dict) -> None:
             cur = inp.get("seed")
             if cur in (-1, 0, None):
                 inp["seed"] = random.randint(1, 2**31 - 1)
+
+
+# Quality presets for flux_image (SDXL photo)
+_PHOTO_QUALITY_PRESETS = {
+    "fast":    {"steps": 8,  "cfg": 3.0, "sampler_name": "dpmpp_sde",   "scheduler": "karras"},
+    "quality": {"steps": 28, "cfg": 6.5, "sampler_name": "dpmpp_2m",    "scheduler": "karras"},
+    "ultra":   {"steps": 45, "cfg": 7.0, "sampler_name": "dpmpp_2m_sde","scheduler": "karras"},
+}
+
+_PHOTO_REALISTIC_CHECKPOINTS = [
+    "juggernaut-xl_v9",
+    "juggernautxl_version6",
+    "epicrealism",
+    "realisticvision",
+    "dreamshaper",
+]
+
+
+def _inject_checkpoint(workflow: dict, params: dict, models: dict) -> None:
+    """Inyecta el checkpoint elegido por el usuario en CheckpointLoaderSimple.
+
+    Prioridad:
+      1. params['checkpoint'] — selección explícita del usuario
+      2. quality_mode == 'fast' → preferir dreamshaperXL_lightningDPMSDE (rápido)
+      3. quality_mode == 'quality'/'ultra' → preferir Juggernaut XL v9 / EpicRealism
+      4. Deja el default del workflow intacto si nada disponible
+    """
+    explicit = (params.get("checkpoint") or "").strip()
+    checkpoints = models.get("checkpoints", []) or []
+    quality_mode = params.get("quality_mode", "quality")
+
+    target = ""
+
+    # Selección explícita del usuario
+    if explicit:
+        if explicit in checkpoints:
+            target = explicit
+        else:
+            for c in checkpoints:
+                if explicit.lower() in c.lower():
+                    target = c
+                    break
+
+    if not target:
+        if quality_mode == "fast":
+            # Modo rápido: Lightning o DreamShaper turbo
+            fast_kws = ["lightningdpmsde", "lightning", "dreamshaper", "turbo"]
+            for kw in fast_kws:
+                for c in checkpoints:
+                    if kw in c.lower():
+                        target = c
+                        break
+                if target:
+                    break
+        else:
+            # Modos quality/ultra: Juggernaut v9 > EpicRealism > cualquier no-Lightning
+            priority_kws = ["juggernaut-xl_v9", "juggernautxl_v9", "juggernaut_v9",
+                            "epicrealism", "juggernaut"]
+            for kw in priority_kws:
+                for c in checkpoints:
+                    if kw in c.lower():
+                        target = c
+                        break
+                if target:
+                    break
+            if not target:
+                non_lightning = [c for c in checkpoints
+                                 if "lightning" not in c.lower() and "turbo" not in c.lower()]
+                if non_lightning:
+                    target = non_lightning[0]
+
+    if target:
+        for node in workflow.values():
+            if isinstance(node, dict) and node.get("class_type") == "CheckpointLoaderSimple":
+                node["inputs"]["ckpt_name"] = target
+                logger.info("flux_image checkpoint mode=%s → %s", quality_mode, target)
+                break
+
+
+def _inject_steps_cfg(workflow: dict, params: dict) -> None:
+    """Inyecta steps, CFG, sampler y scheduler en KSampler según quality_mode o valores explícitos."""
+    quality_mode = params.get("quality_mode", "quality")
+    preset = _PHOTO_QUALITY_PRESETS.get(quality_mode, _PHOTO_QUALITY_PRESETS["quality"])
+
+    steps = int(params.get("steps") or preset["steps"])
+    cfg   = float(params.get("cfg")   or preset["cfg"])
+    sampler    = params.get("sampler_name") or preset["sampler_name"]
+    scheduler  = params.get("scheduler")    or preset["scheduler"]
+
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        if node.get("class_type") == "KSampler":
+            inp = node.setdefault("inputs", {})
+            inp["steps"] = steps
+            inp["cfg"]   = cfg
+            inp["sampler_name"] = sampler
+            inp["scheduler"]    = scheduler
+            logger.info("flux_image KSampler steps=%d cfg=%.1f sampler=%s scheduler=%s",
+                        steps, cfg, sampler, scheduler)
+            break

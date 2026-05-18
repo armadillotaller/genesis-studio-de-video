@@ -3,6 +3,8 @@ import { Download, Trash2, Copy, Play } from "lucide-react";
 
 export default function Gallery({ jobs, onDelete, onSelect, onCopyPrompt, selectedId, variant = "strip" }) {
     const grid = variant === "grid";
+    const handleSelect = typeof onSelect === "function" ? onSelect : () => {};
+    const handleCopy = typeof onCopyPrompt === "function" ? onCopyPrompt : () => {};
 
     if (!jobs.length) {
         return (
@@ -36,7 +38,7 @@ export default function Gallery({ jobs, onDelete, onSelect, onCopyPrompt, select
                             borderRadius: grid ? 14 : 8,
                             cursor: "pointer",
                         }}
-                        onClick={() => onSelect(j)}
+                        onClick={() => handleSelect(j)}
                         data-testid={`gallery-item-${j.id}`}
                     >
                         {previewSrc ? (
@@ -60,7 +62,7 @@ export default function Gallery({ jobs, onDelete, onSelect, onCopyPrompt, select
                                     <button
                                         className="btn btn-ghost"
                                         style={{ padding: "0.35rem" }}
-                                        onClick={(e) => { e.stopPropagation(); onSelect(j); }}
+                                        onClick={(e) => { e.stopPropagation(); handleSelect(j); }}
                                         data-testid={`gallery-play-${j.id}`}
                                         title="Ver"
                                     >
@@ -83,7 +85,7 @@ export default function Gallery({ jobs, onDelete, onSelect, onCopyPrompt, select
                                 <button
                                     className="btn btn-ghost"
                                     style={{ padding: "0.35rem" }}
-                                    onClick={(e) => { e.stopPropagation(); onCopyPrompt(j); }}
+                                        onClick={(e) => { e.stopPropagation(); handleCopy(j); }}
                                     data-testid={`gallery-copy-${j.id}`}
                                     title="Copiar prompt"
                                 >

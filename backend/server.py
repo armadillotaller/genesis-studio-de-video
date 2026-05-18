@@ -153,6 +153,38 @@ class GenerateFluxImageRequest(BaseModel):
     )
 
 
+class GeneratePhotoRequest(BaseModel):
+    """Módulo Crear Fotografía — texto + referencias múltiples → imagen."""
+
+    prompt: str = ""
+    narrative: str = ""  # relato largo / brief visual
+    subject_refs: list[str] = Field(default_factory=list)   # URLs /static/uploads/...
+    pose_refs: list[str] = Field(default_factory=list)
+    location_refs: list[str] = Field(default_factory=list)
+    style_refs: list[str] = Field(default_factory=list)
+    style_preset: str = ""
+    painting_style_prompt: str = ""  # prompt artístico desde ILLUSTRATION_PROMPTS o Fooocus
+    painting_negative_prompt: str = "" # negative prompt de Fooocus
+    fooocus_style_name: str = ""       # nombre del estilo Fooocus seleccionado (logging)
+    color_mode: Literal["color", "bw"] = "color"
+    aspect_ratio: str = "1:1"
+    output_count: int = Field(1, ge=1, le=24)
+    width: int = Field(1024, ge=256, le=1536)
+    height: int = Field(1024, ge=256, le=1536)
+    steps: int = Field(0, ge=0, le=150)   # 0 = auto según quality_mode
+    cfg: float = Field(0.0, ge=0.0, le=30.0)  # 0 = auto según quality_mode
+    quality_mode: Literal["fast", "quality", "ultra"] = "quality"
+    checkpoint: str = ""        # nombre exacto del .safetensors o "" para auto
+    lora_name: str = ""
+    lora_strength: float = 1.0
+    subject_strength: float = 0.8
+    pose_strength: float = 0.7
+    location_strength: float = 0.6
+    style_strength: float = 0.7
+    flux_mode: str = "hf_api"
+    hf_model: str = ""
+
+
 class PrepareDatasetBody(BaseModel):
     """Preparar carpeta bajo DATASETS_DIR (p. ej. entrenamiento) para Kohya."""
 
@@ -207,6 +239,7 @@ class JobOut(BaseModel):
     progress: int = 0
     prompt: str = ""
     video_url: str = ""
+    image_url: str = ""
     thumbnail_url: str = ""
     params: dict = {}
     engine: str = ""
@@ -551,6 +584,34 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
         if job_type == "flux_image":
             style_id = (params.get("illustration_style_id") or "").strip()
             engine = (params.get("illustration_engine") or "flux").strip().lower()
+
+            # Rama ComfyUI local — ruta directa a engines.generate para usar workflows
+            if engines.config.mode == "local_comfyui":
+                result = await engines.generate(job_type, params, progress_cb)
+                raw_url = (result.get("image_url") or result.get("video_url") or "").strip()
+                pub = ""
+                if raw_url:
+                    try:
+                        pub = _publish_generation_asset(job_id, raw_url)
+                    except Exception as _pub_err:
+                        logger.warning("flux_image comfyui publish failed: %s", _pub_err)
+                        pub = raw_url
+                final_url = pub or raw_url
+                done: dict = {
+                    "status": "completed",
+                    "stage": "complete",
+                    "message": "Listo",
+                    "progress": 100,
+                    "image_url": final_url,
+                    "thumbnail_url": final_url,
+                    "video_url": "",
+                    "engine": (result.get("meta") or {}).get("engine", "local_comfyui"),
+                }
+                if result.get("meta"):
+                    done["params"] = {**params, "flux_meta": result["meta"]}
+                await _update_job(job_id, **done)
+                return
+
             if style_id and engine == "comfyui":
                 from illustration_styles.service import run_comfy_illustration
 
@@ -583,6 +644,7 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                 "stage": "complete",
                 "message": result.get("message") or "Listo",
                 "progress": 100,
+                "image_url": result.get("image_url", ""),
                 "video_url": "",
                 "thumbnail_url": result.get("image_url", ""),
                 "engine": (result.get("meta") or {}).get("engine", "flux"),
@@ -808,6 +870,219 @@ async def loras_organize_sync(body: LoraOrganizeBody):
         skip_sorted=body.skip_sorted,
         hash_workers=body.hash_workers,
     )
+
+
+# ---------------------------------------------------------------------------
+# Routes — LoRA Recommender
+# ---------------------------------------------------------------------------
+
+class LoraRecommendRequest(BaseModel):
+    prompt: str = ""
+    style_preset: str = ""
+    painting_style_prompt: str = ""
+    color_mode: str = "color"
+    has_subject_refs: bool = False
+    max_alternatives: int = 4
+
+
+@api.post("/loras/recommend")
+async def loras_recommend(body: LoraRecommendRequest):
+    """Recomienda la LoRA más adecuada para una petición de Crear Fotografía."""
+    import lora_recommender
+    items = await asyncio.to_thread(lora_inspector.scan_lora_library)
+    # Añadir preview_url a cada item
+    for it in items:
+        if it.get("has_preview") and it.get("preview_rel") is not None:
+            root_idx = it.get("root_index", 0)
+            it["preview_url"] = f"/api/loras/preview?root={root_idx}&rel={it['preview_rel']}"
+        else:
+            it["preview_url"] = ""
+    result = lora_recommender.recommend_loras(
+        lora_items=items,
+        prompt=body.prompt,
+        style_preset=body.style_preset,
+        painting_style_prompt=body.painting_style_prompt,
+        color_mode=body.color_mode,
+        has_subject_refs=body.has_subject_refs,
+        max_alternatives=body.max_alternatives,
+    )
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Routes — LoRA Marketplace (CivitAI + HuggingFace search & download)
+# ---------------------------------------------------------------------------
+
+class LoraDownloadRequest(BaseModel):
+    url: str
+    filename: str
+    dest_dir: Optional[str] = None  # si None, usa la primera carpeta de LORA_SCAN_DIRS
+
+
+@api.get("/loras/marketplace/search")
+async def loras_marketplace_search(
+    q: str = "",
+    source: str = "civitai",
+    nsfw: bool = False,
+    page: int = 1,
+    cursor: str = "",
+    limit: int = 20,
+):
+    """Busca LoRAs en CivitAI o HuggingFace."""
+    if source == "civitai":
+        params: dict = {
+            "types": "LORA",
+            "nsfw": str(nsfw).lower(),
+            "limit": limit,
+            "sort": "Most Downloaded",
+        }
+        if q:
+            params["query"] = q
+        if cursor:
+            params["cursor"] = cursor
+        elif not q:
+            params["page"] = page
+        # CivitAI cursor pagination: el frontend pasa cursor como string en lugar de page
+        url = "https://civitai.com/api/v1/models"
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+            r = await client.get(url, params=params, headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                "Accept": "application/json",
+            })
+            if r.status_code != 200:
+                raise HTTPException(502, f"CivitAI API error {r.status_code}: {r.text[:200]}")
+            data = r.json()
+        items = []
+        for m in data.get("items", []):
+            version = m.get("modelVersions", [{}])[0]
+            files = version.get("files", [])
+            safetensor = next((f for f in files if f.get("name", "").endswith(".safetensors")), None)
+            preview_url = ""
+            imgs = version.get("images", [])
+            if imgs:
+                preview_url = imgs[0].get("url", "")
+            items.append({
+                "id": m.get("id"),
+                "name": m.get("name", ""),
+                "description": (m.get("description") or "")[:200],
+                "tags": m.get("tags", []),
+                "nsfw": m.get("nsfw", False),
+                "downloads": m.get("stats", {}).get("downloadCount", 0),
+                "rating": m.get("stats", {}).get("rating", 0),
+                "preview_url": preview_url,
+                "download_url": safetensor.get("downloadUrl", "") if safetensor else "",
+                "filename": safetensor.get("name", "") if safetensor else "",
+                "size_mb": round((safetensor.get("sizeKB", 0) or 0) / 1024, 1) if safetensor else 0,
+                "source": "civitai",
+                "civitai_url": f"https://civitai.com/models/{m.get('id')}",
+                "trigger_words": ", ".join(version.get("trainedWords", [])),
+            })
+        meta = data.get("metadata", {})
+        return {
+            "items": items,
+            "total": meta.get("totalItems", len(items)),
+            "nextCursor": meta.get("nextCursor"),
+        }
+
+    elif source == "huggingface":
+        params = {
+            "search": q or "lora",
+            "filter": "lora",
+            "limit": limit,
+            "full": "true",
+        }
+        url = "https://huggingface.co/api/models"
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+            r = await client.get(url, params=params, headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                "Accept": "application/json",
+            })
+            if r.status_code != 200:
+                raise HTTPException(502, f"HuggingFace API error {r.status_code}")
+            data = r.json()
+        items = []
+        for m in data[:limit]:
+            model_id = m.get("modelId") or m.get("id", "")
+            siblings = m.get("siblings", [])
+            safetensor = next((s for s in siblings if s.get("rfilename", "").endswith(".safetensors")), None)
+            items.append({
+                "id": model_id,
+                "name": model_id.split("/")[-1] if "/" in model_id else model_id,
+                "description": "",
+                "tags": m.get("tags", []),
+                "nsfw": False,
+                "downloads": m.get("downloads", 0),
+                "rating": m.get("likes", 0),
+                "preview_url": "",
+                "download_url": f"https://huggingface.co/{model_id}/resolve/main/{safetensor['rfilename']}" if safetensor else "",
+                "filename": safetensor.get("rfilename", "") if safetensor else "",
+                "size_mb": 0,
+                "source": "huggingface",
+                "hf_url": f"https://huggingface.co/{model_id}",
+                "trigger_words": "",
+            })
+        return {"items": items, "total": len(items)}
+    else:
+        raise HTTPException(400, "source debe ser 'civitai' o 'huggingface'")
+
+
+@api.post("/loras/marketplace/download")
+async def loras_marketplace_download(body: LoraDownloadRequest):
+    """Descarga una LoRA desde una URL y la guarda en la carpeta de LoRAs."""
+    import re as _re
+
+    # Determinar carpeta destino
+    dest = None
+    if body.dest_dir:
+        dest = Path(body.dest_dir)
+    else:
+        roots = lora_inspector.get_lora_scan_roots()
+        for root in roots:
+            if "comfyui" in str(root).lower() and "loras" in str(root).lower():
+                dest = root
+                break
+        if dest is None and roots:
+            dest = roots[0]
+    if dest is None:
+        dest = ROOT_DIR / "data" / "loras" / "downloads"
+    dest.mkdir(parents=True, exist_ok=True)
+
+    # Sanear nombre de archivo
+    safe_name = _re.sub(r"[^\w\-_\. ]", "_", body.filename.strip()) or "lora_download.safetensors"
+    if not safe_name.endswith((".safetensors", ".pt", ".ckpt")):
+        safe_name += ".safetensors"
+
+    out_path = dest / safe_name
+    if out_path.exists():
+        return {"status": "already_exists", "path": str(out_path), "filename": safe_name}
+
+    # Descarga en thread para no bloquear
+    async def _do_download():
+        _headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+        downloaded = 0
+        async with httpx.AsyncClient(timeout=300, follow_redirects=True) as client:
+            with open(out_path, "wb") as f:
+                async with client.stream("GET", body.url, headers=_headers) as resp:
+                    resp.raise_for_status()
+                    async for chunk in resp.aiter_bytes(chunk_size=65536):
+                        f.write(chunk)
+                        downloaded += len(chunk)
+        return downloaded
+
+    try:
+        downloaded = await _do_download()
+        # Invalidar caché de LoRAs
+        lora_inspector.clear_lora_basename_index()
+        return {
+            "status": "ok",
+            "path": str(out_path),
+            "filename": safe_name,
+            "size_mb": round(downloaded / 1048576, 1),
+        }
+    except Exception as exc:
+        if out_path.exists():
+            out_path.unlink(missing_ok=True)
+        raise HTTPException(500, f"Error descargando LoRA: {exc}") from exc
 
 
 # ---------------------------------------------------------------------------
@@ -1820,6 +2095,441 @@ async def list_illustration_styles():
     from illustration_styles.service import list_styles_for_api
 
     return list_styles_for_api()
+
+
+@api.get("/fooocus-styles")
+async def list_fooocus_styles():
+    """275 estilos de Fooocus (ComfyUI-Easy-Use) con prompt positivo y negativo.
+    Cada item: { name, prompt, negative_prompt, name_cn, thumbnail? }
+    El frontend puede filtrar por categoría usando el prefijo del nombre.
+    """
+    import json as _json
+
+    styles_path = Path(__file__).parent / "data" / "fooocus_styles.json"
+    if not styles_path.exists():
+        # Intentar cargar directamente desde ComfyUI si está disponible
+        comfyui_path = Path(r"D:\ComfyUI_Portable\ComfyUI\custom_nodes\ComfyUI-Easy-Use\resources\fooocus_styles.json")
+        if comfyui_path.exists():
+            return _json.loads(comfyui_path.read_text(encoding="utf-8"))
+        raise HTTPException(404, "fooocus_styles.json no encontrado. Instala ComfyUI-Easy-Use o copia el archivo a backend/data/.")
+    return _json.loads(styles_path.read_text(encoding="utf-8"))
+
+
+class UpscaleRequest(BaseModel):
+    image_url: str  # URL relativa /static/uploads/xxx o generada /api/jobs/xxx/output
+    scale: int = Field(4, ge=2, le=8)
+    model: str = "RealESRGAN_x4plus.pth"
+
+
+@api.post("/upscale", response_model=JobOut)
+async def upscale_image(req: UpscaleRequest, background: BackgroundTasks):
+    """Upscale 4x de imagen generada con Real-ESRGAN vía ComfyUI."""
+    params = {
+        "image_path": None,   # se resuelve en engines
+        "_upscale_url": req.image_url,
+        "_upscale_model": req.model,
+        "upscale_model": req.model,
+    }
+
+    # Resolver path local a partir de la URL
+    if req.image_url.startswith("/static/uploads/"):
+        fname = req.image_url.split("/")[-1]
+        local = Path(__file__).parent / "static" / "uploads" / fname
+        if local.exists():
+            params["image_path"] = str(local)
+    elif req.image_url.startswith("http://127.0.0.1:8188/view"):
+        # ComfyUI output URL → descargar a uploads temporales
+        import httpx as _httpx, uuid as _uuid
+        try:
+            async with _httpx.AsyncClient(timeout=30.0) as cli:
+                r = await cli.get(req.image_url)
+                r.raise_for_status()
+                ext = ".png"
+                tmp_name = f"upscale_src_{_uuid.uuid4().hex}{ext}"
+                tmp_path = Path(__file__).parent / "static" / "uploads" / tmp_name
+                tmp_path.write_bytes(r.content)
+                params["image_path"] = str(tmp_path)
+        except Exception as e:
+            raise HTTPException(400, f"No se pudo descargar la imagen para upscale: {e}")
+
+    if not params.get("image_path"):
+        raise HTTPException(400, "No se encontró imagen local para upscale. Sube la imagen primero.")
+
+    job = await _create_job("upscale", req.image_url, params)
+    background.add_task(_run_generation, job["id"], "upscale", params)
+    return JobOut(**job)
+
+
+@api.get("/upscale/models")
+async def list_upscale_models():
+    """Lista modelos de upscale disponibles en ComfyUI."""
+    try:
+        import httpx as _httpx
+        comfyui_url = engines.config.comfyui_url or "http://127.0.0.1:8188"
+        async with _httpx.AsyncClient(timeout=8.0) as cli:
+            r = await cli.get(f"{comfyui_url}/object_info/UpscaleModelLoader")
+            if r.status_code == 200:
+                node = r.json().get("UpscaleModelLoader", {})
+                models = node.get("input", {}).get("required", {}).get("model_name", [[]])[0]
+                return {"models": models if isinstance(models, list) else []}
+    except Exception as e:
+        logger.warning("No se pudo consultar upscale models: %s", e)
+    return {"models": []}
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Batch Photo Series
+# ──────────────────────────────────────────────────────────────────────────────
+
+from series_batch_engine import (
+    build_master_prompt as _build_master_prompt,
+    build_frame_prompts as _build_frame_prompts,
+    make_frame_job_params as _make_frame_job_params,
+    save_series as _save_series,
+    load_series as _load_series,
+    update_series as _update_series,
+    list_series as _list_series,
+)
+
+
+class FrameNote(BaseModel):
+    note: str = ""
+
+
+class PhotoSeriesRequest(BaseModel):
+    title: str = "Serie sin título"
+    master_brief: str
+    mode: Literal["variations", "narrative", "shot_list"] = "variations"
+    output_count: int = Field(4, ge=1, le=24)
+    continuity_strength: float = Field(0.8, ge=0.0, le=1.0)
+    variation_strength: float = Field(0.5, ge=0.0, le=1.0)
+    frames: list[FrameNote] = Field(default_factory=list)
+    # Referencias (igual que GeneratePhotoRequest)
+    subject_refs: list[str] = Field(default_factory=list)
+    pose_refs: list[str] = Field(default_factory=list)
+    location_refs: list[str] = Field(default_factory=list)
+    style_refs: list[str] = Field(default_factory=list)
+    style_preset: str = ""
+    painting_style_prompt: str = ""
+    painting_negative_prompt: str = ""
+    fooocus_style_name: str = ""
+    color_mode: Literal["color", "bw"] = "color"
+    aspect_ratio: str = "1:1"
+    lora_name: str = ""
+    lora_strength: float = 1.0
+    quality_mode: Literal["fast", "quality", "ultra"] = "quality"
+    checkpoint: str = ""
+    # Para integración futura con personajes/director
+    character_id: Optional[str] = None
+    director_output: Optional[dict] = None
+
+
+@api.post("/generate/photo-series")
+async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundTasks):
+    """Genera una serie de imágenes con continuidad controlada.
+
+    Modos:
+    - variations:       mismo concepto, variaciones de pose/encuadre
+    - narrative:        secuencia narrativa, escena a escena
+    - shot_list:        lista de planos (general→detalle)
+    """
+    STYLE_PROMPT_MAP = {
+        "bw": "black and white photography, monochrome, high contrast, fine art",
+        "charcoal": "charcoal drawing, dark sketch, textured paper, dramatic shadows",
+        "engraving": "copper engraving, crosshatch lines, old book illustration",
+        "ink_blue": "blue ink etching, indigo monochrome, fine linework, aged paper",
+        "cyanotype": "cyanotype print, deep blue monochrome, historic photographic process",
+        "vintage": "vintage photograph, sepia tones, film grain, analog",
+        "pencil": "pencil sketch, graphite drawing, academic study",
+        "fine_art": "fine art photography, editorial, professional studio lighting",
+        "cinematic": "cinematic photography, film still, anamorphic, color graded",
+    }
+    style_suffix = (
+        req.painting_style_prompt.strip()
+        or STYLE_PROMPT_MAP.get(req.style_preset, "")
+    )
+
+    # Pistas de referencia para el master prompt
+    ref_hints: list[str] = []
+    if req.subject_refs:
+        ref_hints.append(f"{len(req.subject_refs)} subject ref{'s' if len(req.subject_refs)>1 else ''}")
+    if req.pose_refs:
+        ref_hints.append(f"{len(req.pose_refs)} pose ref{'s' if len(req.pose_refs)>1 else ''}")
+    if req.location_refs:
+        ref_hints.append(f"{len(req.location_refs)} location ref{'s' if len(req.location_refs)>1 else ''}")
+    if req.style_refs:
+        ref_hints.append(f"{len(req.style_refs)} style ref{'s' if len(req.style_refs)>1 else ''}")
+
+    master_prompt = _build_master_prompt(
+        base_brief=req.master_brief,
+        style_suffix=style_suffix,
+        continuity_strength=req.continuity_strength,
+        color_mode=req.color_mode,
+        ref_hints=ref_hints,
+    )
+
+    frame_notes = [f.note for f in req.frames]
+    frame_prompts = _build_frame_prompts(
+        master_prompt=master_prompt,
+        mode=req.mode,
+        frame_notes=frame_notes,
+        variation_strength=req.variation_strength,
+        output_count=req.output_count,
+    )
+
+    series_id = uuid.uuid4().hex
+    series_meta = {
+        "id": series_id,
+        "title": req.title,
+        "mode": req.mode,
+        "output_count": req.output_count,
+        "master_brief": req.master_brief,
+        "master_prompt": master_prompt,
+        "frame_prompts": frame_prompts,
+        "frame_notes": frame_notes,
+        "continuity_strength": req.continuity_strength,
+        "variation_strength": req.variation_strength,
+        "style_preset": req.style_preset,
+        "painting_style_prompt": req.painting_style_prompt,
+        "painting_negative_prompt": req.painting_negative_prompt,
+        "fooocus_style_name": req.fooocus_style_name,
+        "color_mode": req.color_mode,
+        "aspect_ratio": req.aspect_ratio,
+        "lora_name": req.lora_name,
+        "lora_strength": req.lora_strength,
+        "subject_refs": req.subject_refs,
+        "pose_refs": req.pose_refs,
+        "location_refs": req.location_refs,
+        "style_refs": req.style_refs,
+        "ref_hints": ref_hints,
+        "character_id": req.character_id,
+        "job_ids": [],
+        "frame_results": {},  # frame_index → {job_id, status, image_url}
+        "status": "generating",
+        "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+    }
+    _save_series(series_meta)
+
+    # Lanzar un job por frame en background
+    async def _run_series(s_id: str, prompts: list[str], s_meta: dict):
+        from series_batch_engine import save_series as _sv
+        job_ids: list[str] = []
+        for i, fp in enumerate(prompts):
+            params = _make_frame_job_params(s_meta, i, fp)
+            job = await _create_job("flux_image", fp, params)
+            job_ids.append(job["id"])
+            s_meta["job_ids"] = job_ids
+            s_meta["frame_results"][str(i)] = {"job_id": job["id"], "status": "pending", "image_url": None}
+            _sv(s_meta)
+            # Lanzar generación asíncrona por cada frame
+            import asyncio as _asyncio
+            _asyncio.create_task(_run_generation(job["id"], "flux_image", params))
+
+    background.add_task(_run_series, series_id, frame_prompts, series_meta)
+
+    return {
+        "series_id": series_id,
+        "title": req.title,
+        "mode": req.mode,
+        "output_count": req.output_count,
+        "frame_count": len(frame_prompts),
+        "master_prompt": master_prompt,
+        "frame_prompts": frame_prompts,
+        "status": "generating",
+    }
+
+
+@api.get("/photo-series/{series_id}")
+async def get_photo_series(series_id: str):
+    """Metadatos completos de una serie."""
+    s = _load_series(series_id)
+    if not s:
+        raise HTTPException(404, f"Serie {series_id} no encontrada")
+    return s
+
+
+@api.get("/photo-series/{series_id}/results")
+async def get_photo_series_results(series_id: str):
+    """Estado y resultados actualizados de la serie (polling endpoint)."""
+    s = _load_series(series_id)
+    if not s:
+        raise HTTPException(404, f"Serie {series_id} no encontrada")
+
+    # Actualizar estado de cada frame consultando jobs
+    job_ids = s.get("job_ids", [])
+    frame_results = s.get("frame_results", {})
+    all_done = True
+    any_error = False
+
+    for idx_str, fr in frame_results.items():
+        if fr.get("status") in ("done", "completed", "error"):
+            continue
+        job_id = fr.get("job_id")
+        if not job_id:
+            continue
+        job_doc = await db.jobs.find_one({"id": job_id})
+        if not job_doc:
+            continue
+        st = job_doc.get("status", "pending")
+        fr["status"] = st
+        img = (
+            job_doc.get("image_url")
+            or job_doc.get("thumbnail_url")
+            or job_doc.get("video_url")
+            or (job_doc.get("result") or {}).get("image_url")
+            or (job_doc.get("result") or {}).get("video_url")
+            or ""
+        )
+        fr["image_url"] = img
+        if st not in ("done", "completed"):
+            all_done = False
+        if st == "error":
+            any_error = True
+            fr["error"] = job_doc.get("error", "")
+
+    if all_done and frame_results:
+        s["status"] = "error" if any_error else "done"
+    s["frame_results"] = frame_results
+    _save_series(s)
+
+    done_count = sum(1 for fr in frame_results.values() if fr.get("status") in ("done", "completed"))
+    return {
+        "series_id": series_id,
+        "title": s.get("title"),
+        "mode": s.get("mode"),
+        "status": s.get("status", "generating"),
+        "done_count": done_count,
+        "total_count": len(frame_results),
+        "frame_results": frame_results,
+        "master_prompt": s.get("master_prompt", ""),
+    }
+
+
+@api.post("/photo-series/{series_id}/rerun-frame/{frame_index}")
+async def rerun_series_frame(series_id: str, frame_index: int, background: BackgroundTasks):
+    """Re-genera un frame específico de la serie."""
+    s = _load_series(series_id)
+    if not s:
+        raise HTTPException(404, f"Serie {series_id} no encontrada")
+    prompts = s.get("frame_prompts", [])
+    if frame_index >= len(prompts):
+        raise HTTPException(400, f"Frame {frame_index} fuera de rango (serie tiene {len(prompts)} frames)")
+    fp = prompts[frame_index]
+    params = _make_frame_job_params(s, frame_index, fp)
+    job = await _create_job("flux_image", fp, params)
+    job_ids = s.get("job_ids", [])
+    job_ids.append(job["id"])
+    s["job_ids"] = job_ids
+    s["frame_results"][str(frame_index)] = {"job_id": job["id"], "status": "pending", "image_url": None}
+    _save_series(s)
+    background.add_task(_run_generation, job["id"], "flux_image", params)
+    return {"job_id": job["id"], "frame_index": frame_index, "status": "pending"}
+
+
+@api.get("/photo-series")
+async def list_photo_series():
+    """Lista las últimas 50 series."""
+    return {"series": _list_series(50)}
+
+
+@api.post("/generate/photo", response_model=JobOut)
+async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks):
+    """Crear Fotografía: texto + referencias (sujeto/pose/lugar/estilo) → imagen FLUX.
+
+    Las referencias se convierten en descriptores de prompt enriquecido.
+    Cuando IPAdapter esté disponible en ComfyUI, el backend usará ese workflow
+    directamente; por ahora enruta a FLUX con prompt aumentado.
+    """
+    params = req.model_dump()
+
+    # Construir prompt final fusionando narrative + prompt + refs + preset
+    base = (req.narrative.strip() or req.prompt.strip())
+    if not base:
+        raise HTTPException(400, "Escribe un prompt o relato antes de generar.")
+
+    ref_hints: list[str] = []
+    if req.subject_refs:
+        ref_hints.append(f"{len(req.subject_refs)} subject reference{'s' if len(req.subject_refs)>1 else ''}")
+    if req.pose_refs:
+        ref_hints.append(f"{len(req.pose_refs)} pose reference{'s' if len(req.pose_refs)>1 else ''}")
+    if req.location_refs:
+        ref_hints.append(f"{len(req.location_refs)} location reference{'s' if len(req.location_refs)>1 else ''}")
+    if req.style_refs:
+        ref_hints.append(f"{len(req.style_refs)} style reference{'s' if len(req.style_refs)>1 else ''}")
+
+    STYLE_PROMPT_MAP = {
+        "bw": "black and white photography, monochrome, high contrast, fine art",
+        "charcoal": "charcoal drawing, dark sketch, textured paper, dramatic shadows",
+        "engraving": "copper engraving, crosshatch lines, old book illustration, high contrast",
+        "ink_blue": "blue ink etching, indigo monochrome, fine linework, aged paper, archival",
+        "cyanotype": "cyanotype print, deep blue monochrome, historic photographic process",
+        "vintage": "vintage photograph, sepia tones, film grain, analog, faded colors",
+        "pencil": "pencil sketch, graphite drawing, academic study, cream paper",
+        "fine_art": "fine art photography, editorial, professional studio lighting",
+        "cinematic": "cinematic photography, film still, anamorphic, color graded",
+        "line_art": "clean line art, coloring book style, detailed outline, white background",
+    }
+    # painting_style_prompt tiene precedencia — es el prompt artístico completo del catálogo
+    style_suffix = (
+        req.painting_style_prompt.strip()
+        or STYLE_PROMPT_MAP.get(req.style_preset, "")
+    )
+    bw_suffix = "black and white, monochrome" if req.color_mode == "bw" else ""
+
+    parts = [base]
+    if style_suffix:
+        parts.append(style_suffix)
+    if bw_suffix and "black and white" not in base.lower() and "monochrome" not in (style_suffix.lower()):
+        parts.append(bw_suffix)
+
+    # Negative prompt técnico para calidad fotográfica
+    PHOTO_TECHNICAL_NEG = (
+        "wax skin, plastic skin, doll face, overprocessed, uncanny valley, "
+        "deformed face, distorted eyes, bad anatomy, fake skin texture, "
+        "airbrushed, oversmoothed, low quality, blurry, watermark, text, jpeg artifacts"
+    )
+    neg_parts = [p for p in [req.painting_negative_prompt, PHOTO_TECHNICAL_NEG] if p]
+    merged_negative = ", ".join(neg_parts)
+
+    params["prompt"] = ", ".join(p for p in parts if p)
+    params["flux_mode"] = req.flux_mode or "hf_api"
+    params["width"] = req.width
+    params["height"] = req.height
+    params["steps"] = req.steps or 0    # 0 = auto por quality_mode en engines.py
+    params["cfg"] = req.cfg or 0.0
+    params["quality_mode"] = req.quality_mode
+    params["checkpoint"] = req.checkpoint or ""
+    params["hf_model"] = req.hf_model
+    params["illustration_style_id"] = ""
+    params["illustration_engine"] = "flux"
+    params["negative_prompt"] = merged_negative
+    params["_photo_meta"] = {
+        "fooocus_style": req.fooocus_style_name,
+        "style_preset": req.style_preset,
+        "painting_style_prompt_used": bool(req.painting_style_prompt),
+    }
+    params["_photo_refs"] = {
+        "subject": req.subject_refs,
+        "pose": req.pose_refs,
+        "location": req.location_refs,
+        "style": req.style_refs,
+        "hints": ref_hints,
+    }
+    # Batch: si output_count > 1 se crean N jobs
+    if req.output_count > 1:
+        jobs_created = []
+        for i in range(req.output_count):
+            p = dict(params)
+            p["_batch_index"] = i
+            j = await _create_job("flux_image", params["prompt"], p)
+            background.add_task(_run_generation, j["id"], "flux_image", p)
+            jobs_created.append(j)
+        # Devolver el primero como job principal
+        return JobOut(**jobs_created[0])
+
+    job = await _create_job("flux_image", params["prompt"], params)
+    background.add_task(_run_generation, job["id"], "flux_image", params)
+    return JobOut(**job)
 
 
 @api.post("/generate/flux-image", response_model=JobOut)

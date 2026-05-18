@@ -1,0 +1,67 @@
+{
+  "_comment": "Genesis Studio — SDXL Text→Image SIN LoRA. Default: Juggernaut-XL v9. Inject: prompt, negative_prompt, width, height, steps, cfg, ckpt_name, seed.",
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "_meta": { "title": "Checkpoint" },
+    "inputs": {
+      "ckpt_name": "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors"
+    }
+  },
+  "2": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Positive Prompt" },
+    "inputs": {
+      "text": "a beautiful portrait, professional photography, 8k",
+      "clip": ["1", 1]
+    }
+  },
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Negative Prompt" },
+    "inputs": {
+      "text": "wax skin, plastic skin, doll face, fake skin texture, uncanny face, deformed face, distorted eyes, bad anatomy, overprocessed, oversmoothed skin, artificial skin, malformed hands, extra fingers, bad teeth, asymmetrical eyes, low detail, blurry, jpeg artifacts, watermark, text",
+      "clip": ["1", 1]
+    }
+  },
+  "4": {
+    "class_type": "EmptyLatentImage",
+    "_meta": { "title": "Canvas" },
+    "inputs": {
+      "width": 1024,
+      "height": 1024,
+      "batch_size": 1
+    }
+  },
+  "5": {
+    "class_type": "KSampler",
+    "_meta": { "title": "KSampler" },
+    "inputs": {
+      "seed": -1,
+      "steps": 30,
+      "cfg": 7.0,
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "denoise": 1.0,
+      "model": ["1", 0],
+      "positive": ["2", 0],
+      "negative": ["3", 0],
+      "latent_image": ["4", 0]
+    }
+  },
+  "6": {
+    "class_type": "VAEDecode",
+    "_meta": { "title": "VAE Decode" },
+    "inputs": {
+      "samples": ["5", 0],
+      "vae": ["1", 2]
+    }
+  },
+  "7": {
+    "class_type": "SaveImage",
+    "_meta": { "title": "Output" },
+    "inputs": {
+      "filename_prefix": "genesis_photo",
+      "images": ["6", 0]
+    }
+  }
+}
