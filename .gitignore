@@ -75,6 +75,10 @@ backend/data/loras/library/**/*.onnx
 # backend/data/loras/reports/*.csv
 # backend/data/loras/reports/*.json
 
+# Vídeos generados (servidos como /static/videos/…)
+backend/static/videos/*
+!backend/static/videos/.gitkeep
+
 # Archive files and large assets
 **/*.zip
 **/*.tar.gz

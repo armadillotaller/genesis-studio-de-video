@@ -1,7 +1,6 @@
 @echo off
 setlocal EnableExtensions
-rem cwd SIEMPRE = carpeta backend del repo (ruta absoluta; edita si mueves el proyecto).
-cd /d "D:\ARMADILLO VIDEO STUDIO\genesis-studio-de-video\backend"
+cd /d "%~dp0"
 if not exist "server.py" (
     echo ERROR: No se encuentra server.py en "%CD%"
     pause

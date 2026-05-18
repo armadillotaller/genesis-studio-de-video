@@ -16,6 +16,8 @@ const MAX_SIDE_CHOICES = [
 export default function ImageLabPanel({
     variant = "studio",
     initialEffectId = null,
+    initialIllustrationStyleId = "",
+    initialIllustrationStyleNonce = 0,
     engineStatus,
     onError,
     onFluxSubmit,
@@ -37,6 +39,11 @@ export default function ImageLabPanel({
     const [fluxSteps, setFluxSteps] = useState(4);
     const [fluxHfModel, setFluxHfModel] = useState("");
     const [fluxLocalModel, setFluxLocalModel] = useState("");
+    const [illusStyles, setIllusStyles] = useState([]);
+    const [illusGroup, setIllusGroup] = useState("Illustration Styles");
+    const [illusStyleId, setIllusStyleId] = useState("");
+    const [illusEngine, setIllusEngine] = useState("flux");
+    const [illusFooocusOk, setIllusFooocusOk] = useState(false);
 
     const comfyReady = engineStatus?.mode === "local_comfyui" && (engineStatus?.comfyui_url || "").length > 0;
 
@@ -56,6 +63,32 @@ export default function ImageLabPanel({
             setTab("effects");
         }
     }, [initialEffectId]);
+
+    useEffect(() => {
+        if (initialIllustrationStyleId) {
+            setIllusStyleId(initialIllustrationStyleId);
+            setTab("flux");
+        }
+    }, [initialIllustrationStyleId, initialIllustrationStyleNonce]);
+
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            try {
+                const r = await api.get("/illustration-styles");
+                if (cancelled) return;
+                setIllusGroup(r.data?.group || "Illustration Styles");
+                setIllusFooocusOk(Boolean(r.data?.fooocus_loaded));
+                const all = Array.isArray(r.data?.styles) ? r.data.styles : [];
+                setIllusStyles(all.filter((s) => s.ui_visible !== false));
+            } catch {
+                if (!cancelled) setIllusStyles([]);
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     useEffect(() => {
         if (!file) {
@@ -118,6 +151,7 @@ export default function ImageLabPanel({
                 return;
             }
             if (!onFluxSubmit) return;
+            const sid = overrides.illustration_style_id ?? illusStyleId;
             const body = {
                 prompt: p,
                 flux_mode: overrides.flux_mode ?? fluxMode,
@@ -126,6 +160,10 @@ export default function ImageLabPanel({
                 steps: overrides.steps ?? fluxSteps,
                 hf_model: (overrides.hf_model ?? fluxHfModel).trim(),
                 local_model: (overrides.local_model ?? fluxLocalModel).trim(),
+                illustration_style_id: sid || "",
+                illustration_engine:
+                    overrides.illustration_engine ??
+                    (illusEngine === "comfyui" && comfyReady ? "comfyui" : "flux"),
             };
             try {
                 await onFluxSubmit(body);
@@ -133,7 +171,20 @@ export default function ImageLabPanel({
                 onError?.(formatAxiosDetail(e));
             }
         },
-        [fluxPrompt, fluxMode, fluxW, fluxH, fluxSteps, fluxHfModel, fluxLocalModel, onFluxSubmit, onError]
+        [
+            fluxPrompt,
+            fluxMode,
+            fluxW,
+            fluxH,
+            fluxSteps,
+            fluxHfModel,
+            fluxLocalModel,
+            illusStyleId,
+            illusEngine,
+            comfyReady,
+            onFluxSubmit,
+            onError,
+        ]
     );
 
     const tabs = useMemo(() => {
@@ -317,7 +368,65 @@ export default function ImageLabPanel({
 
                     {tab === "flux" && onFluxSubmit && (
                         <>
-                            <label className="g2-field-label">Prompt</label>
+                            <label className="g2-field-label">{illusGroup}</label>
+                            <p className="g2-muted-sm mb-2" style={{ fontSize: "11px" }}>
+                                Presets Fooocus vía ComfyUI-Easy-Use (sin modelos nuevos). Tu prompt se enriquece, no se
+                                sustituye.
+                                {!illusFooocusOk && (
+                                    <span className="text-[var(--warn)]">
+                                        {" "}
+                                        Instala ComfyUI-Easy-Use o define GENESIS_FOOOCUS_STYLES_JSON.
+                                    </span>
+                                )}
+                            </p>
+                            <select
+                                className="g2-select"
+                                value={illusStyleId}
+                                onChange={(e) => setIllusStyleId(e.target.value)}
+                                data-testid="illustration-style-select"
+                            >
+                                <option value="">Sin estilo de ilustración</option>
+                                {illusStyles.map((s) => (
+                                    <option key={s.id} value={s.id} disabled={!s.available}>
+                                        {s.label}
+                                        {s.status === "pending" ? " (pendiente)" : ""}
+                                    </option>
+                                ))}
+                            </select>
+                            {illusStyleId && (() => {
+                                const sel = illusStyles.find((s) => s.id === illusStyleId);
+                                if (!sel) return null;
+                                return (
+                                    <p className="g2-muted-sm mt-1" style={{ fontSize: "11px" }}>
+                                        {sel.description || ""}
+                                        {sel.internal_note ? (
+                                            <span className="block mt-1 opacity-80">Nota: {sel.internal_note}</span>
+                                        ) : null}
+                                    </p>
+                                );
+                            })()}
+                            {comfyReady && (
+                                <>
+                                    <label className="g2-field-label mt-2">Motor del estilo</label>
+                                    <div className="g2-image-lab__chips">
+                                        <button
+                                            type="button"
+                                            className={`g2-il-chip${illusEngine === "flux" ? " g2-il-chip--on" : ""}`}
+                                            onClick={() => setIllusEngine("flux")}
+                                        >
+                                            FLUX (HF/local)
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={`g2-il-chip${illusEngine === "comfyui" ? " g2-il-chip--on" : ""}`}
+                                            onClick={() => setIllusEngine("comfyui")}
+                                        >
+                                            ComfyUI SDXL
+                                        </button>
+                                    </div>
+                                </>
+                            )}
+                            <label className="g2-field-label mt-3">Prompt</label>
                             <textarea
                                 className="textarea"
                                 rows={4}

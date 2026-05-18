@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, absUrl, formatAxiosDetail } from "./lib/api";
+import { api, absUrl, formatAxiosDetail, isUnserviceableLocalVideoPath, shouldShowJobInHistory } from "./lib/api";
 import { saveLoraPack } from "./lib/genesisLoraPack";
 import EngineDialog from "./components/EngineDialog";
 import { Img2VidPanel, Text2VidPanel, ExtendPanel } from "./components/Panels";
@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import {
     EFFECT_THUMBS,
+    ILLUSTRATION_CAROUSEL_TO_STYLE,
     ILLUSTRATION_PRESETS,
     ILLUSTRATION_PROMPTS,
     PRESET_THUMBS,
@@ -229,8 +230,10 @@ export default function App() {
     /** Pestaña inicial del taller Personajes (también alias legacy: char_lib | char_create | lora_train). */
     const [charactersTab, setCharactersTab] = useState("char_lib");
     const [imageLabEffectId, setImageLabEffectId] = useState(null);
+    const [illusStylePrefill, setIllusStylePrefill] = useState({ id: "", nonce: 0 });
     const [previewMediaError, setPreviewMediaError] = useState(false);
     const pollRef = useRef(null);
+    const localVideoPathWarnedRef = useRef(null);
 
     const refreshStatus = useCallback(async () => {
         try {
@@ -242,7 +245,8 @@ export default function App() {
     const refreshJobs = useCallback(async () => {
         try {
             const r = await api.get("/jobs?limit=40");
-            setJobs(r.data);
+            const list = Array.isArray(r.data) ? r.data.filter(shouldShowJobInHistory) : [];
+            setJobs(list);
         } catch { /* ignore */ }
     }, []);
 
@@ -290,6 +294,19 @@ export default function App() {
     }, [currentJob?.id]);
 
     useEffect(() => {
+        if (currentJob?.status !== "completed" || currentJob?.type === "flux_image") return;
+        const v = String(currentJob.video_url || "").trim();
+        if (!v || !isUnserviceableLocalVideoPath(v)) return;
+        if (localVideoPathWarnedRef.current === currentJob.id) return;
+        localVideoPathWarnedRef.current = currentJob.id;
+        setApiError(
+            "El backend devolvió una ruta local no servible como vídeo (reinicia el servidor tras actualizar). " +
+                `Valor: ${v.slice(0, 160)}`,
+        );
+        console.error("[I2V] unserviceable video_url", v);
+    }, [currentJob?.id, currentJob?.status, currentJob?.type, currentJob?.video_url]);
+
+    useEffect(() => {
         const job = currentJob;
         if (!job?.id || ["completed", "failed"].includes(job.status)) return;
         const jid = job.id;
@@ -305,6 +322,16 @@ export default function App() {
                     if (pollRef.current) clearInterval(pollRef.current);
                     pollRef.current = null;
                     setSubmitting(false);
+                    if (j.type === "i2v") {
+                        console.info("[I2V] job poll", j);
+                    }
+                    if (j.status === "failed") {
+                        const msg = (j.message || j.error || "").trim() || "La generación falló.";
+                        setApiError(msg);
+                        if (j.type === "i2v") {
+                            console.error("[I2V] job failed", { id: j.id, message: j.message, error: j.error });
+                        }
+                    }
                     await refreshJobs();
                 }
             } catch (e) {
@@ -325,11 +352,23 @@ export default function App() {
     async function submit(endpoint, payload) {
         setApiError(null);
         setSubmitting(true);
+        const path = `/generate/${endpoint}`;
+        const fullUrl = `${api.defaults.baseURL || ""}${path}`;
+        if (endpoint === "i2v") {
+            console.info("[I2V] POST", fullUrl, "method=POST");
+        }
         try {
-            const r = await api.post(`/generate/${endpoint}`, payload);
+            const r = await api.post(path, payload);
+            if (endpoint === "i2v") {
+                console.info("[I2V] backend response", { id: r.data?.id, status: r.data?.status, stage: r.data?.stage });
+                console.info("[I2V] backend response data", r.data);
+            }
             setCurrentJob(r.data);
             setJobs(prev => [r.data, ...prev]);
         } catch (e) {
+            if (endpoint === "i2v") {
+                console.error("[I2V] generate failed", e?.response?.status, formatAxiosDetail(e));
+            }
             setApiError(formatAxiosDetail(e));
             setSubmitting(false);
         }
@@ -373,13 +412,23 @@ export default function App() {
         setView("t2v");
     }
 
-    const videoUrl = currentJob?.video_url ? absUrl(currentJob.video_url) : null;
+    const rawVideoPath = String(currentJob?.video_url || "").trim();
+    const localVideoUnserviceable =
+        Boolean(currentJob) &&
+        currentJob.type !== "flux_image" &&
+        isUnserviceableLocalVideoPath(rawVideoPath);
+    const videoUrl =
+        rawVideoPath && !localVideoUnserviceable ? absUrl(currentJob.video_url) : null;
     const fluxImageUrl =
         currentJob?.type === "flux_image" && currentJob?.thumbnail_url ? absUrl(currentJob.thumbnail_url) : null;
     const refThumbUrl = currentJob?.thumbnail_url ? absUrl(currentJob.thumbnail_url) : "";
     const showVideo = Boolean(videoUrl) && currentJob?.type !== "flux_image" && !previewMediaError;
     const downloadMediaUrl = videoUrl || fluxImageUrl;
     const jobInProgress = currentJob && ["queued", "running"].includes(currentJob.status);
+    const completedBadLocalVideo =
+        currentJob?.status === "completed" &&
+        currentJob?.type !== "flux_image" &&
+        localVideoUnserviceable;
     const completedNoVideo =
         currentJob?.status === "completed" &&
         currentJob?.type !== "flux_image" &&
@@ -395,7 +444,7 @@ export default function App() {
         return MODE_TABS.find(t => t.match.includes(view))?.id || "video";
     }, [view]);
 
-    const recent = jobs.filter(j => j.video_url || j.thumbnail_url).slice(0, 8);
+    const recent = jobs.filter(shouldShowJobInHistory).slice(0, 8);
     const isComposerView = ["i2v", "t2v", "extend", "img_gen"].includes(view);
     const isFullPage     = ["gallery", "characters", "effects", "upscale", "personalizador", "sculptor", "camera_ia", "narrative_prompt"].includes(view);
     const hero = HERO_COPY[view] || HERO_COPY.i2v;
@@ -563,6 +612,8 @@ export default function App() {
                                                     onError={setApiError}
                                                     onFluxSubmit={(p) => submit("flux-image", p)}
                                                     submitting={submitting}
+                                                    initialIllustrationStyleId={illusStylePrefill.id}
+                                                    initialIllustrationStyleNonce={illusStylePrefill.nonce}
                                                 />
                                                 <p className="g2-muted-sm" style={{ marginTop: "0.75rem" }}>
                                                     <button type="button" className="g2-link" onClick={() => setView("narrative_prompt")}>
@@ -653,22 +704,33 @@ export default function App() {
                                     })}
                                 </HorizontalCarousel>
 
-                                <HorizontalCarousel title="Ilustración histórica · grabado" testid="carousel-illustration">
+                                <HorizontalCarousel title="Illustration Styles" testid="carousel-illustration">
                                     {ILLUSTRATION_PRESETS.map((p) => {
                                         const Icon = ILLUSTRATION_ICONS[p.iconKey] || BookOpen;
                                         const hint = ILLUSTRATION_PROMPTS[p.id] || "";
+                                        const styleId = ILLUSTRATION_CAROUSEL_TO_STYLE[p.id] || "";
                                         return (
                                             <button
                                                 key={p.id}
                                                 type="button"
                                                 className={`g2-preset g2-preset--t${p.tone}`}
                                                 onClick={() => {
-                                                    if (hint) {
+                                                    if (styleId) {
+                                                        setIllusStylePrefill({ id: styleId, nonce: Date.now() });
+                                                        setPromptPrefill({ text: "", nonce: Date.now() });
+                                                        setView("img_gen");
+                                                    } else if (hint) {
                                                         setPromptPrefill({ text: hint, nonce: Date.now() });
                                                         setView("t2v");
                                                     }
                                                 }}
-                                                title={hint ? "Abrir Texto → Vídeo con este look de ilustración" : ""}
+                                                title={
+                                                    styleId
+                                                        ? "Laboratorio de imagen · Illustration Styles (Fooocus)"
+                                                        : hint
+                                                          ? "Texto → Vídeo con hint visual"
+                                                          : ""
+                                                }
                                             >
                                                 {p.thumb ? (
                                                     <div className="g2-preset__thumb" aria-hidden>
@@ -865,7 +927,7 @@ export default function App() {
                                     </div>
                                     <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>← Creador</button>
                                 </header>
-                                <SculptorPanel onError={setApiError} />
+                                <SculptorPanel onError={setApiError} engineStatus={engineStatus} />
                             </section>
                         )}
 
@@ -965,6 +1027,20 @@ export default function App() {
                                             <a href={videoUrl} target="_blank" rel="noopener noreferrer" className="g2-link g2-link--sm">
                                                 Abrir URL en pestaña nueva
                                             </a>
+                                        </div>
+                                    ) : currentJob?.status === "failed" ? (
+                                        <div className="g2-aside__placeholder g2-aside__preview-miss__msg">
+                                            <span style={{ color: "var(--err)", fontWeight: 600 }}>Error en la generación</span>
+                                            <span className="g2-aside__preview-hint" style={{ whiteSpace: "pre-wrap" }}>
+                                                {(currentJob.message || currentJob.error || "Sin detalle").slice(0, 1200)}
+                                            </span>
+                                        </div>
+                                    ) : completedBadLocalVideo ? (
+                                        <div className="g2-aside__placeholder g2-aside__preview-miss__msg">
+                                            <span style={{ color: "var(--err)", fontWeight: 600 }}>Vídeo no reproducible</span>
+                                            <span className="g2-aside__preview-hint">
+                                                El backend devolvió una ruta de disco local (p. ej. C:\…\Temp\…). El navegador no puede cargarla. Actualiza el backend: el vídeo debe publicarse bajo /static/videos/.
+                                            </span>
                                         </div>
                                     ) : jobInProgress ? (
                                         <div className="g2-aside__placeholder">
