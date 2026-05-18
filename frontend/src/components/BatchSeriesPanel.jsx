@@ -1,0 +1,550 @@
+/**
+ * BatchSeriesPanel — Génesis Studio
+ * Panel de configuración y resultados para generación de series de imágenes.
+ *
+ * Modos:
+ *   variations       → mismo concepto, variaciones de pose/encuadre
+ *   narrative        → secuencia de escenas con progresión narrativa
+ *   shot_list        → lista de planos (general→detalle)
+ */
+import { useEffect, useRef, useState } from "react";
+import {
+    ArrowUpToLine, CheckCircle2, ChevronDown, ChevronUp,
+    Download, ExternalLink, Film, Layers, Loader2,
+    Play, RefreshCw, X, Zap, Plus, Trash2,
+} from "lucide-react";
+import { api, absUrl } from "../lib/api";
+
+/* ── Constantes ─────────────────────────────────────────────── */
+const MODES = [
+    {
+        id: "variations",
+        label: "Variaciones",
+        icon: Layers,
+        desc: "Misma escena, distintas poses y encuadres",
+        color: "#6366f1",
+    },
+    {
+        id: "narrative",
+        label: "Secuencia narrativa",
+        icon: Film,
+        desc: "Escenas que avanzan la historia",
+        color: "#f59e0b",
+    },
+    {
+        id: "shot_list",
+        label: "Lista de planos",
+        icon: Play,
+        desc: "General → medio → primer plano → detalle",
+        color: "#10b981",
+    },
+];
+
+const DEFAULT_SHOT_NOTES = [
+    "Plano general — escena completa, todo el entorno visible",
+    "Plano americano — figura de pies a cintura",
+    "Plano medio — busto y hombros",
+    "Primer plano — rostro en cuadro",
+    "Plano detalle — manos, objeto o elemento clave",
+];
+
+/* ── Slider ─────────────────────────────────────────────────── */
+function Slider({ label, value, onChange, min = 0, max = 1, step = 0.05, leftLabel, rightLabel }) {
+    return (
+        <div>
+            <div className="flex items-center justify-between mb-1">
+                <label className="label text-[11px]">{label}</label>
+                <span className="text-[11px] font-mono" style={{ color: "var(--accent)" }}>
+                    {Math.round(value * 100)}%
+                </span>
+            </div>
+            <input
+                type="range"
+                min={min} max={max} step={step}
+                value={value}
+                onChange={e => onChange(parseFloat(e.target.value))}
+                className="w-full accent-[var(--accent)]"
+            />
+            {(leftLabel || rightLabel) && (
+                <div className="flex justify-between text-[10px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                    <span>{leftLabel}</span>
+                    <span>{rightLabel}</span>
+                </div>
+            )}
+        </div>
+    );
+}
+
+/* ── Frame list editable ─────────────────────────────────────── */
+function FrameList({ frames, onChange, mode, count }) {
+    function setNote(i, val) {
+        const next = [...frames];
+        next[i] = val;
+        onChange(next);
+    }
+    function addFrame() {
+        onChange([...frames, ""]);
+    }
+    function removeFrame(i) {
+        onChange(frames.filter((_, idx) => idx !== i));
+    }
+
+    // Auto-fill desde shot list por defecto
+    const placeholder = (i) => {
+        if (mode === "shot_list") return DEFAULT_SHOT_NOTES[i % DEFAULT_SHOT_NOTES.length];
+        if (mode === "narrative") return `Escena ${i + 1}: describe qué pasa en este momento...`;
+        return `Variación ${i + 1}: describe la pose, encuadre o detalle...`;
+    };
+
+    return (
+        <div className="space-y-2">
+            <div className="flex items-center justify-between">
+                <label className="label text-[11px]">Notas por frame <span style={{ color: "var(--text-muted)" }}>(opcional)</span></label>
+                <button
+                    type="button"
+                    onClick={addFrame}
+                    className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-lg transition-colors"
+                    style={{ color: "var(--accent)", border: "1px solid var(--accent)", background: "transparent" }}
+                >
+                    <Plus size={10} /> Frame
+                </button>
+            </div>
+            <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                {Array.from({ length: Math.max(count, frames.length) }).map((_, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                        <span
+                            className="text-[10px] font-mono shrink-0 w-7 text-right"
+                            style={{ color: "var(--text-muted)" }}
+                        >
+                            #{i + 1}
+                        </span>
+                        <input
+                            type="text"
+                            value={frames[i] || ""}
+                            onChange={e => setNote(i, e.target.value)}
+                            placeholder={placeholder(i)}
+                            className="flex-1 text-[11px] rounded-lg px-2 py-1.5"
+                            style={{
+                                background: "var(--surface-3, var(--surface-2))",
+                                border: "1px solid var(--border)",
+                                color: "var(--text)",
+                            }}
+                        />
+                        {i >= count && (
+                            <button type="button" onClick={() => removeFrame(i)} style={{ color: "var(--err)" }}>
+                                <Trash2 size={11} />
+                            </button>
+                        )}
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+/* ── Resultados de serie ─────────────────────────────────────── */
+function SeriesResults({ seriesId, title, totalCount, onClose }) {
+    const [results, setResults] = useState(null);
+    const [rerunning, setRerunning] = useState(null);
+    const pollRef = useRef(null);
+
+    useEffect(() => {
+        if (!seriesId) return;
+        const poll = async () => {
+            try {
+                const r = await api.get(`/photo-series/${seriesId}/results`);
+                setResults(r.data);
+                if (["done", "completed", "error"].includes(r.data.status)) {
+                    clearInterval(pollRef.current);
+                }
+            } catch (_) {}
+        };
+        poll();
+        pollRef.current = setInterval(poll, 3000);
+        return () => clearInterval(pollRef.current);
+    }, [seriesId]);
+
+    async function rerunFrame(frameIndex) {
+        setRerunning(frameIndex);
+        try {
+            await api.post(`/photo-series/${seriesId}/rerun-frame/${frameIndex}`);
+            // Reiniciar polling
+            if (pollRef.current) clearInterval(pollRef.current);
+            pollRef.current = setInterval(async () => {
+                const r = await api.get(`/photo-series/${seriesId}/results`);
+                setResults(r.data);
+                if (["done", "completed", "error"].includes(r.data.status)) clearInterval(pollRef.current);
+            }, 3000);
+        } catch (e) {
+            console.error("Re-run error", e);
+        } finally {
+            setRerunning(null);
+        }
+    }
+
+    if (!results) {
+        return (
+            <div className="flex flex-col items-center justify-center py-10 gap-3">
+                <Loader2 size={22} className="animate-spin" style={{ color: "var(--accent)" }} />
+                <span className="text-sm" style={{ color: "var(--text-muted)" }}>Iniciando serie…</span>
+            </div>
+        );
+    }
+
+    const frames = results.frame_results || {};
+    const doneCount = results.done_count || 0;
+    const total = results.total_count || totalCount;
+    const pct = total ? Math.round((doneCount / total) * 100) : 0;
+
+    return (
+        <div className="space-y-4">
+            {/* Cabecera */}
+            <div className="flex items-center justify-between">
+                <div>
+                    <h3 className="font-semibold text-sm" style={{ color: "var(--text)" }}>{title}</h3>
+                    <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                        {doneCount}/{total} frames completados · {results.mode}
+                    </p>
+                </div>
+                {onClose && (
+                    <button type="button" onClick={onClose} style={{ color: "var(--text-muted)" }}>
+                        <X size={14} />
+                    </button>
+                )}
+            </div>
+
+            {/* Barra de progreso */}
+            {!["done", "completed"].includes(results.status) && (
+                <div className="rounded-full overflow-hidden h-1.5" style={{ background: "var(--border)" }}>
+                    <div
+                        className="h-full transition-all"
+                        style={{ width: `${pct}%`, background: "var(--accent)" }}
+                    />
+                </div>
+            )}
+            {["done", "completed"].includes(results.status) && (
+                <div className="flex items-center gap-1.5 text-[11px]" style={{ color: "var(--ok)" }}>
+                    <CheckCircle2 size={12} /> Serie completada
+                </div>
+            )}
+
+            {/* Grid de frames */}
+            <div
+                className="grid gap-3"
+                style={{ gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))" }}
+            >
+                {Array.from({ length: total }).map((_, i) => {
+                    const fr = frames[String(i)] || {};
+                    const status = fr.status || "pending";
+                    const imgUrl = fr.image_url || "";
+
+                    return (
+                        <div
+                            key={i}
+                            className="relative rounded-xl overflow-hidden group"
+                            style={{ border: `1px solid ${(status === "done" || status === "completed") ? "var(--ok)" : status === "error" ? "var(--err)" : "var(--border)"}` }}
+                        >
+                            {/* Número de frame */}
+                            <div
+                                className="absolute top-1.5 left-1.5 z-10 rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-bold"
+                                style={{ background: "rgba(0,0,0,0.6)", color: "#fff" }}
+                            >
+                                {i + 1}
+                            </div>
+
+                            {imgUrl ? (
+                                <>
+                                    <img
+                                        src={absUrl(imgUrl)}
+                                        alt={`Frame ${i + 1}`}
+                                        className="w-full object-cover"
+                                        style={{ aspectRatio: "1/1" }}
+                                    />
+                                    {/* Acciones */}
+                                    <div
+                                        className="absolute inset-0 flex items-end justify-center gap-1 p-1.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                                        style={{ background: "linear-gradient(to top, rgba(0,0,0,0.75) 0%, transparent 50%)" }}
+                                    >
+                                        <a
+                                            href={absUrl(imgUrl)}
+                                            download
+                                            className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium"
+                                            style={{ background: "rgba(255,255,255,0.15)", color: "#fff" }}
+                                        >
+                                            <Download size={9} />
+                                        </a>
+                                        <a
+                                            href={absUrl(imgUrl)}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium"
+                                            style={{ background: "rgba(255,255,255,0.15)", color: "#fff" }}
+                                        >
+                                            <ExternalLink size={9} />
+                                        </a>
+                                        <button
+                                            type="button"
+                                            onClick={() => rerunFrame(i)}
+                                            disabled={rerunning === i}
+                                            className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium"
+                                            style={{ background: "rgba(99,102,241,0.7)", color: "#fff" }}
+                                        >
+                                            {rerunning === i ? <Loader2 size={9} className="animate-spin" /> : <RefreshCw size={9} />}
+                                        </button>
+                                    </div>
+                                </>
+                            ) : (
+                                <div
+                                    className="flex flex-col items-center justify-center gap-2"
+                                    style={{ aspectRatio: "1/1", background: "var(--surface-2)" }}
+                                >
+                                    {status === "error" ? (
+                                        <>
+                                            <span className="text-[10px]" style={{ color: "var(--err)" }}>Error</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => rerunFrame(i)}
+                                                className="text-[10px] px-2 py-0.5 rounded-lg"
+                                                style={{ background: "var(--accent)", color: "#fff" }}
+                                            >
+                                                Reintentar
+                                            </button>
+                                        </>
+                                    ) : (
+                                        <Loader2 size={16} className="animate-spin" style={{ color: "var(--text-muted)" }} />
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+
+            {/* Descargar todo */}
+            {doneCount > 0 && (
+                <p className="text-[10px]" style={{ color: "var(--text-muted)" }}>
+                    Abre cada imagen individualmente para descargarla. Exportación ZIP próximamente.
+                </p>
+            )}
+        </div>
+    );
+}
+
+/* ── Panel principal Batch Series ────────────────────────────── */
+export default function BatchSeriesPanel({
+    // Props compartidas con el panel padre
+    subjectRefs = [],
+    poseRefs = [],
+    locationRefs = [],
+    styleRefs = [],
+    stylePreset = "",
+    paintingStylePrompt = "",
+    paintingNegativePrompt = "",
+    colorMode = "color",
+    aspectRatio = "1:1",
+    loraName = "",
+    loraStrength = 1.0,
+    qualityMode = "quality",
+    checkpoint = "",
+    onError,
+}) {
+    const [seriesTitle, setSeriesTitle] = useState("");
+    const [masterBrief, setMasterBrief] = useState("");
+    const [mode, setMode] = useState("variations");
+    const [outputCount, setOutputCount] = useState(4);
+    const [continuityStrength, setContinuityStrength] = useState(0.8);
+    const [variationStrength, setVariationStrength] = useState(0.5);
+    const [frameNotes, setFrameNotes] = useState([]);
+    const [generating, setGenerating] = useState(false);
+    const [activeSeries, setActiveSeries] = useState(null); // {seriesId, title, count}
+
+    async function handleGenerate() {
+        if (!masterBrief.trim()) {
+            onError?.("Escribe el brief maestro de la serie antes de generar.");
+            return;
+        }
+        setGenerating(true);
+        setActiveSeries(null);
+        try {
+            const r = await api.post("/generate/photo-series", {
+                title: seriesTitle.trim() || "Serie sin título",
+                master_brief: masterBrief.trim(),
+                mode,
+                output_count: outputCount,
+                continuity_strength: continuityStrength,
+                variation_strength: variationStrength,
+                frames: frameNotes.map(n => ({ note: n })),
+                subject_refs: subjectRefs,
+                pose_refs: poseRefs,
+                location_refs: locationRefs,
+                style_refs: styleRefs,
+                style_preset: stylePreset,
+                painting_style_prompt: paintingStylePrompt,
+                painting_negative_prompt: paintingNegativePrompt,
+                color_mode: colorMode,
+                aspect_ratio: aspectRatio,
+                lora_name: loraName || "",
+                lora_strength: loraStrength,
+                quality_mode: qualityMode,
+                checkpoint: checkpoint || "",
+            });
+            setActiveSeries({
+                seriesId: r.data.series_id,
+                title: r.data.title,
+                count: r.data.frame_count,
+            });
+        } catch (e) {
+            onError?.(e.response?.data?.detail || e.message || "Error lanzando la serie.");
+        } finally {
+            setGenerating(false);
+        }
+    }
+
+    const modeObj = MODES.find(m => m.id === mode) || MODES[0];
+
+    return (
+        <div className="space-y-5">
+
+            {/* Título de serie */}
+            <div>
+                <label className="label mb-1 block text-xs">Título de la serie</label>
+                <input
+                    type="text"
+                    value={seriesTitle}
+                    onChange={e => setSeriesTitle(e.target.value)}
+                    placeholder="Ej. Sesión editorial B&N / Cómic capítulo 1 / Storyboard intro"
+                    className="input w-full text-sm"
+                />
+            </div>
+
+            {/* Brief maestro */}
+            <div>
+                <label className="label mb-1 block text-xs">Brief maestro</label>
+                <textarea
+                    value={masterBrief}
+                    onChange={e => setMasterBrief(e.target.value)}
+                    rows={4}
+                    placeholder="Describe la identidad visual, el personaje, el estilo, el lugar, la atmósfera y la intención narrativa de toda la serie…"
+                    className="input w-full text-sm resize-y"
+                    style={{ minHeight: "90px" }}
+                />
+                <p className="text-[10px] mt-1" style={{ color: "var(--text-muted)" }}>
+                    Este brief se convierte en el "ancla" de continuidad para todos los frames.
+                </p>
+            </div>
+
+            {/* Modo de serie */}
+            <div>
+                <label className="label mb-2 block text-xs">Modo de serie</label>
+                <div className="grid grid-cols-3 gap-2">
+                    {MODES.map(m => {
+                        const Icon = m.icon;
+                        const active = mode === m.id;
+                        return (
+                            <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => setMode(m.id)}
+                                className="flex flex-col items-center gap-1.5 px-2 py-3 rounded-xl text-center transition-all"
+                                style={{
+                                    border: `2px solid ${active ? m.color : "var(--border)"}`,
+                                    background: active ? `color-mix(in srgb, ${m.color} 12%, var(--surface-2))` : "var(--surface-2)",
+                                }}
+                            >
+                                <Icon size={16} style={{ color: active ? m.color : "var(--text-muted)" }} />
+                                <span className="text-[10px] font-semibold leading-tight" style={{ color: active ? m.color : "var(--text)" }}>
+                                    {m.label}
+                                </span>
+                                <span className="text-[9px] leading-tight" style={{ color: "var(--text-muted)" }}>
+                                    {m.desc}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            {/* Controles numéricos */}
+            <div className="grid grid-cols-2 gap-4">
+                <div>
+                    <label className="label mb-1 block text-xs">Número de frames</label>
+                    <div className="flex flex-wrap gap-1">
+                        {[2, 3, 4, 6, 8, 10, 12].map(n => (
+                            <button
+                                key={n}
+                                type="button"
+                                onClick={() => setOutputCount(n)}
+                                className="w-9 py-1 rounded text-xs font-mono transition-all"
+                                style={{
+                                    border: `1px solid ${outputCount === n ? modeObj.color : "var(--border)"}`,
+                                    background: outputCount === n ? `color-mix(in srgb, ${modeObj.color} 15%, var(--surface-2))` : "var(--surface-2)",
+                                    color: outputCount === n ? modeObj.color : "var(--text-muted)",
+                                }}
+                            >
+                                {n}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="space-y-3">
+                    <Slider
+                        label="Continuidad"
+                        value={continuityStrength}
+                        onChange={setContinuityStrength}
+                        leftLabel="Libre"
+                        rightLabel="Idéntica"
+                    />
+                    <Slider
+                        label="Variación"
+                        value={variationStrength}
+                        onChange={setVariationStrength}
+                        leftLabel="Sutil"
+                        rightLabel="Marcada"
+                    />
+                </div>
+            </div>
+
+            {/* Notas por frame */}
+            <FrameList
+                frames={frameNotes}
+                onChange={setFrameNotes}
+                mode={mode}
+                count={outputCount}
+            />
+
+            {/* Botón generar */}
+            <button
+                type="button"
+                className="w-full py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all"
+                style={{
+                    background: generating ? "var(--surface-3, var(--surface-2))" : modeObj.color,
+                    color: generating ? "var(--text-muted)" : "#fff",
+                    opacity: generating ? 0.75 : 1,
+                }}
+                onClick={handleGenerate}
+                disabled={generating}
+            >
+                {generating
+                    ? <><Loader2 size={15} className="animate-spin" /> Lanzando serie…</>
+                    : <><Zap size={15} /> Generar serie · {outputCount} frames</>
+                }
+            </button>
+
+            {/* Resultados */}
+            {activeSeries && (
+                <div
+                    className="rounded-xl border p-4"
+                    style={{ borderColor: modeObj.color, background: "var(--surface-2)" }}
+                >
+                    <SeriesResults
+                        seriesId={activeSeries.seriesId}
+                        title={activeSeries.title}
+                        totalCount={activeSeries.count}
+                        onClose={() => setActiveSeries(null)}
+                    />
+                </div>
+            )}
+        </div>
+    );
+}

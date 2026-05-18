@@ -1,0 +1,34 @@
+{
+  "_comment": "Genesis Studio — Real-ESRGAN 4x Upscale. Requiere: upscale_models/4x-UltraSharp.pth. Inject: image_path → uploaded filename.",
+  "1": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Input Image" },
+    "inputs": {
+      "image": "input.png",
+      "upload": "image"
+    }
+  },
+  "2": {
+    "class_type": "UpscaleModelLoader",
+    "_meta": { "title": "Load Upscale Model" },
+    "inputs": {
+      "model_name": "RealESRGAN_x4plus.pth"
+    }
+  },
+  "3": {
+    "class_type": "ImageUpscaleWithModel",
+    "_meta": { "title": "4x Upscale" },
+    "inputs": {
+      "upscale_model": ["2", 0],
+      "image": ["1", 0]
+    }
+  },
+  "4": {
+    "class_type": "SaveImage",
+    "_meta": { "title": "Upscaled Output" },
+    "inputs": {
+      "filename_prefix": "genesis_upscale",
+      "images": ["3", 0]
+    }
+  }
+}

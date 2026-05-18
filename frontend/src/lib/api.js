@@ -51,7 +51,7 @@ export function shouldShowJobInHistory(job) {
     if (!job) return false;
     const vu = String(job.video_url || "").trim();
     if (vu && !isPlayableVideoUrl(vu)) return false;
-    return Boolean(vu || job.thumbnail_url);
+    return Boolean(vu || job.thumbnail_url || job.image_url);
 }
 
 /** URL absoluta para vista previa de LoRA (backend /api/loras/preview). */

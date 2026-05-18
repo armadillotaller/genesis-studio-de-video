@@ -1,0 +1,925 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+    Camera, ChevronDown, ChevronUp, Image as ImageIcon,
+    Loader2, MapPin, Palette, Sparkles, User, X, Zap,
+    CheckCircle2, AlertCircle, Wifi, WifiOff, Brush,
+    ArrowUpToLine, Download, ExternalLink, Layers,
+} from "lucide-react";
+import { ILLUSTRATION_PROMPTS } from "../stylePresetCatalog";
+import { api, absUrl, formatAxiosDetail } from "../lib/api";
+import ModelPicker from "./ModelPicker";
+import LoraRecommender from "./LoraRecommender";
+import FooocusStylePicker from "./FooocusStylePicker";
+import BatchSeriesPanel from "./BatchSeriesPanel";
+
+/* ─── Presets de estilo (agrupados) ─────────────────────────── */
+const STYLE_PRESET_GROUPS = [
+    {
+        label: "Fotografía",
+        presets: [
+            { id: "",          label: "Automático",    color: "var(--accent)" },
+            { id: "color",     label: "Color",          color: "#22c55e" },
+            { id: "bw",        label: "B&N",            color: "#6b7280" },
+            { id: "fine_art",  label: "Fine Art",       color: "#a78bfa" },
+            { id: "cinematic", label: "Cine",           color: "#f59e0b" },
+            { id: "vintage",   label: "Vintage",        color: "#b45309" },
+        ],
+    },
+    {
+        label: "Óleo",
+        presets: [
+            { id: "paint_oil_baroque",         label: "Barroco",        color: "#78350f", prompt_key: "paint_oil_baroque" },
+            { id: "paint_oil_impressionism",   label: "Impresionismo",  color: "#7c3aed", prompt_key: "paint_oil_impressionism" },
+            { id: "paint_oil_postimpressionism", label: "Post-impresionismo", color: "#b45309", prompt_key: "paint_oil_postimpressionism" },
+            { id: "paint_oil_romanticism",     label: "Romanticismo",   color: "#0f766e", prompt_key: "paint_oil_romanticism" },
+            { id: "paint_oil_realism",         label: "Realismo",       color: "#1e40af", prompt_key: "paint_oil_realism" },
+            { id: "paint_oil_preraphael",      label: "Pre-rafaelita",  color: "#9f1239", prompt_key: "paint_oil_preraphael" },
+        ],
+    },
+    {
+        label: "Acuarela",
+        presets: [
+            { id: "paint_watercolor_botanical", label: "Botánica",      color: "#15803d", prompt_key: "paint_watercolor_botanical" },
+            { id: "paint_watercolor_classic",   label: "Clásica",       color: "#0369a1", prompt_key: "paint_watercolor_classic" },
+            { id: "paint_watercolor_editorial", label: "Editorial",     color: "#6d28d9", prompt_key: "paint_watercolor_editorial" },
+        ],
+    },
+    {
+        label: "Pastel / Acrílico / Témpera",
+        presets: [
+            { id: "paint_pastel_degas",         label: "Pastel Degas",  color: "#c2410c", prompt_key: "paint_pastel_degas" },
+            { id: "paint_pastel_soft",          label: "Pastel suave",  color: "#be185d", prompt_key: "paint_pastel_soft" },
+            { id: "paint_acrylic_pop",          label: "Pop Art",       color: "#dc2626", prompt_key: "paint_acrylic_pop" },
+            { id: "paint_acrylic_abstract",     label: "Abstracto",     color: "#4338ca", prompt_key: "paint_acrylic_abstract" },
+            { id: "paint_acrylic_hyperreal",    label: "Hiperrealismo", color: "#374151", prompt_key: "paint_acrylic_hyperreal" },
+            { id: "paint_tempera_medieval",     label: "Témpera medieval", color: "#92400e", prompt_key: "paint_tempera_medieval" },
+            { id: "paint_fresco_renaissance",   label: "Fresco",        color: "#065f46", prompt_key: "paint_fresco_renaissance" },
+            { id: "paint_tempera_botticelli",   label: "Botticelli",    color: "#7c3aed", prompt_key: "paint_tempera_botticelli" },
+        ],
+    },
+    {
+        label: "Dibujo / Grabado",
+        presets: [
+            { id: "engraving",  label: "Grabado",        color: "#374151" },
+            { id: "charcoal",   label: "Carboncillo",    color: "#1f2937" },
+            { id: "pencil",     label: "Lápiz",          color: "#9ca3af" },
+            { id: "line_art",   label: "Line Art",       color: "#10b981" },
+        ],
+    },
+    {
+        label: "Tinta Azul / Cianotipia",
+        presets: [
+            { id: "ink_blue",   label: "Tinta Azul",     color: "#1d4ed8" },
+            { id: "cyanotype",  label: "Cianotipia",     color: "#2563eb" },
+        ],
+    },
+    {
+        label: "Folk Nórdico",
+        presets: [
+            { id: "illus_nordic_folk_ocean",  label: "Nórdico oceánico", color: "#0369a1", prompt_key: "illus_nordic_folk_ocean" },
+            { id: "illus_nordic_folk_forest", label: "Nórdico bosque",   color: "#15803d", prompt_key: "illus_nordic_folk_forest" },
+            { id: "illus_nordic_folk_winter", label: "Nórdico invierno", color: "#4f46e5", prompt_key: "illus_nordic_folk_winter" },
+        ],
+    },
+];
+
+// Flat list para lógica interna
+const STYLE_PRESETS = STYLE_PRESET_GROUPS.flatMap(g => g.presets);
+
+const ASPECT_OPTIONS = [
+    { id: "1:1",  label: "1:1",   w: 1024, h: 1024 },
+    { id: "3:2",  label: "3:2",   w: 1024, h: 682 },
+    { id: "2:3",  label: "2:3",   w: 682,  h: 1024 },
+    { id: "16:9", label: "16:9",  w: 1024, h: 576 },
+    { id: "9:16", label: "9:16",  w: 576,  h: 1024 },
+    { id: "4:3",  label: "4:3",   w: 1024, h: 768 },
+];
+
+const OUTPUT_COUNTS = [1, 2, 3, 4, 6, 9, 12];
+
+/* ─── Grupo de referencias ──────────────────────────────────── */
+function RefGroup({ icon: Icon, label, color, images, onAdd, onRemove, maxImages = 10 }) {
+    const [open, setOpen] = useState(false);
+    const fileRef = useRef();
+    const [uploading, setUploading] = useState(false);
+
+    async function handleFiles(files) {
+        const remaining = maxImages - images.length;
+        const toUpload = [...files].slice(0, remaining);
+        if (!toUpload.length) return;
+        setUploading(true);
+        try {
+            const results = await Promise.all(toUpload.map(async (f) => {
+                const fd = new FormData();
+                fd.append("file", f);
+                const r = await api.post("/upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
+                return r.data.url;
+            }));
+            results.forEach(url => onAdd(url));
+        } catch (e) {
+            console.error("Upload error", e);
+        } finally {
+            setUploading(false);
+            if (fileRef.current) fileRef.current.value = "";
+        }
+    }
+
+    return (
+        <div
+            className="rounded-xl border"
+            style={{ borderColor: images.length > 0 ? color : "var(--border)", background: "var(--surface-2)" }}
+        >
+            <button
+                type="button"
+                className="w-full flex items-center gap-3 px-4 py-3 text-left"
+                onClick={() => setOpen(o => !o)}
+            >
+                <Icon size={16} style={{ color, flexShrink: 0 }} />
+                <span className="font-medium text-sm flex-1">{label}</span>
+                {images.length > 0 && (
+                    <span
+                        className="rounded-full px-2 py-0.5 text-xs font-bold"
+                        style={{ background: color, color: "#fff" }}
+                    >
+                        {images.length}
+                    </span>
+                )}
+                {open ? <ChevronUp size={14} style={{ color: "var(--text-muted)" }} />
+                       : <ChevronDown size={14} style={{ color: "var(--text-muted)" }} />}
+            </button>
+
+            {open && (
+                <div className="px-4 pb-4 space-y-3">
+                    {images.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                            {images.map((url, i) => (
+                                <div key={i} className="relative group w-16 h-16 shrink-0">
+                                    <img
+                                        src={absUrl(url)}
+                                        alt=""
+                                        className="w-full h-full object-cover rounded-lg border"
+                                        style={{ borderColor: "var(--border)" }}
+                                    />
+                                    <button
+                                        type="button"
+                                        className="absolute -top-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                                        style={{ background: "var(--err)", color: "#fff" }}
+                                        onClick={() => onRemove(i)}
+                                    >
+                                        <X size={10} />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    {images.length < maxImages && (
+                        <button
+                            type="button"
+                            className="w-full py-3 rounded-lg border-dashed border-2 text-sm transition-colors hover:border-opacity-80"
+                            style={{ borderColor: color, color, background: "transparent" }}
+                            onClick={() => fileRef.current?.click()}
+                            disabled={uploading}
+                        >
+                            {uploading
+                                ? <span className="flex items-center justify-center gap-2"><Loader2 size={13} className="animate-spin" /> Subiendo...</span>
+                                : `+ Añadir ${label.toLowerCase()} (${images.length}/${maxImages})`
+                            }
+                        </button>
+                    )}
+                    <input
+                        ref={fileRef}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={e => handleFiles(e.target.files)}
+                    />
+                    <p className="text-[10px]" style={{ color: "var(--text-muted)" }}>
+                        Hasta {maxImages} imágenes · JPG, PNG, WEBP
+                    </p>
+                </div>
+            )}
+        </div>
+    );
+}
+
+/* ─── Panel de estado técnico ───────────────────────────────── */
+function StatusPanel({ engineStatus }) {
+    const comfyOk = engineStatus?.connected === true;
+    const mode = engineStatus?.mode || "mock";
+    const loraOk = (engineStatus?.lora_count ?? 0) > 0;
+
+    const rows = [
+        {
+            label: "Motor generación",
+            ok: mode !== "mock",
+            detail: mode === "local_comfyui" ? "ComfyUI local" : mode === "hf_space" ? "Hugging Face" : "Demo (mock)",
+        },
+        {
+            label: "ComfyUI",
+            ok: comfyOk,
+            detail: comfyOk ? engineStatus?.detail || "Conectado" : "Desconectado — abre D:\\ComfyUI_Portable\\run_nvidia_gpu.bat",
+        },
+        {
+            label: "LoRAs detectadas",
+            ok: loraOk,
+            detail: loraOk
+                ? `${engineStatus.lora_count} LoRAs disponibles`
+                : "Define GENESIS_LORA_SCAN_DIRS en backend/.env apuntando a tu carpeta de LoRAs",
+        },
+        {
+            label: "Generación imagen",
+            ok: true,
+            detail: "FLUX (HF API) — siempre disponible",
+        },
+        {
+            label: "Upscale IA",
+            ok: comfyOk,
+            detail: comfyOk ? "Real-ESRGAN vía ComfyUI" : "Requiere ComfyUI conectado",
+        },
+    ];
+
+    return (
+        <div
+            className="rounded-xl border p-4 space-y-2"
+            style={{ background: "var(--surface-2)", borderColor: "var(--border)" }}
+        >
+            <div className="flex items-center gap-2 mb-1">
+                {comfyOk ? <Wifi size={14} style={{ color: "var(--ok)" }} /> : <WifiOff size={14} style={{ color: "var(--err)" }} />}
+                <span className="text-xs font-semibold" style={{ color: "var(--text)" }}>Estado del sistema</span>
+            </div>
+            {rows.map(({ label, ok, detail }) => (
+                <div key={label} className="flex items-start gap-2">
+                    {ok
+                        ? <CheckCircle2 size={12} className="shrink-0 mt-0.5" style={{ color: "var(--ok)" }} />
+                        : <AlertCircle size={12} className="shrink-0 mt-0.5" style={{ color: "var(--err)" }} />
+                    }
+                    <div className="min-w-0">
+                        <span className="text-[11px] font-medium" style={{ color: "var(--text)" }}>{label}: </span>
+                        <span className="text-[11px]" style={{ color: ok ? "var(--text-muted)" : "var(--err)" }}>{detail}</span>
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+/* ─── Panel principal ───────────────────────────────────────── */
+export default function CrearFotografiaPanel({ onSubmit, submitting = false, engineStatus, onError }) {
+    const [narrative, setNarrative] = useState("");
+    const [subjectRefs, setSubjectRefs] = useState([]);
+    const [poseRefs, setPoseRefs] = useState([]);
+    const [locationRefs, setLocationRefs] = useState([]);
+    const [styleRefs, setStyleRefs] = useState([]);
+    const [stylePreset, setStylePreset] = useState("");
+    const [colorMode, setColorMode] = useState("color");
+    const [aspect, setAspect] = useState("1:1");
+    const [outputCount, setOutputCount] = useState(1);
+    const [loraName, setLoraName] = useState("");
+    const [loraStrength, setLoraStrength] = useState(1.0);
+    const [checkpoint, setCheckpoint] = useState(""); // "" = auto
+    const [qualityMode, setQualityMode] = useState("quality"); // "fast" | "quality" | "ultra"
+    const [availableCheckpoints, setAvailableCheckpoints] = useState([]);
+    const [showStatus, setShowStatus] = useState(false);
+    const [showPipelineDiag, setShowPipelineDiag] = useState(false);
+    const [openStyleGroups, setOpenStyleGroups] = useState({ "Fotografía": true });
+    const [styleTab, setStyleTab] = useState("presets"); // "presets" | "fooocus"
+    const [fooocusStyle, setFooocusStyle] = useState(null); // objeto {name, prompt, negative_prompt}
+    const [loraCount, setLoraCount] = useState(0);
+    // Modo single / batch
+    const [genMode, setGenMode] = useState("single"); // "single" | "batch"
+    // Resultado de generación
+    const [resultImages, setResultImages] = useState([]); // array de URLs
+    const [upscaling, setUpscaling] = useState(false);
+    const [upscaleResult, setUpscaleResult] = useState(null);
+
+    useEffect(() => {
+        api.get("/engine/models").then(r => {
+            setLoraCount((r.data.loras || []).length);
+            setAvailableCheckpoints(r.data.checkpoints || []);
+        }).catch(() => {});
+    }, []);
+
+    const aspectObj = ASPECT_OPTIONS.find(a => a.id === aspect) || ASPECT_OPTIONS[0];
+
+    function addRef(setter) {
+        return (url) => setter(prev => [...prev, url]);
+    }
+    function removeRef(setter) {
+        return (idx) => setter(prev => prev.filter((_, i) => i !== idx));
+    }
+
+    function handleGenerate() {
+        if (!narrative.trim()) {
+            onError?.("Escribe un prompt o relato antes de generar.");
+            return;
+        }
+        setResultImages([]);
+        setUpscaleResult(null);
+
+        const fooocusSuffix = fooocusStyle?.prompt
+            ? fooocusStyle.prompt.replace("{prompt}", "").trim().replace(/^[,.\s]+|[,.\s]+$/g, "")
+            : "";
+        const paintingStyleSuffix = !fooocusSuffix && stylePreset && ILLUSTRATION_PROMPTS[stylePreset]
+            ? ILLUSTRATION_PROMPTS[stylePreset]
+            : "";
+
+        const payload = {
+            prompt: narrative,
+            narrative,
+            subject_refs: subjectRefs,
+            pose_refs: poseRefs,
+            location_refs: locationRefs,
+            style_refs: styleRefs,
+            style_preset: stylePreset || (colorMode === "bw" ? "bw" : ""),
+            painting_style_prompt: fooocusSuffix || paintingStyleSuffix,
+            painting_negative_prompt: fooocusStyle?.negative_prompt || "",
+            fooocus_style_name: fooocusStyle?.name || "",
+            color_mode: colorMode,
+            aspect_ratio: aspect,
+            output_count: outputCount,
+            width: aspectObj.w,
+            height: aspectObj.h,
+            steps: 0,  // 0 = auto por quality_mode en backend
+            quality_mode: qualityMode,
+            checkpoint: checkpoint || "",
+            lora_name: loraName || "",
+            lora_strength: loraStrength,
+            flux_mode: "hf_api",
+        };
+        onSubmit?.(payload, (urls) => {
+            if (urls && urls.length) setResultImages(urls);
+        });
+    }
+
+    async function handleUpscale(imageUrl) {
+        setUpscaling(true);
+        setUpscaleResult(null);
+        try {
+            const r = await api.post("/upscale", { image_url: imageUrl });
+            const jobId = r.data.id;
+            // Polling simple
+            let attempts = 0;
+            while (attempts < 180) {
+                await new Promise(res => setTimeout(res, 3000));
+                const status = await api.get(`/jobs/${jobId}`);
+                const job = status.data;
+                if (job.status === "done") {
+                    const url = job.result?.image_url || job.result?.video_url;
+                    if (url) { setUpscaleResult(url); break; }
+                }
+                if (job.status === "error") {
+                    onError?.(`Upscale falló: ${job.error || "error desconocido"}`);
+                    break;
+                }
+                attempts++;
+            }
+        } catch (e) {
+            onError?.(`Error upscale: ${e.response?.data?.detail || e.message}`);
+        } finally {
+            setUpscaling(false);
+        }
+    }
+
+    const totalRefs = subjectRefs.length + poseRefs.length + locationRefs.length + styleRefs.length;
+
+    return (
+        <div className="space-y-5" data-testid="crear-foto-panel">
+
+            {/* Cabecera */}
+            <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                    <div
+                        className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                        style={{ background: "color-mix(in srgb, var(--accent) 15%, var(--surface-2))" }}
+                    >
+                        <Camera size={20} style={{ color: "var(--accent)" }} />
+                    </div>
+                    <div>
+                        <h2 className="font-heading font-semibold text-base" style={{ color: "var(--text)" }}>
+                            Crear Fotografía
+                        </h2>
+                        <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                            Texto + referencias → imagen · FLUX + ComfyUI
+                        </p>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    className="text-[11px] flex items-center gap-1 px-2 py-1 rounded-lg"
+                    style={{ color: "var(--text-muted)", background: "var(--surface-2)" }}
+                    onClick={() => setShowStatus(s => !s)}
+                >
+                    {(engineStatus?.connected) ? <Wifi size={11} style={{ color: "var(--ok)" }} /> : <WifiOff size={11} style={{ color: "var(--err)" }} />}
+                    Estado
+                </button>
+            </div>
+
+            {showStatus && (
+                <StatusPanel engineStatus={{ ...engineStatus, lora_count: loraCount }} />
+            )}
+
+            {/* Toggle Single / Batch Series */}
+            <div
+                className="flex rounded-xl p-1 gap-1"
+                style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
+            >
+                {[
+                    { id: "single",  label: "Imagen única",   Icon: Camera },
+                    { id: "batch",   label: "Batch Series",   Icon: Layers },
+                ].map(({ id, label, Icon }) => (
+                    <button
+                        key={id}
+                        type="button"
+                        className="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-medium transition-all"
+                        style={{
+                            background: genMode === id ? "var(--accent)" : "transparent",
+                            color: genMode === id ? "#fff" : "var(--text-muted)",
+                        }}
+                        onClick={() => setGenMode(id)}
+                    >
+                        <Icon size={14} />
+                        {label}
+                    </button>
+                ))}
+            </div>
+
+            {/* ── MODO BATCH SERIES ── */}
+            {genMode === "batch" && (
+                <BatchSeriesPanel
+                    subjectRefs={subjectRefs}
+                    poseRefs={poseRefs}
+                    locationRefs={locationRefs}
+                    styleRefs={styleRefs}
+                    stylePreset={stylePreset}
+                    paintingStylePrompt={
+                        fooocusStyle?.prompt
+                            ? fooocusStyle.prompt.replace("{prompt}", "").trim().replace(/^[,.\s]+|[,.\s]+$/g, "")
+                            : (stylePreset && ILLUSTRATION_PROMPTS[stylePreset] ? ILLUSTRATION_PROMPTS[stylePreset] : "")
+                    }
+                    paintingNegativePrompt={fooocusStyle?.negative_prompt || ""}
+                    colorMode={colorMode}
+                    aspectRatio={aspect}
+                    loraName={loraName}
+                    loraStrength={loraStrength}
+                    qualityMode={qualityMode}
+                    checkpoint={checkpoint}
+                    onError={onError}
+                />
+            )}
+
+            {/* ── MODO SINGLE (original) ── */}
+            {genMode === "single" && (<>
+
+            {/* Prompt / relato */}
+            <div>
+                <label className="label mb-1 block">Prompt o relato</label>
+                <textarea
+                    className="input"
+                    rows={4}
+                    placeholder="Describe la escena, el personaje, el ambiente, la luz… Puedes escribir un relato largo o un prompt corto."
+                    value={narrative}
+                    onChange={e => setNarrative(e.target.value)}
+                    data-testid="foto-narrative"
+                    style={{ resize: "vertical", minHeight: 80 }}
+                />
+            </div>
+
+            {/* Grupos de referencias */}
+            <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                    <span className="label">Referencias ({totalRefs} imágenes)</span>
+                    {totalRefs > 0 && (
+                        <button
+                            type="button"
+                            className="text-[11px]"
+                            style={{ color: "var(--text-muted)" }}
+                            onClick={() => { setSubjectRefs([]); setPoseRefs([]); setLocationRefs([]); setStyleRefs([]); }}
+                        >
+                            Limpiar todo
+                        </button>
+                    )}
+                </div>
+
+                <RefGroup
+                    icon={User}
+                    label="Modelo / Sujeto"
+                    color="#8b5cf6"
+                    images={subjectRefs}
+                    onAdd={addRef(setSubjectRefs)}
+                    onRemove={removeRef(setSubjectRefs)}
+                />
+                <RefGroup
+                    icon={Sparkles}
+                    label="Pose / Composición"
+                    color="#f59e0b"
+                    images={poseRefs}
+                    onAdd={addRef(setPoseRefs)}
+                    onRemove={removeRef(setPoseRefs)}
+                />
+                <RefGroup
+                    icon={MapPin}
+                    label="Lugar / Ambiente"
+                    color="#10b981"
+                    images={locationRefs}
+                    onAdd={addRef(setLocationRefs)}
+                    onRemove={removeRef(setLocationRefs)}
+                />
+                <RefGroup
+                    icon={Palette}
+                    label="Estilo / Referencia visual"
+                    color="#ec4899"
+                    images={styleRefs}
+                    onAdd={addRef(setStyleRefs)}
+                    onRemove={removeRef(setStyleRefs)}
+                />
+            </div>
+
+            {/* Presets de estilo — tabs Presets / Fooocus */}
+            <div>
+                <div className="flex items-center gap-2 mb-2">
+                    <label className="label flex-1">Estilo artístico</label>
+                    {/* tabs */}
+                    <div className="flex rounded-lg overflow-hidden border" style={{ borderColor: "var(--border)" }}>
+                        {[["presets","Presets"],["fooocus","Fooocus 275"]].map(([id, lbl]) => (
+                            <button
+                                key={id} type="button"
+                                className="px-2.5 py-1 text-[11px] font-medium transition-colors"
+                                style={{
+                                    background: styleTab === id ? "var(--accent)" : "var(--surface-2)",
+                                    color: styleTab === id ? "#fff" : "var(--text-muted)",
+                                }}
+                                onClick={() => setStyleTab(id)}
+                            >{lbl}</button>
+                        ))}
+                    </div>
+                </div>
+
+                {/* indicador estilo activo */}
+                {(fooocusStyle || stylePreset) && (
+                    <div className="flex items-center gap-2 mb-2 px-2 py-1 rounded-lg text-[11px]"
+                         style={{ background: "color-mix(in srgb, var(--accent) 10%, var(--surface-2))", color: "var(--accent)" }}>
+                        <Brush size={11} className="shrink-0" />
+                        <span className="flex-1">{fooocusStyle ? fooocusStyle.name : stylePreset}</span>
+                        <button type="button" onClick={() => { setFooocusStyle(null); setStylePreset(""); }}>
+                            <X size={11} style={{ color: "var(--text-muted)" }} />
+                        </button>
+                    </div>
+                )}
+
+                {styleTab === "fooocus" ? (
+                    <FooocusStylePicker
+                        value={fooocusStyle?.name}
+                        onChange={s => { setFooocusStyle(s); if (s) setStylePreset(""); }}
+                    />
+                ) : (
+                <div className="space-y-2">
+                {/* — presets internos — */}
+                <div className="flex items-center justify-between">
+                    <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>Presets curados</span>
+                    {stylePreset && (
+                        <button type="button" className="text-[11px]" style={{ color: "var(--text-muted)" }} onClick={() => setStylePreset("")}>
+                            Quitar
+                        </button>
+                    )}
+                </div>
+                <div className="space-y-2">
+                    {STYLE_PRESET_GROUPS.map(group => {
+                        const isOpen = openStyleGroups[group.label] !== false;
+                        const activeInGroup = group.presets.find(p => p.id === stylePreset);
+                        return (
+                            <div
+                                key={group.label}
+                                className="rounded-lg border overflow-hidden"
+                                style={{ borderColor: activeInGroup ? activeInGroup.color : "var(--border)" }}
+                            >
+                                <button
+                                    type="button"
+                                    className="w-full flex items-center gap-2 px-3 py-2 text-left"
+                                    style={{ background: "var(--surface-2)" }}
+                                    onClick={() => setOpenStyleGroups(s => ({ ...s, [group.label]: !isOpen }))}
+                                >
+                                    <Brush size={12} style={{ color: activeInGroup ? activeInGroup.color : "var(--text-muted)", flexShrink: 0 }} />
+                                    <span className="text-xs font-semibold flex-1" style={{ color: activeInGroup ? activeInGroup.color : "var(--text)" }}>
+                                        {group.label}
+                                        {activeInGroup && <span className="ml-2 font-normal opacity-70">· {activeInGroup.label}</span>}
+                                    </span>
+                                    {isOpen ? <ChevronUp size={12} style={{ color: "var(--text-muted)" }} />
+                                             : <ChevronDown size={12} style={{ color: "var(--text-muted)" }} />}
+                                </button>
+                                {isOpen && (
+                                    <div className="px-3 pb-3 pt-1 flex flex-wrap gap-1.5" style={{ background: "var(--surface-2)" }}>
+                                        {group.presets.map(p => (
+                                            <button
+                                                key={p.id}
+                                                type="button"
+                                                className="px-2.5 py-1 rounded-lg text-xs font-medium transition-all"
+                                                style={{
+                                                    border: `1px solid ${stylePreset === p.id ? p.color : "var(--border)"}`,
+                                                    background: stylePreset === p.id ? `color-mix(in srgb, ${p.color} 20%, var(--surface-3, var(--surface-2)))` : "transparent",
+                                                    color: stylePreset === p.id ? p.color : "var(--text-muted)",
+                                                }}
+                                                onClick={() => {
+                                                    setStylePreset(p.id);
+                                                    if (p.id === "bw") setColorMode("bw");
+                                                    else if (p.id !== "") setColorMode("color");
+                                                }}
+                                            >
+                                                {p.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+                </div>
+                )} {/* fin tab presets */}
+            </div>
+
+            {/* Color / B&N */}
+            <div className="flex gap-2">
+                {["color", "bw"].map(m => (
+                    <button
+                        key={m}
+                        type="button"
+                        className="flex-1 py-2 rounded-lg text-sm font-medium transition-all"
+                        style={{
+                            border: `1px solid ${colorMode === m ? "var(--accent)" : "var(--border)"}`,
+                            background: colorMode === m ? "color-mix(in srgb, var(--accent) 15%, var(--surface-2))" : "var(--surface-2)",
+                            color: colorMode === m ? "var(--accent)" : "var(--text-muted)",
+                        }}
+                        onClick={() => setColorMode(m)}
+                    >
+                        {m === "color" ? "Color" : "Blanco y Negro"}
+                    </button>
+                ))}
+            </div>
+
+            {/* Aspect ratio + cantidad */}
+            <div className="grid grid-cols-2 gap-3">
+                <div>
+                    <label className="label mb-1 block">Proporción</label>
+                    <div className="flex flex-wrap gap-1">
+                        {ASPECT_OPTIONS.map(a => (
+                            <button
+                                key={a.id}
+                                type="button"
+                                className="px-2 py-1 rounded text-xs font-mono transition-all"
+                                style={{
+                                    border: `1px solid ${aspect === a.id ? "var(--accent)" : "var(--border)"}`,
+                                    background: aspect === a.id ? "color-mix(in srgb, var(--accent) 15%, var(--surface-2))" : "var(--surface-2)",
+                                    color: aspect === a.id ? "var(--accent)" : "var(--text-muted)",
+                                }}
+                                onClick={() => setAspect(a.id)}
+                            >
+                                {a.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+                <div>
+                    <label className="label mb-1 block">Número de imágenes</label>
+                    <div className="flex flex-wrap gap-1">
+                        {OUTPUT_COUNTS.map(n => (
+                            <button
+                                key={n}
+                                type="button"
+                                className="w-9 py-1 rounded text-xs font-mono transition-all"
+                                style={{
+                                    border: `1px solid ${outputCount === n ? "var(--accent)" : "var(--border)"}`,
+                                    background: outputCount === n ? "color-mix(in srgb, var(--accent) 15%, var(--surface-2))" : "var(--surface-2)",
+                                    color: outputCount === n ? "var(--accent)" : "var(--text-muted)",
+                                }}
+                                onClick={() => setOutputCount(n)}
+                            >
+                                {n}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            </div>
+
+            {/* ── Pipeline fotográfico ─────────────────────────── */}
+            <div className="rounded-xl overflow-hidden" style={{ border: "1px solid var(--border)" }}>
+                {/* Cabecera colapsable */}
+                <button
+                    type="button"
+                    className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold select-none"
+                    style={{ background: "var(--surface-2)" }}
+                    onClick={() => setShowPipelineDiag(v => !v)}
+                >
+                    <span className="flex items-center gap-2">
+                        <span style={{ color: "var(--local)" }}>⚙</span>
+                        Pipeline fotográfico
+                        {/* Estado rápido inline */}
+                        <span className="font-mono text-[10px] opacity-60">
+                            {qualityMode === "fast" ? "8 steps · rápido · Lightning" : qualityMode === "ultra" ? "45 steps · ultra" : "28 steps · calidad · Juggernaut"}
+                            {checkpoint ? ` · ${checkpoint.replace(/\.safetensors$/i,"").slice(0,22)}` : " · Juggernaut XL v9"}
+                            {loraName ? ` · LoRA` : ""}
+                        </span>
+                    </span>
+                    <span style={{ transform: showPipelineDiag ? "rotate(90deg)" : "rotate(0)", transition: "transform 0.15s", display: "inline-block", opacity: 0.5 }}>›</span>
+                </button>
+
+                {showPipelineDiag && (
+                    <div className="p-3 space-y-3" style={{ borderTop: "1px solid var(--border)" }}>
+                        {/* Modo calidad */}
+                        <div>
+                            <label className="label mb-1 block text-[11px]">Modo de calidad</label>
+                            <div className="flex gap-1">
+                                {[
+                                    { id: "fast",    label: "Rápido",  detail: "6-8 steps" },
+                                    { id: "quality", label: "Calidad", detail: "30 steps" },
+                                    { id: "ultra",   label: "Ultra",   detail: "45 steps" },
+                                ].map(m => (
+                                    <button
+                                        key={m.id}
+                                        type="button"
+                                        onClick={() => setQualityMode(m.id)}
+                                        className="flex-1 py-1.5 rounded-lg text-[11px] font-medium transition-all"
+                                        style={{
+                                            background: qualityMode === m.id ? "var(--local)" : "var(--surface-3)",
+                                            color: qualityMode === m.id ? "#fff" : "var(--text-muted)",
+                                            border: qualityMode === m.id ? "1px solid var(--local)" : "1px solid transparent",
+                                        }}
+                                    >
+                                        <div>{m.label}</div>
+                                        <div className="text-[9px] opacity-70">{m.detail}</div>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Checkpoint */}
+                        <div>
+                            <label className="label mb-1 block text-[11px]">
+                                Checkpoint
+                                <span className="ml-1 opacity-50 font-normal">(auto = Juggernaut XL v9)</span>
+                            </label>
+                            <select
+                                className="input text-xs w-full"
+                                value={checkpoint}
+                                onChange={e => setCheckpoint(e.target.value)}
+                            >
+                                <option value="">Auto (Juggernaut XL v9)</option>
+                                {availableCheckpoints.map(c => (
+                                    <option key={c} value={c}>{c.replace(/\.safetensors$/i, "")}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {/* LoRA — recomendación inteligente + override manual */}
+                        <LoraRecommender
+                            prompt={narrative}
+                            stylePreset={stylePreset}
+                            paintingStylePrompt={
+                                fooocusStyle?.prompt
+                                    ? fooocusStyle.prompt.replace("{prompt}", "").trim()
+                                    : ""
+                            }
+                            colorMode={colorMode}
+                            hasSubjectRefs={subjectRefs.length > 0}
+                            value={loraName}
+                            strength={loraStrength}
+                            onChange={setLoraName}
+                            onStrengthChange={setLoraStrength}
+                        />
+
+                        {/* Diagnóstico */}
+                        <div className="rounded-lg p-2 text-[10px] font-mono space-y-0.5" style={{ background: "var(--surface-3)", color: "var(--text-muted)" }}>
+                            <div className="font-semibold text-[9px] uppercase tracking-wider mb-1 opacity-60">Diagnóstico pipeline</div>
+                            <div>Workflow: <span style={{ color: "var(--text)" }}>flux_image{subjectRefs.length > 0 ? "_ref" : ""}{poseRefs.length > 0 ? "_pose" : ""}{styleRefs.length > 0 && subjectRefs.length > 0 && poseRefs.length > 0 ? "_full" : ""}.json</span></div>
+                            <div>Checkpoint: <span style={{ color: "var(--text)" }}>{checkpoint ? checkpoint.replace(/\.safetensors$/i,"") : qualityMode === "fast" ? "DreamShaperXL Lightning (auto)" : "Juggernaut-XL v9 (auto)"}</span></div>
+                            <div>Modo: <span style={{ color: qualityMode === "fast" ? "#facc15" : qualityMode === "ultra" ? "#a78bfa" : "#4ade80" }}>{qualityMode === "fast" ? "Rápido · 8 steps · CFG 3.0" : qualityMode === "ultra" ? "Ultra · 45 steps · CFG 7.0" : "Calidad · 28 steps · CFG 6.5"}</span></div>
+                            <div>Sampler: <span style={{ color: "var(--text)" }}>{qualityMode === "fast" ? "dpmpp_sde / karras" : qualityMode === "ultra" ? "dpmpp_2m_sde / karras" : "dpmpp_2m / karras"}</span></div>
+                            <div>LoRA: <span style={{ color: loraName ? "var(--local)" : "var(--text-muted)" }}>{loraName ? loraName.replace(/\.safetensors$/i,"") : "Sin LoRA"}</span>{loraName ? <span> · fuerza {loraStrength.toFixed(2)}</span> : ""}</div>
+                            <div>Negative: <span style={{ color: "var(--text)" }}>técnico automático + Fooocus si aplica</span></div>
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            {/* Nota sobre referencias */}
+            {totalRefs > 0 && (
+                <div
+                    className="rounded-lg px-3 py-2 text-[11px] flex items-start gap-2"
+                    style={{ background: "color-mix(in srgb, var(--accent) 8%, var(--surface-2))", color: "var(--text-muted)" }}
+                >
+                    <ImageIcon size={12} className="shrink-0 mt-0.5" style={{ color: "var(--accent)" }} />
+                    <span>
+                        {totalRefs} imagen{totalRefs > 1 ? "es" : ""} de referencia.
+                        {subjectRefs.length > 0 && poseRefs.length > 0
+                            ? " IPAdapter activo: sujeto + pose" + (styleRefs.length > 0 ? " + estilo" : "") + "."
+                            : subjectRefs.length > 0
+                            ? " IPAdapter activo: referencia de sujeto."
+                            : " Referencias usadas como guía de prompt."
+                        }
+                    </span>
+                </div>
+            )}
+
+            {/* Botón generar */}
+            <button
+                type="button"
+                className="w-full py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all"
+                style={{
+                    background: submitting ? "var(--surface-3)" : "var(--accent)",
+                    color: submitting ? "var(--text-muted)" : "#fff",
+                    opacity: submitting ? 0.7 : 1,
+                }}
+                onClick={handleGenerate}
+                disabled={submitting}
+                data-testid="foto-generate"
+            >
+                {submitting
+                    ? <><Loader2 size={15} className="animate-spin" /> Generando...</>
+                    : <><Zap size={15} /> Generar {outputCount > 1 ? `${outputCount} imágenes` : "imagen"}</>
+                }
+            </button>
+
+            {/* ── Resultado ──────────────────────────────────────── */}
+            {resultImages.length > 0 && (
+                <div className="space-y-3 pt-1">
+                    <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold" style={{ color: "var(--text)" }}>
+                            Resultado{resultImages.length > 1 ? `s (${resultImages.length})` : ""}
+                        </span>
+                        <div className="flex-1 h-px" style={{ background: "var(--border)" }} />
+                    </div>
+                    <div className="grid gap-3" style={{ gridTemplateColumns: resultImages.length === 1 ? "1fr" : "repeat(auto-fill, minmax(160px, 1fr))" }}>
+                        {resultImages.map((url, i) => (
+                            <div key={i} className="relative group rounded-xl overflow-hidden" style={{ border: "1px solid var(--border)", background: "var(--surface-2)" }}>
+                                <img
+                                    src={absUrl(url)}
+                                    alt={`Resultado ${i + 1}`}
+                                    className="w-full object-contain"
+                                    style={{ display: "block", maxHeight: resultImages.length === 1 ? "640px" : "280px" }}
+                                />
+                                {/* Acciones hover */}
+                                <div className="absolute inset-0 flex items-end justify-center gap-2 p-2 opacity-0 group-hover:opacity-100 transition-opacity"
+                                    style={{ background: "linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 50%)" }}>
+                                    <a
+                                        href={absUrl(url)}
+                                        download
+                                        className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium"
+                                        style={{ background: "rgba(255,255,255,0.15)", color: "#fff", backdropFilter: "blur(4px)" }}
+                                    >
+                                        <Download size={11} /> Guardar
+                                    </a>
+                                    <a
+                                        href={absUrl(url)}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium"
+                                        style={{ background: "rgba(255,255,255,0.15)", color: "#fff", backdropFilter: "blur(4px)" }}
+                                    >
+                                        <ExternalLink size={11} /> Abrir
+                                    </a>
+                                    <button
+                                        type="button"
+                                        disabled={upscaling}
+                                        onClick={() => handleUpscale(url)}
+                                        className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium"
+                                        style={{ background: upscaling ? "rgba(255,255,255,0.08)" : "rgba(139,92,246,0.8)", color: "#fff", backdropFilter: "blur(4px)" }}
+                                    >
+                                        {upscaling ? <Loader2 size={11} className="animate-spin" /> : <ArrowUpToLine size={11} />}
+                                        4× Upscale
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* Resultado upscale */}
+                    {upscaleResult && (
+                        <div className="space-y-2">
+                            <div className="flex items-center gap-2">
+                                <ArrowUpToLine size={12} style={{ color: "#8b5cf6" }} />
+                                <span className="text-xs font-semibold" style={{ color: "#8b5cf6" }}>Upscale 4× Real-ESRGAN</span>
+                            </div>
+                            <div className="relative rounded-xl overflow-hidden" style={{ border: "1px solid #8b5cf6" }}>
+                                <img src={absUrl(upscaleResult)} alt="Upscale result" className="w-full object-contain" style={{ maxHeight: "800px", background: "var(--surface-2)" }} />
+                                <div className="absolute bottom-2 right-2">
+                                    <a
+                                        href={absUrl(upscaleResult)}
+                                        download
+                                        className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium"
+                                        style={{ background: "rgba(139,92,246,0.85)", color: "#fff" }}
+                                    >
+                                        <Download size={11} /> Guardar 4×
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            </>)} {/* fin genMode === "single" */}
+
+        </div>
+    );
+}

@@ -8,6 +8,7 @@ import PersonalizadorPanel from "./components/PersonalizadorPanel";
 import SculptorPanel from "./components/SculptorPanel";
 import Gallery from "./components/Gallery";
 import ImageLabPanel from "./components/ImageLabPanel";
+import CrearFotografiaPanel from "./components/CrearFotografiaPanel";
 import NarrativePromptDirectorPanel from "./components/NarrativePromptDirectorPanel";
 import CharactersWorkshop from "./components/CharacterPanel";
 import TrainingPanel from "./components/TrainingPanel";
@@ -34,9 +35,8 @@ const ILLUSTRATION_ICONS = { Landmark, Scroll, BookOpen, Layers, PenLine };
 /* TopBar: módulos principales del ecosistema */
 const TOP_MENU = [
     { id: "home",       label: "Inicio",     icon: Home,       view: "i2v" },
-    { id: "create",     label: "Crear",      icon: Sparkles,   view: "i2v" },
+    { id: "foto",       label: "Crear Foto", icon: Camera,     view: "foto", highlight: true },
     { id: "sculptor",   label: "Escultor",   icon: Brush,      view: "sculptor" },
-    { id: "personalizador", label: "Personalizador", icon: SlidersHorizontal, view: "personalizador" },
     { id: "characters", label: "Personajes", icon: Users,      view: "characters" },
     { id: "camera_ia",   label: "Cámara IA",  icon: Camera,     view: "camera_ia" },
     { id: "n_prompt",    label: "Director",   icon: PenLine,       view: "narrative_prompt" },
@@ -48,6 +48,7 @@ const TOP_MENU = [
 
 /* Sidebar izquierdo: accesos a sub-herramientas */
 const NAV_ITEMS = [
+    { id: "foto",             label: "Crear Foto",       icon: Camera, highlight: true },
     { id: "i2v",              label: "Imagen → Vídeo",   icon: Video },
     { id: "t2v",              label: "Texto → Vídeo",    icon: Sparkles },
     { id: "extend",           label: "Extender clip",    icon: Film },
@@ -63,9 +64,10 @@ const NAV_ITEMS = [
 ];
 
 const MODE_TABS = [
-    { id: "video", label: "Vídeo",  icon: Video,     match: ["i2v", "t2v", "extend"],                                                                        target: "i2v" },
-    { id: "image", label: "Imagen", icon: ImageIcon, match: ["img_gen", "effects", "upscale", "gallery"],                                                     target: "img_gen" },
-    { id: "agent", label: "Agente", icon: Bot,       match: ["characters", "personalizador", "sculptor", "camera_ia", "narrative_prompt", "training"],        target: "narrative_prompt" },
+    { id: "foto",  label: "Fotografía", icon: Camera,    match: ["foto"],                                                                                        target: "foto",  highlight: true },
+    { id: "video", label: "Vídeo",      icon: Video,     match: ["i2v", "t2v", "extend"],                                                                        target: "i2v" },
+    { id: "image", label: "Imagen",     icon: ImageIcon, match: ["img_gen", "effects", "upscale", "gallery"],                                                     target: "img_gen" },
+    { id: "agent", label: "Agente",     icon: Bot,       match: ["characters", "personalizador", "sculptor", "camera_ia", "narrative_prompt", "training"],        target: "narrative_prompt" },
 ];
 
 const QUICK_ACTIONS = [
@@ -125,6 +127,7 @@ const TOOLS = [
 ];
 
 const HERO_COPY = {
+    foto:        { title: "Crear Fotografía",                      sub: "Texto + modelo + pose + lugar + estilo → imagen real. FLUX y ComfyUI como motores invisibles." },
     i2v:         { title: "Crea a la velocidad del pensamiento",  sub: "Anima imágenes, escribe escenas o construye personajes — todo en un solo lugar." },
     t2v:         { title: "Convierte ideas en vídeo",              sub: "Describe la escena y deja que Génesis la genere por ti." },
     extend:      { title: "Continúa cualquier vídeo",              sub: "Sube un clip y prolonga la narrativa con coherencia visual." },
@@ -380,6 +383,51 @@ export default function App() {
         if (currentJob?.id === id) setCurrentJob(null);
     }
 
+    async function submitPhoto(payload, onResult) {
+        setApiError(null);
+        setSubmitting(true);
+        try {
+            const r = await api.post("/generate/photo", payload);
+            const job = r.data;
+            setCurrentJob(job);
+            setJobs(prev => [job, ...prev]);
+
+            // Polling para entregar la URL de imagen de vuelta al panel
+            if (onResult) {
+                const jobId = job.id;
+                let attempts = 0;
+                const poll = async () => {
+                    while (attempts < 180) {
+                        await new Promise(res => setTimeout(res, 3000));
+                        try {
+                            const s = await api.get(`/jobs/${jobId}`);
+                            const j = s.data;
+                            if (j.status === "completed" || j.status === "done") {
+                                const url = j.image_url || j.thumbnail_url || j.result?.image_url || j.result?.video_url;
+                                if (url) onResult([url]);
+                                setSubmitting(false);
+                                return;
+                            }
+                            if (j.status === "error" || j.status === "failed") {
+                                setApiError(j.error || "Error generando fotografía.");
+                                setSubmitting(false);
+                                return;
+                            }
+                        } catch (_) {}
+                        attempts++;
+                    }
+                    setSubmitting(false);
+                };
+                poll();
+            } else {
+                setSubmitting(false);
+            }
+        } catch (e) {
+            setApiError(formatAxiosDetail(e) || "Error generando fotografía.");
+            setSubmitting(false);
+        }
+    }
+
     function applyPersonalizadorT2v(text) {
         setPromptPrefill({ text, nonce: Date.now() });
         setView("t2v");
@@ -446,7 +494,7 @@ export default function App() {
 
     const recent = jobs.filter(shouldShowJobInHistory).slice(0, 8);
     const isComposerView = ["i2v", "t2v", "extend", "img_gen"].includes(view);
-    const isFullPage     = ["gallery", "characters", "effects", "upscale", "personalizador", "sculptor", "camera_ia", "narrative_prompt"].includes(view);
+    const isFullPage     = ["foto", "gallery", "characters", "effects", "upscale", "personalizador", "sculptor", "camera_ia", "narrative_prompt", "training"].includes(view);
     const hero = HERO_COPY[view] || HERO_COPY.i2v;
 
     return (
@@ -567,13 +615,15 @@ export default function App() {
                                     <div className="g2-segmented" role="tablist">
                                         {MODE_TABS.map(m => {
                                             const Icon = m.icon;
+                                            const isActive = activeMode === m.id;
                                             return (
                                                 <button
                                                     key={m.id}
-                                                    className={`g2-segmented__item${activeMode === m.id ? " g2-segmented__item--active" : ""}`}
+                                                    className={`g2-segmented__item${isActive ? " g2-segmented__item--active" : ""}${m.highlight && !isActive ? " g2-segmented__item--highlight" : ""}`}
                                                     onClick={() => setView(m.target)}
                                                     role="tab"
                                                     data-testid={`mode-${m.id}`}
+                                                    style={m.highlight && !isActive ? { borderColor: "var(--accent)", color: "var(--accent)" } : {}}
                                                 >
                                                     <Icon size={16} />
                                                     {m.label}
@@ -831,6 +881,34 @@ export default function App() {
                                     onDelete={deleteJob}
                                     onCopyPrompt={j => navigator.clipboard?.writeText(j.prompt || "")}
                                 />
+                            </section>
+                        )}
+
+                        {view === "foto" && (
+                            <section className="g2-page" data-testid="page-foto">
+                                <header className="g2-page__head">
+                                    <div>
+                                        <h2 className="g2-page__title">Crear Fotografía</h2>
+                                        <p className="g2-page__sub">Texto + referencias de modelo, pose, lugar y estilo → imagen real</p>
+                                    </div>
+                                </header>
+                                <CrearFotografiaPanel
+                                    onSubmit={submitPhoto}
+                                    submitting={submitting}
+                                    engineStatus={engineStatus}
+                                    onError={setApiError}
+                                />
+                                {currentJob && currentJob.type === "flux_image" && (
+                                    <div className="mt-6">
+                                        <Gallery
+                                            jobs={jobs.filter(j => j.type === "flux_image")}
+                                            onDelete={deleteJob}
+                                            selectedId={currentJob?.id}
+                                            onSelect={(j) => setCurrentJob(j)}
+                                            onCopyPrompt={(j) => navigator.clipboard?.writeText(j.prompt || "")}
+                                        />
+                                    </div>
+                                )}
                             </section>
                         )}
 
