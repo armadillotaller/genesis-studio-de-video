@@ -1,0 +1,93 @@
+{
+  "group": "Illustration Styles",
+  "source": "ComfyUI-Easy-Use resources/fooocus_styles.json (Fooocus SDXL presets)",
+  "styles": [
+    {
+      "id": "antique_illustration",
+      "label": "Antique Illustration",
+      "description": "Ilustración antigua editorial (Fooocus: mre-ancient-illustration).",
+      "fooocus_style_names": ["mre-ancient-illustration"],
+      "status": "ready"
+    },
+    {
+      "id": "old_book_engraving",
+      "label": "Old Book Engraving",
+      "description": "Grabado / impresión antigua (Fooocus: MK Aquatint Print, MK Calotype Print).",
+      "fooocus_style_names": ["MK Aquatint Print", "MK Calotype Print"],
+      "status": "ready"
+    },
+    {
+      "id": "pencil_sketch",
+      "label": "Pencil Sketch",
+      "description": "Dibujo a lápiz / grafito (Fooocus: Pencil Sketch Drawing).",
+      "fooocus_style_names": ["Pencil Sketch Drawing"],
+      "status": "ready"
+    },
+    {
+      "id": "graphite_drawing",
+      "label": "Graphite Drawing",
+      "description": "Grafito académico (Fooocus: Pencil Sketch Drawing + sai-line art).",
+      "fooocus_style_names": ["Pencil Sketch Drawing", "sai-line art"],
+      "status": "ready"
+    },
+    {
+      "id": "charcoal_drawing",
+      "label": "Charcoal Drawing",
+      "description": "Pendiente: sin preset Fooocus equivalente claro en Easy-Use.",
+      "fooocus_style_names": [],
+      "status": "pending",
+      "ui_visible": false,
+      "pending_reason": "No hay entrada charcoal/sketch expresivo en fooocus_styles.json"
+    },
+    {
+      "id": "black_ink_drawing",
+      "label": "Black Ink Drawing",
+      "description": "Tinta / línea (Fooocus: sai-line art).",
+      "fooocus_style_names": ["sai-line art"],
+      "status": "ready"
+    },
+    {
+      "id": "monochrome_line_art",
+      "label": "Monochrome Line Art",
+      "description": "Line art B/N (Fooocus: sai-line art).",
+      "fooocus_style_names": ["sai-line art"],
+      "status": "ready"
+    },
+    {
+      "id": "crosshatching",
+      "label": "Crosshatching",
+      "description": "Trama / mediotono (Fooocus: MK Halftone print).",
+      "fooocus_style_names": ["MK Halftone print"],
+      "status": "ready"
+    },
+    {
+      "id": "etching_engraving",
+      "label": "Etching / Engraving",
+      "description": "Grabado artístico (Fooocus: MK Aquatint Print, MK Bromoil Print).",
+      "fooocus_style_names": ["MK Aquatint Print", "MK Bromoil Print"],
+      "status": "ready"
+    },
+    {
+      "id": "vintage_naturalist_plate",
+      "label": "Vintage Naturalist Plate",
+      "description": "Lámina botánica (Fooocus: MK Herbarium).",
+      "fooocus_style_names": ["MK Herbarium"],
+      "status": "ready"
+    },
+    {
+      "id": "noir_black_white",
+      "label": "Noir Black & White Illustration",
+      "description": "Alto contraste B/N (Fooocus: photo-film noir).",
+      "fooocus_style_names": ["photo-film noir"],
+      "status": "ready",
+      "internal_note": "Sesgo foto/noir, no ilustración pura (preset Fooocus photo-film noir)."
+    },
+    {
+      "id": "soft_paper_sketch",
+      "label": "Soft Paper Sketch",
+      "description": "Boceto suave (Fooocus: Colored Pencil Art + Pencil Sketch Drawing).",
+      "fooocus_style_names": ["Colored Pencil Art", "Pencil Sketch Drawing"],
+      "status": "ready"
+    }
+  ]
+}

@@ -143,6 +143,14 @@ class GenerateFluxImageRequest(BaseModel):
     steps: int = Field(4, ge=1, le=50)
     hf_model: str = ""
     local_model: str = ""
+    illustration_style_id: str = Field(
+        "",
+        description="Preset Illustration Styles (Fooocus/Easy-Use). Enriquece el prompt, no lo sustituye.",
+    )
+    illustration_engine: Literal["flux", "comfyui"] = Field(
+        "flux",
+        description="flux = HF/local FLUX (por defecto). comfyui = workflow illustration_styles (SDXL).",
+    )
 
 
 class PrepareDatasetBody(BaseModel):
@@ -464,16 +472,112 @@ async def _update_job(job_id: str, **fields) -> None:
     await db.jobs.update_one({"id": job_id}, {"$set": fields})
 
 
+def _publish_video_url_for_job(job_id: str, raw: str) -> str:
+    """Publica salida de generación (vídeo o imagen) en /static para el navegador."""
+    return _publish_generation_asset(job_id, raw)
+
+
+def _publish_generation_asset(job_id: str, raw: str) -> str:
+    """Copia o descarga a /static/uploads o /static/videos; nunca rutas C:\\ ni view ComfyUI crudo."""
+    raw = (raw or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith("/static/"):
+        return raw
+
+    image_ext = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+    video_ext = {".mp4", ".webm", ".mov", ".mkv", ".avi", ".m4v"}
+
+    if raw.startswith("http://") or raw.startswith("https://"):
+        # Mock / URLs públicas: no re-descargar (p. ej. sample videos de demostración).
+        if "/view?filename=" not in raw and "127.0.0.1" not in raw and "localhost" not in raw:
+            return raw
+        import httpx
+
+        with httpx.Client(timeout=120.0, follow_redirects=True) as cli:
+            r = cli.get(raw)
+            r.raise_for_status()
+            ct = (r.headers.get("content-type") or "").lower()
+            data = r.content
+        low = raw.lower()
+        if "filename=" in low:
+            part = low.split("filename=", 1)[1].split("&", 1)[0]
+            suf = Path(part).suffix.lower()
+        else:
+            suf = ""
+        if not suf:
+            if "image" in ct:
+                suf = ".png"
+            elif "video" in ct or "gif" in ct:
+                suf = ".mp4"
+            else:
+                suf = ".png" if data[:8] == b"\x89PNG\r\n\x1a\n" else ".mp4"
+        if suf in image_ext:
+            dest = UPLOAD_DIR / f"sculptor_{job_id}{suf}"
+        else:
+            dest = VIDEO_DIR / f"{job_id}{suf if suf in video_ext else '.mp4'}"
+        dest.write_bytes(data)
+        folder = "uploads" if dest.parent == UPLOAD_DIR else "videos"
+        return f"/static/{folder}/{dest.name}"
+
+    src = Path(raw)
+    if not src.is_file():
+        raise RuntimeError(
+            "El provider devolvió una ruta que no existe o no es accesible desde el servidor: " + raw[:400]
+        )
+    suf = (src.suffix or ".mp4").lower()
+    if suf in image_ext:
+        dest = UPLOAD_DIR / f"sculptor_{job_id}{suf}"
+        shutil.copy2(src, dest)
+        return f"/static/uploads/{dest.name}"
+    if suf not in video_ext:
+        suf = ".mp4"
+    dest = VIDEO_DIR / f"{job_id}{suf}"
+    shutil.copy2(src, dest)
+    return f"/static/videos/{dest.name}"
+
+
 async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
     async def progress_cb(stage: str, message: str, progress: int):
         await _update_job(job_id, status="running", stage=stage, message=message, progress=progress)
 
+    await _reload_engine_from_db()
+    if job_type == "i2v":
+        print("[I2V] run_generation start", job_id, "engine=", engines.config.mode, flush=True)
+    if job_type == "sculptor":
+        print("[SCULPTOR] run_generation start", job_id, "engine=", engines.config.mode, flush=True)
     try:
         await _update_job(job_id, status="running", stage="starting", message="Iniciando", progress=2)
         if job_type == "flux_image":
-            import flux_image_service
+            style_id = (params.get("illustration_style_id") or "").strip()
+            engine = (params.get("illustration_engine") or "flux").strip().lower()
+            if style_id and engine == "comfyui":
+                from illustration_styles.service import run_comfy_illustration
 
-            result = await flux_image_service.run_flux_job(params, progress_cb, UPLOAD_DIR)
+                result = await run_comfy_illustration(
+                    user_prompt=(params.get("prompt") or "").strip(),
+                    style_id=style_id,
+                    image_path=params.get("image_path"),
+                    width=int(params.get("width") or 1024),
+                    height=int(params.get("height") or 1024),
+                )
+                raw_url = (result.get("image_url") or "").strip()
+                pub = raw_url
+                if raw_url.startswith("http"):
+                    import httpx
+
+                    name = f"illus_{uuid.uuid4().hex}.png"
+                    dest = UPLOAD_DIR / name
+                    async with httpx.AsyncClient(timeout=120.0) as cli:
+                        r = await cli.get(raw_url)
+                        r.raise_for_status()
+                        dest.write_bytes(r.content)
+                    pub = f"/static/uploads/{name}"
+                result["image_url"] = pub
+            else:
+                import flux_image_service
+
+                result = await flux_image_service.run_flux_job(params, progress_cb, UPLOAD_DIR)
             done: dict = {
                 "status": "completed",
                 "stage": "complete",
@@ -483,20 +587,53 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                 "thumbnail_url": result.get("image_url", ""),
                 "engine": (result.get("meta") or {}).get("engine", "flux"),
             }
+            if result.get("meta"):
+                done["params"] = {**params, "flux_meta": result["meta"]}
             await _update_job(job_id, **done)
             return
         result = await engines.generate(job_type, params, progress_cb)
+        raw_video = (result.get("video_url") or "").strip()
+        pub_video = ""
+        if raw_video and job_type in {"i2v", "t2v", "extend", "sculptor"}:
+            try:
+                if engines.config.mode == "mock" and raw_video.startswith(("http://", "https://")):
+                    pub_video = raw_video
+                else:
+                    pub_video = _publish_video_url_for_job(job_id, raw_video)
+            except Exception as e:
+                logger.exception("publish video asset job=%s", job_id)
+                await _update_job(
+                    job_id,
+                    status="failed",
+                    stage="error",
+                    message=str(e),
+                    error=str(e),
+                    progress=100,
+                )
+                return
         done: dict = {
             "status": "completed",
             "stage": "complete",
             "message": result.get("message") or "Listo",
             "progress": 100,
-            "video_url": result.get("video_url", ""),
+            "video_url": pub_video or raw_video,
             "engine": result.get("meta", {}).get("engine", engines.config.mode),
         }
         if result.get("thumbnail_url"):
             done["thumbnail_url"] = result["thumbnail_url"]
+        if job_type == "sculptor" and not (done.get("video_url") or "").strip():
+            await _update_job(
+                job_id,
+                status="failed",
+                stage="error",
+                message="Escultor: el motor no devolvió imagen ni vídeo (revisa ComfyUI, máscara y workflow).",
+                error="empty_sculptor_output",
+                progress=100,
+            )
+            return
         if job_type in {"i2v", "t2v", "extend"} and not (done.get("video_url") or "").strip():
+            if job_type == "i2v":
+                print("[I2V] result empty_video_url job=", job_id, flush=True)
             await _update_job(
                 job_id,
                 status="failed",
@@ -506,9 +643,25 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                 progress=100,
             )
             return
+        if job_type == "i2v":
+            vu = (done.get("video_url") or "")[:160]
+            print("[I2V] result ok job=", job_id, "video_url_prefix=", vu, flush=True)
+        if job_type == "sculptor":
+            print(
+                "[SCULPTOR] result summary",
+                job_id,
+                "status=completed",
+                "video_url=",
+                (done.get("video_url") or "")[:120],
+                flush=True,
+            )
         await _update_job(job_id, **done)
     except Exception as e:
         logger.exception("Job %s failed", job_id)
+        if job_type == "i2v":
+            print("[I2V] result exception job=", job_id, "err=", str(e)[:300], flush=True)
+        if job_type == "sculptor":
+            print("[SCULPTOR] result exception", job_id, str(e)[:400], flush=True)
         await _update_job(job_id, status="failed", stage="error", message=str(e), error=str(e))
 
 
@@ -1604,6 +1757,13 @@ async def narrative_prompt_video_prompt(body: NarrativePromptVideoPromptBody):
 # ---------------------------------------------------------------------------
 
 
+async def _reload_engine_from_db() -> None:
+    """Align in-memory engines.config with Mongo (same as /api/engine/status)."""
+    doc = await db.engine_config.find_one({"_id": "singleton"}, {"_id": 0})
+    if doc:
+        engines.config.load_from(doc)
+
+
 def _abs_path_from_url(url: str) -> str:
     if url.startswith("/static/"):
         return str(STATIC_DIR / url.replace("/static/", "", 1))
@@ -1615,6 +1775,12 @@ def _abs_path_from_url(url: str) -> str:
 
 @api.post("/generate/i2v", response_model=JobOut)
 async def generate_i2v(req: GenerateI2VRequest, background: BackgroundTasks):
+    print(
+        "[I2V] request received",
+        {"image_url": (req.image_url or "")[:120], "prompt_len": len(req.prompt or ""), "model": req.model},
+        flush=True,
+    )
+    await _reload_engine_from_db()
     params = lora_params.merge_lora_params(req.model_dump())
     image_urls = [u for u in (req.image_urls or []) if u]
     if not image_urls:
@@ -1623,12 +1789,14 @@ async def generate_i2v(req: GenerateI2VRequest, background: BackgroundTasks):
     params["image_path"] = _abs_path_from_url(req.image_url)
     params["image_paths"] = [_abs_path_from_url(u) for u in image_urls]
     job = await _create_job("i2v", req.prompt, params)
+    print("[I2V] job created", job["id"], "engine_mode=", engines.config.mode, flush=True)
     background.add_task(_run_generation, job["id"], "i2v", params)
     return JobOut(**job)
 
 
 @api.post("/generate/t2v", response_model=JobOut)
 async def generate_t2v(req: GenerateT2VRequest, background: BackgroundTasks):
+    await _reload_engine_from_db()
     params = lora_params.merge_lora_params(req.model_dump())
     params["prompt"] = "\n".join(req.prompts) if req.prompts else ""
     job = await _create_job("t2v", params["prompt"], params)
@@ -1638,6 +1806,7 @@ async def generate_t2v(req: GenerateT2VRequest, background: BackgroundTasks):
 
 @api.post("/generate/extend", response_model=JobOut)
 async def generate_extend(req: GenerateExtendRequest, background: BackgroundTasks):
+    await _reload_engine_from_db()
     params = lora_params.merge_lora_params(req.model_dump())
     params["video_path"] = _abs_path_from_url(req.video_url)
     job = await _create_job("extend", req.prompt, params)
@@ -1645,10 +1814,28 @@ async def generate_extend(req: GenerateExtendRequest, background: BackgroundTask
     return JobOut(**job)
 
 
+@api.get("/illustration-styles")
+async def list_illustration_styles():
+    """Catálogo Illustration Styles (mapeo a presets Fooocus de ComfyUI-Easy-Use)."""
+    from illustration_styles.service import list_styles_for_api
+
+    return list_styles_for_api()
+
+
 @api.post("/generate/flux-image", response_model=JobOut)
 async def generate_flux_image(req: GenerateFluxImageRequest, background: BackgroundTasks):
     """FLUX texto→imagen: flux_mode hf_api (Hugging Face) o local (diffusers + torch)."""
     params = req.model_dump()
+    sid = (params.get("illustration_style_id") or "").strip()
+    if sid:
+        from illustration_styles.prompt_merge import merge_for_style_id
+
+        merged = merge_for_style_id((params.get("prompt") or "").strip(), sid)
+        params["_illustration_preview"] = {
+            "merged_prompt": merged["prompt"],
+            "negative_prompt": merged.get("negative_prompt") or "",
+            "fooocus_style_names": merged.get("fooocus_style_names") or [],
+        }
     job = await _create_job("flux_image", req.prompt.strip(), params)
     background.add_task(_run_generation, job["id"], "flux_image", params)
     return JobOut(**job)
@@ -1659,8 +1846,21 @@ async def generate_sculptor(req: SculptorRequest, background: BackgroundTasks):
     """Escultor: inpaint con máscara pintada + slider LoRAs."""
     import base64
 
+    await _reload_engine_from_db()
+    print(
+        "[SCULPTOR] request received",
+        {
+            "image_url": (req.image_url or "")[:120],
+            "mask_len": len(req.mask_dataurl or ""),
+            "loras": len(req.loras or []),
+            "engine_mode": engines.config.mode,
+        },
+        flush=True,
+    )
     params = req.model_dump()
     params["image_path"] = _abs_path_from_url(req.image_url)
+    if not Path(params["image_path"]).is_file():
+        raise HTTPException(400, "Imagen de entrada no encontrada. Sube la foto de nuevo.")
     # Guardar máscara dataURL como PNG temporal
     mask_data = (req.mask_dataurl or "").strip()
     if mask_data:
@@ -1679,6 +1879,7 @@ async def generate_sculptor(req: SculptorRequest, background: BackgroundTasks):
         params.get("loras") or [],
     )
     job = await _create_job("sculptor", params["prompt"], params)
+    print("[SCULPTOR] job created", job["id"], "engine=", engines.config.mode, flush=True)
     background.add_task(_run_generation, job["id"], "sculptor", params)
     return JobOut(**job)
 

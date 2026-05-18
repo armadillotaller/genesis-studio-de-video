@@ -25,7 +25,7 @@ const BODY_SLIDERS = [
     { id: "age", label: "Edad aparente", defaultFile: "age_slider.safetensors" },
 ];
 
-export default function SculptorPanel({ onError }) {
+export default function SculptorPanel({ onError, engineStatus }) {
     const [image, setImage] = useState(null);
     const [uploading, setUploading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -259,7 +259,17 @@ export default function SculptorPanel({ onError }) {
     }
 
     async function handleGenerate() {
-        if (!image) return;
+        if (!image) {
+            onError?.("Sube una imagen antes de generar.");
+            return;
+        }
+        const engineMode = engineStatus?.mode || "mock";
+        if (engineMode === "hf_space") {
+            onError?.(
+                "Motor HF Space: Escultor necesita ComfyUI local. En Ajustes → Motor elige local_comfyui y define COMFYUI_URL."
+            );
+            return;
+        }
         setSubmitting(true);
         setResultUrl(null);
         setJobStatus(null);
@@ -275,15 +285,19 @@ export default function SculptorPanel({ onError }) {
             loras.push({ name: customLora, strength: customStrength });
         }
 
+        const payload = {
+            image_url: image.url,
+            mask_dataurl: getMaskDataUrl(),
+            prompt,
+            denoise_strength: denoise,
+            resolution: 512,
+            loras,
+        };
+        console.info("[SCULPTOR] click generate", { ...payload, mask_dataurl: `[${payload.mask_dataurl?.length || 0} chars]` });
+
         try {
-            const r = await api.post("/generate/sculptor", {
-                image_url: image.url,
-                mask_dataurl: getMaskDataUrl(),
-                prompt,
-                denoise_strength: denoise,
-                resolution: 512,
-                loras,
-            });
+            const r = await api.post("/generate/sculptor", payload);
+            console.info("[SCULPTOR] backend response", r.data);
             const job = r.data;
             setJobStatus(job);
             pollRef.current = setInterval(async () => {
@@ -292,13 +306,31 @@ export default function SculptorPanel({ onError }) {
                     setJobStatus(pr.data);
                     if (["completed", "failed"].includes(pr.data.status)) {
                         clearInterval(pollRef.current);
+                        pollRef.current = null;
                         setSubmitting(false);
-                        if (pr.data.video_url) setResultUrl(absUrl(pr.data.video_url));
-                        if (pr.data.status === "failed") onError?.(pr.data.error || "Generación fallida");
+                        const outUrl = pr.data.video_url || pr.data.thumbnail_url;
+                        if (pr.data.status === "completed") {
+                            if (outUrl) {
+                                setResultUrl(absUrl(outUrl));
+                                onError?.(null);
+                            } else {
+                                onError?.("El trabajo terminó pero no hay URL de resultado (revisa el backend).");
+                            }
+                        } else {
+                            const msg =
+                                pr.data.message ||
+                                pr.data.error ||
+                                "Generación fallida (revisa ComfyUI o el motor en Ajustes).";
+                            console.error("[SCULPTOR] failed", pr.data);
+                            onError?.(msg);
+                        }
                     }
-                } catch { /* retry */ }
+                } catch (pollErr) {
+                    console.error("[SCULPTOR] poll error", pollErr);
+                }
             }, 1500);
         } catch (err) {
+            console.error("[SCULPTOR] failed", err);
             onError?.(formatAxiosDetail(err));
             setSubmitting(false);
         }
@@ -323,6 +355,24 @@ export default function SculptorPanel({ onError }) {
                 </div>
             </div>
 
+            {engineStatus?.mode === "hf_space" && (
+                <p className="g2-training__warn mb-3 text-sm" data-testid="sculptor-engine-warn">
+                    El motor está en <strong>HF Space</strong>. Escultor solo funciona con{" "}
+                    <strong>ComfyUI local</strong> (motor <code className="pz-code">local_comfyui</code> +{" "}
+                    <code className="pz-code">COMFYUI_URL</code>).
+                </p>
+            )}
+            {engineStatus?.mode === "local_comfyui" && !engineStatus?.connected && (
+                <p className="g2-training__warn mb-3 text-sm">
+                    ComfyUI no responde en <code className="pz-code">{engineStatus?.detail || "COMFYUI_URL"}</code>.
+                    Arranca ComfyUI antes de esculpir.
+                </p>
+            )}
+            {jobStatus?.status === "running" && (
+                <p className="g2-muted-sm mb-2 text-sm">
+                    {jobStatus.message || jobStatus.stage || "Generando…"} ({jobStatus.progress || 0}%)
+                </p>
+            )}
             {!libraryConfigured && (
                 <p className="g2-training__warn mb-3 text-sm">
                     Biblioteca LoRA no configurada: define <code className="pz-code">GENESIS_LORA_SCAN_DIRS</code> apuntando a la misma carpeta
@@ -450,7 +500,11 @@ export default function SculptorPanel({ onError }) {
                     {resultUrl && (
                         <div className="sculptor__result">
                             <span className="label mb-1">Resultado</span>
-                            <img src={resultUrl} alt="Sculptor result" className="sculptor__result-img" />
+                            {/\.(mp4|webm|mov)(\?|$)/i.test(resultUrl) ? (
+                                <video src={resultUrl} controls className="sculptor__result-img" />
+                            ) : (
+                                <img src={resultUrl} alt="Sculptor result" className="sculptor__result-img" />
+                            )}
                         </div>
                     )}
 

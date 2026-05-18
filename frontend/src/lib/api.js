@@ -15,6 +15,45 @@ export function absUrl(maybe) {
     return s;
 }
 
+/** Rutas que el navegador no puede usar en <video src> (p. ej. C:\\… tras gradio_client). */
+export function isUnserviceableLocalVideoPath(s) {
+    if (!s || typeof s !== "string") return false;
+    const t = s.trim();
+    if (!t) return false;
+    if (t.startsWith("/static/videos/")) return false;
+    const low = t.toLowerCase();
+    if ((low.startsWith("http://127.0.0.1/") || low.startsWith("http://localhost/")) && low.includes("/static/videos/")) {
+        return false;
+    }
+    if (t.startsWith("https://")) return false;
+    if (t.startsWith("file:")) return true;
+    if (/^[a-zA-Z]:[\\/]/.test(t)) return true;
+    if (t.startsWith("\\\\")) return true;
+    if (low.includes("appdata") && low.includes("gradio")) return true;
+    if (low.includes("temp\\gradio") || low.includes("temp/gradio")) return true;
+    if (t.startsWith("/tmp/") || t.startsWith("/var/")) return true;
+    if (low.includes("backend\\data\\") || (low.includes("backend/data/") && !t.startsWith("/static"))) return true;
+    return false;
+}
+
+/** URL de vídeo que el navegador puede reproducir (static/videos o http(s)). */
+export function isPlayableVideoUrl(url) {
+    if (!url || typeof url !== "string") return false;
+    const t = url.trim();
+    if (!t || isUnserviceableLocalVideoPath(t)) return false;
+    if (t.startsWith("/static/videos/")) return true;
+    const low = t.toLowerCase();
+    return low.startsWith("http://") || low.startsWith("https://");
+}
+
+/** Ocultar de Recientes/Galería jobs con video_url local, texto falso, etc. */
+export function shouldShowJobInHistory(job) {
+    if (!job) return false;
+    const vu = String(job.video_url || "").trim();
+    if (vu && !isPlayableVideoUrl(vu)) return false;
+    return Boolean(vu || job.thumbnail_url);
+}
+
 /** URL absoluta para vista previa de LoRA (backend /api/loras/preview). */
 export function loraPreviewUrl(rootIndex, rel) {
     if (rel == null || rel === "") return "";

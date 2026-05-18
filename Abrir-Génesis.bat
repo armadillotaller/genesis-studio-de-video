@@ -2,8 +2,9 @@
 setlocal EnableExtensions
 chcp 65001 >nul
 
-rem Raíz fija del repo (edita si cambias de carpeta o unidad)
-set "GENESIS_ROOT=D:\ARMADILLO VIDEO STUDIO\genesis-studio-de-video"
+rem Raíz = carpeta donde está este .bat (funciona aunque muevas el repo)
+set "GENESIS_ROOT=%~dp0"
+if "%GENESIS_ROOT:~-1%"=="\" set "GENESIS_ROOT=%GENESIS_ROOT:~0,-1%"
 set "BACK=%GENESIS_ROOT%\backend"
 set "FRONT=%GENESIS_ROOT%\frontend"
 set "SCRIPTS=%GENESIS_ROOT%\scripts"
@@ -54,7 +55,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\Wait-FluxOpenApi.
 if errorlevel 1 (
     echo.
     echo Backend incorrecto arrancado: falta /api/generate/flux-image
-    echo Comprueba que esta ventana apunte al repo actual y que en :8000 no quede otro Python viejo.
+    echo Comprueba que en :8000 no quede otro Python viejo.
     pause
     exit /b 1
 )
@@ -79,8 +80,8 @@ timeout /t 20 /nobreak >nul
 start "" "http://localhost:3000"
 
 echo.
-echo Listo. API en http://127.0.0.1:8000  UI en http://localhost:3000
-echo Acceso directo del escritorio: destino = "%GENESIS_ROOT%\Abrir-Génesis.bat" ^(o "%~f0" si el .bat sigue en el repo^)
+echo Listo. API http://127.0.0.1:8000  UI http://localhost:3000
+echo Acceso directo del escritorio: destino = "%GENESIS_ROOT%\Abrir-Génesis.bat"
 timeout /t 6 /nobreak >nul
 endlocal
 exit /b 0

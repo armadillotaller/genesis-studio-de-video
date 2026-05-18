@@ -1,0 +1,178 @@
+{
+  "_comment": "Genesis I2V — wan2.2_ti2v_5B_fp16. Patron correcto: WanVideoEncode(imagen)->LATENT, WanVideoEmptyEmbeds(extra_latents=LATENT)->WANVIDIMAGE_EMBEDS, WanVideoSampler (T2V path con ref frame). CLIPLoader(wan) + Bridge para T5. fp16 en modelo. Genesis inyecta: image (LoadImage), prompt (CLIPTextEncode titulo 'Positive Prompt'), seeds. Nodos: 1=BlockSwap 2=LoRAs 3=ModelLoader 4=VAELoader 5=CLIPLoader 6=Positive 14=Negative 15=Bridge 7=LoadImage 13=ResizeToClosest 8=WanVideoEncode 9=EmptyEmbeds 10=Sampler 11=Decode 12=SaveMP4",
+
+  "1": {
+    "class_type": "WanVideoBlockSwap",
+    "_meta": {"title": "Block Swap (8GB VRAM)"},
+    "inputs": {
+      "blocks_to_swap": 20,
+      "offload_img_emb": true,
+      "offload_txt_emb": true
+    }
+  },
+
+  "2": {
+    "class_type": "WanVideoLoraSelectMulti",
+    "_meta": {"title": "LoRAs"},
+    "inputs": {
+      "lora_0": "none", "strength_0": 1.0,
+      "lora_1": "none", "strength_1": 1.0,
+      "lora_2": "none", "strength_2": 1.0,
+      "lora_3": "none", "strength_3": 1.0,
+      "lora_4": "none", "strength_4": 1.0
+    }
+  },
+
+  "3": {
+    "class_type": "WanVideoModelLoader",
+    "_meta": {"title": "Wan 2.2 ti2v 5B"},
+    "inputs": {
+      "model": "wan2.2_ti2v_5B_fp16.safetensors",
+      "base_precision": "fp16",
+      "quantization": "fp8_e4m3fn",
+      "load_device": "offload_device",
+      "block_swap_args": ["1", 0],
+      "lora": ["2", 0]
+    }
+  },
+
+  "4": {
+    "class_type": "WanVideoVAELoader",
+    "_meta": {"title": "Wan VAE"},
+    "inputs": {
+      "model_name": "wan2.2_vae.safetensors",
+      "precision": "fp16"
+    }
+  },
+
+  "5": {
+    "class_type": "CLIPLoader",
+    "_meta": {"title": "T5 UMT5 Encoder"},
+    "inputs": {
+      "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "type": "wan"
+    }
+  },
+
+  "6": {
+    "class_type": "CLIPTextEncode",
+    "_meta": {"title": "Positive Prompt"},
+    "inputs": {
+      "text": "cinematic shot, smooth camera motion, natural lighting, high quality",
+      "clip": ["5", 0]
+    }
+  },
+
+  "14": {
+    "class_type": "CLIPTextEncode",
+    "_meta": {"title": "Negative Prompt"},
+    "inputs": {
+      "text": "low quality, blurry, distorted, watermark, text, ugly, static, jpeg artifacts",
+      "clip": ["5", 0]
+    }
+  },
+
+  "15": {
+    "class_type": "WanVideoTextEmbedBridge",
+    "_meta": {"title": "Text Embed Bridge"},
+    "inputs": {
+      "positive": ["6", 0],
+      "negative": ["14", 0]
+    }
+  },
+
+  "7": {
+    "class_type": "LoadImage",
+    "_meta": {"title": "Input Image"},
+    "inputs": {
+      "image": "input.png"
+    }
+  },
+
+  "13": {
+    "class_type": "WanVideoImageResizeToClosest",
+    "_meta": {"title": "Resize Image to Target"},
+    "inputs": {
+      "image": ["7", 0],
+      "generation_width": 832,
+      "generation_height": 480,
+      "aspect_ratio_preservation": "crop_to_new"
+    }
+  },
+
+  "8": {
+    "class_type": "WanVideoEncode",
+    "_meta": {"title": "Encode Image to Latent"},
+    "inputs": {
+      "vae": ["4", 0],
+      "image": ["13", 0],
+      "enable_vae_tiling": false,
+      "tile_x": 272,
+      "tile_y": 272,
+      "tile_stride_x": 144,
+      "tile_stride_y": 128,
+      "noise_aug_strength": 0.0,
+      "latent_strength": 1.0
+    }
+  },
+
+  "9": {
+    "class_type": "WanVideoEmptyEmbeds",
+    "_meta": {"title": "Empty Embeds (T2V+ref frame)"},
+    "inputs": {
+      "width": ["13", 1],
+      "height": ["13", 2],
+      "num_frames": 33,
+      "extra_latents": ["8", 0]
+    }
+  },
+
+  "10": {
+    "class_type": "WanVideoSampler",
+    "_meta": {"title": "Sampler"},
+    "inputs": {
+      "model": ["3", 0],
+      "image_embeds": ["9", 0],
+      "text_embeds": ["15", 0],
+      "steps": 15,
+      "cfg": 6.0,
+      "shift": 5.0,
+      "seed": 0,
+      "force_offload": true,
+      "scheduler": "unipc",
+      "riflex_freq_index": 0
+    }
+  },
+
+  "11": {
+    "class_type": "WanVideoDecode",
+    "_meta": {"title": "VAE Decode"},
+    "inputs": {
+      "vae": ["4", 0],
+      "samples": ["10", 0],
+      "enable_vae_tiling": true,
+      "tile_x": 272,
+      "tile_y": 272,
+      "tile_stride_x": 144,
+      "tile_stride_y": 128
+    }
+  },
+
+  "12": {
+    "class_type": "VHS_VideoCombine",
+    "_meta": {"title": "Save MP4"},
+    "inputs": {
+      "images": ["11", 0],
+      "frame_rate": 16,
+      "loop_count": 0,
+      "filename_prefix": "genesis_i2v",
+      "format": "video/h264-mp4",
+      "pix_fmt": "yuv420p",
+      "crf": 19,
+      "save_metadata": true,
+      "trim_to_audio": false,
+      "pingpong": false,
+      "save_output": true
+    }
+  }
+}

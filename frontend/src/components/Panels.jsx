@@ -123,9 +123,12 @@ export function Img2VidPanel({ onSubmit, submitting, onUploadError, initialPromp
     }
 
     function submit() {
-        if (images.length < 1) return;
+        if (images.length < 1) {
+            onUploadError?.("Sube al menos una imagen antes de pulsar Generar video.");
+            return;
+        }
         saveLoraPack({ identityStrength: loraStrength, ageLoraName, ageLoraStrength, loraName });
-        onSubmit({
+        const payload = {
             image_url: images[0].url,
             image_urls: images.map(img => img.url),
             prompt,
@@ -141,7 +144,13 @@ export function Img2VidPanel({ onSubmit, submitting, onUploadError, initialPromp
             age_lora_strength: ageLoraStrength,
             unet_high: unetHigh || undefined,
             unet_low: unetLow || undefined,
+        };
+        console.info("[I2V] click generate", {
+            imageCount: images.length,
+            promptLen: (prompt || "").length,
+            model,
         });
+        onSubmit(payload);
     }
 
     return (

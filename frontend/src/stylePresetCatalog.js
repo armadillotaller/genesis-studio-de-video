@@ -5,32 +5,21 @@
  */
 
 export const PRESET_THUMBS = {
-    cinema:
-        "https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&w=360&q=78",
-    anime:
-        "https://images.unsplash.com/photo-1578632767117-6bbb4b6c1269?auto=format&fit=crop&w=360&q=78",
-    portrait:
-        "https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?auto=format&fit=crop&w=360&q=78",
-    wide:
-        "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?auto=format&fit=crop&w=360&q=78",
-    macro:
-        "https://images.unsplash.com/photo-1518837695005-2083093ee35b?auto=format&fit=crop&w=360&q=78",
-    loop:
-        "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=360&q=78",
+    cinema:   "/thumbnails/preset_cinema.jpg",
+    anime:    "/thumbnails/preset_anime.jpg",
+    portrait: "/thumbnails/preset_portrait.jpg",
+    wide:     "/thumbnails/preset_wide.jpg",
+    macro:    "/thumbnails/preset_macro.jpg",
+    loop:     "/thumbnails/preset_loop.jpg",
 };
 
 export const EFFECT_THUMBS = {
-    filmgrain:
-        "https://images.unsplash.com/photo-1440404653325-ab12749d9d1d?auto=format&fit=crop&w=360&q=78",
-    bw: "https://images.unsplash.com/photo-1509021436665-8f07dbf5bf1e?auto=format&fit=crop&w=360&q=78",
-    bloom:
-        "https://images.unsplash.com/photo-1500462918059-b01a61cb521f?auto=format&fit=crop&w=360&q=78",
-    vintage:
-        "https://images.unsplash.com/photo-1529333166437-7750a6dd5a70?auto=format&fit=crop&w=360&q=78",
-    lowlight:
-        "https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=360&q=78",
-    vivid:
-        "https://images.unsplash.com/photo-1502082553048-f009c37129b9?auto=format&fit=crop&w=360&q=78",
+    filmgrain: "/thumbnails/effect_filmgrain.jpg",
+    bw:        "/thumbnails/effect_bw.jpg",
+    bloom:     "/thumbnails/effect_bloom.jpg",
+    vintage:   "/thumbnails/effect_vintage.jpg",
+    lowlight:  "/thumbnails/effect_lowlight.jpg",
+    vivid:     "/thumbnails/effect_vivid.jpg",
 };
 
 /** Ilustración / grabado / novela — prompts listos para Texto → Vídeo o imagen. */
@@ -41,7 +30,7 @@ export const ILLUSTRATION_PRESETS = [
         desc: "Óleo barroco, luz tenebrista",
         iconKey: "Landmark",
         tone: 0,
-        thumb: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/28/De_nachtwacht.jpg/340px-De_nachtwacht.jpg",
+        thumb: "/thumbnails/illus_17c.jpg",
     },
     {
         id: "illus_18c",
@@ -49,7 +38,7 @@ export const ILLUSTRATION_PRESETS = [
         desc: "Rococó, pastoral europea",
         iconKey: "Scroll",
         tone: 1,
-        thumb: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/29/Jean-Honor%C3%A9_Fragonard_-_The_Swing.jpg/340px-Jean-Honor%C3%A9_Fragonard_-_The_Swing.jpg",
+        thumb: "/thumbnails/illus_18c.jpg",
     },
     {
         id: "illus_19c",
@@ -57,7 +46,7 @@ export const ILLUSTRATION_PRESETS = [
         desc: "Academicismo / realismo pictórico",
         iconKey: "BookOpen",
         tone: 2,
-        thumb: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/15/Jean-L%C3%A9on_G%C3%A9r%C3%B4me_-_The_Truth_at_the_Bottom_of_a_Well.jpg/340px-Jean-L%C3%A9on_G%C3%A9r%C3%B4me_-_The_Truth_at_the_Bottom_of_a_Well.jpg",
+        thumb: "/thumbnails/illus_19c.jpg",
     },
     {
         id: "illus_novel",
@@ -65,7 +54,7 @@ export const ILLUSTRATION_PRESETS = [
         desc: "Victoriana, línea fina, vignette",
         iconKey: "BookOpen",
         tone: 3,
-        thumb: "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f8/Alice_par_John_Tenniel_04.png/320px-Alice_par_John_Tenniel_04.png",
+        thumb: "/thumbnails/illus_novel.jpg",
     },
     {
         id: "illus_engraving",
@@ -73,7 +62,7 @@ export const ILLUSTRATION_PRESETS = [
         desc: "Trama cruzada, alto contraste",
         iconKey: "Layers",
         tone: 4,
-        thumb: "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e7/Gustave_Dor%C3%A9_-_Dante_Alighieri_-_Inferno_-_Plate_9_%28Canto_III_-_Charon_herds_the_sinners_onto_his_boat%29.jpg/340px-Gustave_Dor%C3%A9_-_Dante_Alighieri_-_Inferno_-_Plate_9_%28Canto_III_-_Charon_herds_the_sinners_onto_his_boat%29.jpg",
+        thumb: "/thumbnails/illus_engraving.jpg",
     },
     {
         id: "illus_pencil",
@@ -81,7 +70,7 @@ export const ILLUSTRATION_PRESETS = [
         desc: "Estudio académico, papel crema",
         iconKey: "PenLine",
         tone: 5,
-        thumb: "https://upload.wikimedia.org/wikipedia/commons/thumb/4/44/Leonardo_da_Vinci_-_Study_of_horses_for_the_Adorazione_dei_Magi.jpg/340px-Leonardo_da_Vinci_-_Study_of_horses_for_the_Adorazione_dei_Magi.jpg",
+        thumb: "/thumbnails/illus_pencil.jpg",
     },
     {
         id: "illus_woodblock",
@@ -89,9 +78,20 @@ export const ILLUSTRATION_PRESETS = [
         desc: "Bloque de madera, impresión tradicional",
         iconKey: "Layers",
         tone: 3,
-        thumb: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a5/Tsunami_by_hokusai_19th_century.jpg/340px-Tsunami_by_hokusai_19th_century.jpg",
+        thumb: "/thumbnails/illus_woodblock.jpg",
     },
 ];
+
+/** Mapa carrusel histórico → ids Illustration Styles (Fooocus/Easy-Use). */
+export const ILLUSTRATION_CAROUSEL_TO_STYLE = {
+    illus_17c: "antique_illustration",
+    illus_18c: "antique_illustration",
+    illus_19c: "antique_illustration",
+    illus_novel: "old_book_engraving",
+    illus_engraving: "etching_engraving",
+    illus_pencil: "pencil_sketch",
+    illus_woodblock: "crosshatching",
+};
 
 export const ILLUSTRATION_PROMPTS = {
     illus_17c:

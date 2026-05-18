@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import random
+import re
 import time
 import uuid
 from pathlib import Path
@@ -34,6 +35,28 @@ def _disable_hf_offline_mode() -> None:
 
 _disable_hf_offline_mode()
 
+
+def _resolve_hf_token() -> Optional[str]:
+    """Token para gradio_client / HF Hub: config en memoria o HF_TOKEN en entorno."""
+    _disable_hf_offline_mode()
+    raw = (config.hf_token or os.environ.get("HF_TOKEN") or "").strip()
+    return raw or None
+
+
+def _log_hf_auth_context(*, api_name: str = "", phase: str = "predict") -> None:
+    tok = _resolve_hf_token()
+    logger.info(
+        "HF auth [%s]: HF_TOKEN presente=%s len=%s space_id=%s api_name=%s gradio_token=%s auth_probable=%s",
+        phase,
+        "SÍ" if tok else "NO",
+        len(tok) if tok else 0,
+        config.hf_space_id,
+        api_name or config.hf_api_name or "(auto)",
+        "SÍ" if tok else "NO",
+        "SÍ" if tok else "NO (anónima / cuota IP)",
+    )
+
+
 SAMPLE_VIDEOS = [
     "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
     "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
@@ -52,7 +75,9 @@ class EngineConfig:
         self.mode: str = os.environ.get("ENGINE_MODE", "mock")
         self.hf_space_id: str = os.environ.get("HF_SPACE_ID", "FrameAI4687/Omni-Video-Factory")
         self.hf_token: Optional[str] = os.environ.get("HF_TOKEN") or None
-        self.hf_api_name: Optional[str] = (os.environ.get("GENESIS_HF_API_NAME") or "").strip() or None
+        self.hf_api_name: Optional[str] = (
+            os.environ.get("GENESIS_HF_API_NAME") or os.environ.get("HF_API_NAME") or ""
+        ).strip() or None
         self.comfyui_url: Optional[str] = os.environ.get("COMFYUI_URL") or None
 
     def to_dict(self) -> dict:
@@ -70,11 +95,20 @@ class EngineConfig:
             return
         self.mode = doc.get("mode", self.mode)
         self.hf_space_id = doc.get("hf_space_id", self.hf_space_id)
-        self.hf_token = doc.get("hf_token") or self.hf_token
+        if "hf_token" in doc:
+            raw = doc.get("hf_token")
+            s = str(raw).strip() if raw else ""
+            self.hf_token = s or (os.environ.get("HF_TOKEN") or "").strip() or None
+        else:
+            self.hf_token = self.hf_token or (os.environ.get("HF_TOKEN") or "").strip() or None
         self.comfyui_url = doc.get("comfyui_url") or self.comfyui_url
         if "hf_api_name" in doc:
             raw = doc.get("hf_api_name")
-            self.hf_api_name = str(raw).strip() if raw else None
+            s = str(raw).strip() if raw is not None else ""
+            # Si el doc guardó cadena vacía, no pisar el valor de .env (GENESIS_HF_API_NAME / HF_API_NAME).
+            self.hf_api_name = s or (
+                os.environ.get("GENESIS_HF_API_NAME") or os.environ.get("HF_API_NAME") or ""
+            ).strip() or None
 
     def update(self, mode=None, hf_token=None, comfyui_url=None, hf_space_id=None, hf_api_name=None) -> None:
         if mode and mode in {"mock", "hf_space", "local_comfyui"}:
@@ -176,14 +210,27 @@ async def generate(job_type: str, params: dict, progress_cb) -> dict:
     mode = config.mode
     logger.info("Generation job_type=%s mode=%s", job_type, mode)
 
+    if mode == "local_comfyui" and not (config.comfyui_url or "").strip():
+        raise RuntimeError(
+            "Motor local_comfyui activo pero falta COMFYUI_URL. "
+            "Configúralo en Ajustes → Motor (ComfyUI local) o variable de entorno COMFYUI_URL."
+        )
+
     if mode == "hf_space":
+        if job_type == "sculptor":
+            raise RuntimeError(
+                "Escultor requiere motor local_comfyui (ComfyUI + workflow sculptor.json). "
+                "HF Space solo sirve para Imagen→Vídeo / Texto→Vídeo. Cambia el motor en Ajustes."
+            )
         out = await _generate_hf(job_type, params, progress_cb)
         url = (out.get("video_url") or "").strip()
         if not url:
+            api_hint = (out.get("meta") or {}).get("hf_api_name") or config.hf_api_name or "auto"
             raise RuntimeError(
                 "Hugging Face respondió pero no hay URL de vídeo reconocible. "
-                "En Motor → HF, rellena «Ruta API Gradio» con el endpoint exacto del Space (como en la pestaña API de Gradio), "
-                "o revisa la consola del backend."
+                f"Endpoint Gradio: {api_hint}. "
+                "Para FrameAI4687/Omni-Video-Factory use /_submit_i2v (GENESIS_HF_API_NAME en .env), "
+                "reinicie el backend y revise la consola (HF response summary)."
             )
         return out
 
@@ -209,8 +256,11 @@ async def _generate_mock(job_type, params, progress_cb, note="Motor mock") -> di
         await progress_cb(stage=stage, message=msg, progress=int(((i + 1) / len(stages)) * 95))
         await asyncio.sleep(1.2)
     await progress_cb(stage="complete", message="Listo", progress=100)
-    return {"video_url": random.choice(SAMPLE_VIDEOS),
-            "meta": {"engine": "mock", "note": note, "job_type": job_type}}
+    return {
+        "video_url": random.choice(SAMPLE_VIDEOS),
+        "message": "Motor mock activo. No genera vídeo real (solo URL de muestra).",
+        "meta": {"engine": "mock", "note": note, "job_type": job_type},
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -218,40 +268,131 @@ async def _generate_mock(job_type, params, progress_cb, note="Motor mock") -> di
 # ---------------------------------------------------------------------------
 
 
+_VIDEO_EXTS = frozenset({"mp4", "webm", "mov", "mkv", "gif", "avi", "m4v"})
+
+
+def _media_ext(s: str) -> str:
+    base = (s or "").split("?", 1)[0].rstrip("/\\")
+    return base.rsplit(".", 1)[-1].lower() if "." in base else ""
+
+
+def _is_url(s: str) -> bool:
+    """True for http(s), POSIX paths, Windows paths, or bare video filenames (not prose)."""
+    s = s.strip()
+    if not s or " " in s:
+        return False
+    if s.startswith("http://") or s.startswith("https://"):
+        return True
+    if s.startswith("/") or s.startswith("./") or s.startswith("../"):
+        return _media_ext(s) in _VIDEO_EXTS
+    if re.match(r"^[a-zA-Z]:[\\/]", s):
+        return _media_ext(s) in _VIDEO_EXTS
+    return _media_ext(s) in _VIDEO_EXTS
+
+
+def _hf_coerce_media_path(value: Any) -> str:
+    """Extrae path/URL de str, dict Gradio, FileData (.path / .url), o anidados."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            inner = _hf_coerce_media_path(item)
+            if inner and _is_url(inner):
+                return inner
+        return ""
+    if isinstance(value, dict):
+        for k in ("video", "video_url", "url", "path", "name", "file", "filepath", "data"):
+            if k not in value:
+                continue
+            inner = _hf_coerce_media_path(value[k])
+            if inner and _is_url(inner):
+                return inner
+        for v in value.values():
+            inner = _hf_coerce_media_path(v)
+            if inner and _is_url(inner):
+                return inner
+        return ""
+    for attr in ("path", "url", "name", "video"):
+        raw = getattr(value, attr, None)
+        if isinstance(raw, str) and raw.strip():
+            s = raw.strip()
+            if _is_url(s):
+                return s
+    return ""
+
+
+def _hf_is_image_url(url: str) -> bool:
+    base = (url or "").split("?", 1)[0].lower().rstrip("/")
+    return base.endswith((".png", ".jpg", ".jpeg", ".webp", ".bmp"))
+
+
+def _hf_response_summary(result: Any) -> str:
+    """Short log line: no tokens, no huge base64."""
+    if result is None:
+        return "null"
+    if isinstance(result, str):
+        s = result.strip()
+        return f"str len={len(s)} is_url={_is_url(s)}"
+    if isinstance(result, (list, tuple)):
+        if not result:
+            return "list empty"
+        t0 = type(result[0]).__name__
+        return f"list len={len(result)} first={t0}"
+    if isinstance(result, dict):
+        keys = list(result.keys())[:24]
+        return f"dict keys={keys}"
+    t = type(result).__name__
+    r = repr(result)
+    if len(r) > 240:
+        r = r[:240] + "…"
+    return f"{t} repr={r}"
+
+
+async def _hf_probe_http_video(url: str) -> None:
+    """Reject image/* or text/html; accept video/* and octet-stream for ambiguous signed URLs."""
+    if not url.startswith("http"):
+        return
+    if _hf_is_image_url(url):
+        raise RuntimeError("El provider devolvió imagen/no vídeo (URL con extensión de imagen).")
+    path_lower = url.split("?", 1)[0].lower()
+    if any(path_lower.endswith(ext) for ext in (".mp4", ".webm", ".mov", ".mkv", ".m4v", ".avi")):
+        return
+    try:
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as cli:
+            r = await cli.head(url)
+            if r.status_code in (405, 501):
+                r = await cli.get(url, headers={"Range": "bytes=0-0"})
+            ct = (r.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+            cl = r.headers.get("content-length", "?")
+            logger.info("HF URL probe status=%s content-type=%s cl=%s url_prefix=%s", r.status_code, ct, cl, url[:96])
+            if ct.startswith("video/"):
+                return
+            if ct.startswith("image/"):
+                raise RuntimeError(f"El provider devolvió imagen/no vídeo (Content-Type: {ct}).")
+            if "text/html" in ct:
+                raise RuntimeError("El provider devolvió HTML en lugar de vídeo (URL firmada o endpoint incorrecto).")
+            if ct in {"", "application/octet-stream", "binary/octet-stream"} or ct.startswith("application/octet-stream"):
+                return
+            if r.status_code >= 400:
+                raise RuntimeError(f"El provider respondió HTTP {r.status_code} al comprobar la URL del vídeo.")
+    except RuntimeError:
+        raise
+    except Exception as e:
+        logger.warning("HF URL probe failed (se conserva la URL): %s", str(e)[:200])
+
+
 def _extract_hf_video_url(result: Any) -> str:
     if result is None:
         return ""
-    if isinstance(result, str):
-        s = result.strip()
-        return s if s else ""
-    if isinstance(result, dict):
-        for k in ("video", "url", "path", "name", "data", "value", "file"):
-            v = result.get(k)
-            if isinstance(v, str) and v.strip():
-                return v.strip()
-            if v is not None and not isinstance(v, (int, float, bool)):
-                inner = _extract_hf_video_url(v)
-                if inner:
-                    return inner
-        for v in result.values():
-            if isinstance(v, (dict, list, tuple)) or hasattr(v, "path"):
-                inner = _extract_hf_video_url(v)
-                if inner:
-                    return inner
-        return ""
-    if isinstance(result, (list, tuple)):
-        for item in result:
-            inner = _extract_hf_video_url(item)
-            if inner:
-                return inner
-        return ""
-    pa = getattr(result, "path", None)
-    if isinstance(pa, str) and pa.strip():
-        return pa.strip()
-    ua = getattr(result, "url", None)
-    if isinstance(ua, str) and ua.strip():
-        return ua.strip()
-    return ""
+    # Omni-Video-Factory /_submit_i2v: (status, {video: path}, …)
+    if isinstance(result, (list, tuple)) and len(result) >= 2:
+        preferred = _hf_coerce_media_path(result[1])
+        if preferred:
+            return preferred
+    found = _hf_coerce_media_path(result)
+    return found if found and _is_url(found) else ""
 
 
 def _pick_hf_endpoint(named: dict, job_type: str, forced: Optional[str]) -> str:
@@ -263,6 +404,37 @@ def _pick_hf_endpoint(named: dict, job_type: str, forced: Optional[str]) -> str:
             if k.rstrip("/") == f.rstrip("/") or k.endswith(f.split("/")[-1]):
                 return k
         logger.warning("hf_api_name=%r no coincide con ningún endpoint; uso heurística", f)
+
+    # FrameAI4687/Omni-Video-Factory: vídeo real sale de submit_*, no de _generate_*_scenes (solo texto).
+    if job_type == "i2v":
+        for key in ("/_submit_i2v", "/_submit_i2v_manual"):
+            if key in named:
+                return key
+        for ep_name in named:
+            if "_submit_i2v" in ep_name.lower():
+                return ep_name
+    if job_type == "t2v":
+        for key in ("/_submit_t2v", "/_submit_t2v_manual"):
+            if key in named:
+                return key
+        for ep_name in named:
+            if "_submit_t2v" in ep_name.lower():
+                return ep_name
+    if job_type == "extend":
+        if "/_submit_v2v" in named:
+            return "/_submit_v2v"
+        for ep_name in named:
+            low = ep_name.lower()
+            if "_submit_v2v" in low or ("submit" in low and "v2v" in low):
+                return ep_name
+
+    skip_sub = (
+        "_generate_i2v_scenes",
+        "_generate_t2v_scenes",
+        "_on_",
+        "_resolution_note",
+        "_on_dims_change",
+    )
     token_map = {
         "i2v": ["i2v", "img2vid", "image2video", "image_to", "image2vid"],
         "t2v": ["t2v", "text2vid", "text2video", "txt2vid", "text_to"],
@@ -271,6 +443,8 @@ def _pick_hf_endpoint(named: dict, job_type: str, forced: Optional[str]) -> str:
     toks = token_map.get(job_type, [])
     for ep_name in named:
         low = ep_name.lower()
+        if any(s in low for s in skip_sub):
+            continue
         if any(tok in low for tok in toks):
             return ep_name
     if named:
@@ -343,13 +517,15 @@ def _build_hf_args(sig: list, job_type: str, params: dict, handle_file_fn) -> li
 async def _generate_hf(job_type, params, progress_cb) -> dict:
     await progress_cb(stage="queued", message="Conectando con HF Space…", progress=5)
     forced = config.hf_api_name
+    _log_hf_auth_context(api_name=forced or "", phase="pre-connect")
 
-    def _sync() -> Any:
+    def _sync() -> dict[str, Any]:
         _disable_hf_offline_mode()
         from gradio_client import Client, handle_file  # noqa: WPS433
 
+        hf_tok = _resolve_hf_token()
         # gradio_client ≥2.x usa el parámetro `token`, no `hf_token`
-        client = Client(config.hf_space_id, token=config.hf_token or None)
+        client = Client(config.hf_space_id, token=hf_tok)
         api = client.view_api(return_format="dict")
         named = api.get("named_endpoints") or {}
         if not named:
@@ -362,23 +538,71 @@ async def _generate_hf(job_type, params, progress_cb) -> dict:
 
         chosen = _pick_hf_endpoint(named, job_type, forced)
         sig = (named.get(chosen) or {}).get("parameters") or []
+        _log_hf_auth_context(api_name=chosen, phase="predict")
         logger.info("HF predict space=%s job_type=%s api_name=%s n_params=%d", config.hf_space_id, job_type, chosen, len(sig))
 
         args = _build_hf_args(sig, job_type, params, handle_file)
-        return client.predict(*args, api_name=chosen)
+        result = client.predict(*args, api_name=chosen)
+        return {
+            "result": result,
+            "api_name": chosen,
+            "n_params": len(sig),
+            "named_keys": [str(k) for k in list(named.keys())[:24]],
+        }
 
     await progress_cb(stage="processing", message="Esperando al Space (ZeroGPU puede tardar)…", progress=30)
     try:
-        result = await asyncio.wait_for(asyncio.to_thread(_sync), timeout=600.0)
+        pack = await asyncio.wait_for(asyncio.to_thread(_sync), timeout=600.0)
     except asyncio.TimeoutError as e:
         raise RuntimeError("Tiempo de espera agotado (10 min) con Hugging Face.") from e
+    except Exception as e:
+        err_str = str(e).lower()
+        if any(k in err_str for k in ("zerogpu", "zero gpu", "quota", "cuota", "no gpu", "gpu quota",
+                                       "exceeded", "limit reached", "rate limit", "too many requests")):
+            raise RuntimeError(
+                "Proveedor Hugging Face sin cuota ZeroGPU disponible ahora mismo. "
+                "Opciones: (1) esperar unos minutos y reintentar, "
+                "(2) cambiar a ENGINE_MODE=local_comfyui si tienes ComfyUI local, "
+                "(3) usar un Space alternativo con cuota propia. "
+                f"Error original HF: {str(e)[:300]}"
+            ) from e
+        raise
+
+    result = pack["result"]
+    logger.info(
+        "HF predict ok space=%s api_name=%s n_params=%d named_sample=%s out_type=%s",
+        config.hf_space_id,
+        pack.get("api_name"),
+        pack.get("n_params"),
+        pack.get("named_keys"),
+        type(result).__name__,
+    )
+    logger.info("HF response summary: %s", _hf_response_summary(result))
 
     await progress_cb(stage="decode", message="Interpretando respuesta…", progress=92)
     video_url = _extract_hf_video_url(result)
-    meta: dict[str, Any] = {"engine": "hf_space", "raw_type": type(result).__name__}
+    meta: dict[str, Any] = {
+        "engine": "hf_space",
+        "raw_type": type(result).__name__,
+        "hf_api_name": pack.get("api_name"),
+    }
     if not video_url:
-        meta["hint"] = repr(result)[:400]
-        logger.error("HF sin URL de vídeo. %s", meta["hint"])
+        raw_preview = repr(result)[:600]
+        meta["hint"] = raw_preview
+        logger.error("HF sin URL de vídeo reconocible. summary=%s", _hf_response_summary(result))
+        if isinstance(result, str) and result.strip():
+            raise RuntimeError(
+                f"El Space de HF respondió con texto en lugar de un vídeo. "
+                f"Probablemente el Space bloqueó el prompt o no genera vídeo. "
+                f"Respuesta recibida:\n\n{result.strip()[:500]}"
+            )
+        raise RuntimeError(
+            "El provider devolvió un formato desconocido (no hay URL/path de vídeo reconocible). "
+            "Revisa Motor → HF: «Ruta API Gradio» o prueba otro Space. "
+            f"Resumen: {_hf_response_summary(result)}"
+        )
+
+    await _hf_probe_http_video(video_url)
     return {"video_url": video_url, "meta": meta}
 
 
@@ -401,11 +625,11 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
     async with httpx.AsyncClient(timeout=120.0) as cli:
         models = await _fetch_models(cli, base)
 
-        # 1. Upload media to ComfyUI input/ if i2v/extend
-        if job_type in {"i2v"} and params.get("image_path"):
+        # 1. Upload media to ComfyUI input/
+        if job_type in {"i2v", "sculptor"} and params.get("image_path"):
             await progress_cb(stage="uploading", message="Subiendo imagen a ComfyUI...", progress=8)
             uploaded = await _comfy_upload_image(cli, base, params["image_path"])
-            _inject_image(workflow, uploaded)
+            _inject_source_image(workflow, uploaded)
         if job_type == "extend" and params.get("video_path"):
             await progress_cb(stage="uploading", message="Subiendo video a ComfyUI...", progress=10)
             uploaded = await _comfy_upload_image(cli, base, params["video_path"])
@@ -418,6 +642,7 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             _inject_mask(workflow, mask_uploaded)
 
         # 2b. Inject prompt(s) + LoRA(s) + model + resolution + seeds
+        params.setdefault("job_type", job_type)  # expose to _inject_resolution etc.
         prompts = params.get("prompts") or [params.get("prompt", "")]
         prompts = [p for p in prompts if p and p.strip()]
         if prompts:
@@ -446,14 +671,16 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             raise RuntimeError(f"ComfyUI no devolvió prompt_id: {resp.text[:300]}")
 
         # 4. Poll history
+        # I2V VAE decode can be slow on consumer GPUs (49 frames ≈ 20-30 min)
+        max_attempts = 1350 if job_type == "i2v" else 360  # 45 min / 12 min
         last_pct = 15
-        for attempt in range(360):  # ~12 min
+        for attempt in range(max_attempts):
             await asyncio.sleep(2)
             hist = await cli.get(f"{base}/history/{prompt_id}")
             if hist.status_code == 200 and hist.json().get(prompt_id):
                 data = hist.json()[prompt_id]
                 outputs = data.get("outputs", {})
-                video_url = _extract_video_url(base, outputs)
+                video_url = _extract_comfy_output_url(base, outputs, job_type)
                 if video_url:
                     await progress_cb(stage="complete", message="ComfyUI completó", progress=100)
                     return {"video_url": video_url,
@@ -478,7 +705,8 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             except Exception:
                 pass
 
-    raise RuntimeError("Timeout esperando ComfyUI (12 min sin salida)")
+    limit = "45 min" if job_type == "i2v" else "12 min"
+    raise RuntimeError(f"Timeout esperando ComfyUI ({limit} sin salida)")
 
 
 async def _fetch_models(cli: httpx.AsyncClient, base: str) -> dict:
@@ -596,25 +824,53 @@ async def _comfy_upload_image(cli: httpx.AsyncClient, base: str, local_path: str
 
 
 def _extract_video_url(base: str, outputs: dict) -> str:
+    return _extract_comfy_output_url(base, outputs, "i2v")
+
+
+def _extract_comfy_output_url(base: str, outputs: dict, job_type: str) -> str:
+    """Extrae URL view de ComfyUI (vídeo o imagen según job)."""
+    prefer_image = job_type == "sculptor"
+    image_ext = (".png", ".jpg", ".jpeg", ".webp")
+    video_ext = (".mp4", ".webm", ".mov", ".gif", ".avi", ".m4v")
+    found_image = ""
+    found_video = ""
     for _node_id, out in outputs.items():
         for key in ("gifs", "videos", "images"):
-            files = out.get(key) or []
-            for f in files:
-                if isinstance(f, dict) and f.get("filename"):
-                    if key == "images" and not f["filename"].lower().endswith((".mp4", ".webm", ".mov", ".gif")):
-                        continue
-                    return f"{base}/view?filename={f['filename']}&subfolder={f.get('subfolder', '')}&type={f.get('type', 'output')}"
-    return ""
+            for f in out.get(key) or []:
+                if not isinstance(f, dict) or not f.get("filename"):
+                    continue
+                fn = f["filename"].lower()
+                url = (
+                    f"{base}/view?filename={f['filename']}"
+                    f"&subfolder={f.get('subfolder', '')}&type={f.get('type', 'output')}"
+                )
+                if fn.endswith(image_ext):
+                    found_image = found_image or url
+                elif fn.endswith(video_ext) or key in ("gifs", "videos"):
+                    found_video = found_video or url
+                elif key == "images":
+                    found_image = found_image or url
+    if prefer_image:
+        return found_image or found_video
+    return found_video or found_image
 
 
 # ---------------------------------------------------------------------------
 # Workflow mutation helpers
 # ---------------------------------------------------------------------------
 
-def _inject_image(workflow: dict, filename: str) -> None:
+def _inject_source_image(workflow: dict, filename: str) -> None:
+    """LoadImage de entrada (no el nodo de máscara)."""
     for node in workflow.values():
-        if isinstance(node, dict) and node.get("class_type") == "LoadImage":
+        if not isinstance(node, dict) or node.get("class_type") != "LoadImage":
+            continue
+        title = (node.get("_meta", {}).get("title", "") or "").lower()
+        if "mask" not in title:
             node["inputs"]["image"] = filename
+
+
+def _inject_image(workflow: dict, filename: str) -> None:
+    _inject_source_image(workflow, filename)
 
 
 def _inject_mask(workflow: dict, filename: str) -> None:
@@ -716,22 +972,27 @@ def _inject_resolution(workflow: dict, params: dict) -> None:
     w = (w // 16) * 16
     h = (h // 16) * 16
 
+    # Sculptor = image inpaint, always 1 frame — don't override num_frames
+    is_sculptor = params.get("job_type") == "sculptor" or params.get("_sculptor_mode")
+
     for node in workflow.values():
         if not isinstance(node, dict):
             continue
         ct = node.get("class_type", "")
         if ct in {"WanVideoImageToVideoEncode", "WanVideoEmptyEmbeds",
-                  "WanVideoVACEEncode", "WanVideoImageClipEncode"}:
+                  "WanVideoVACEEncode", "WanVideoImageClipEncode",
+                  "WanVideoImageResizeToClosest"}:
             inp = node.setdefault("inputs", {})
-            if "width" in inp:
+            # Only overwrite if the value is a plain number (not a node link)
+            if "width" in inp and not isinstance(inp["width"], list):
                 inp["width"] = w
-            if "height" in inp:
+            if "height" in inp and not isinstance(inp["height"], list):
                 inp["height"] = h
-            if "num_frames" in inp:
+            if "num_frames" in inp and not is_sculptor:
                 inp["num_frames"] = num_frames
-            if "generation_width" in inp:
+            if "generation_width" in inp and not isinstance(inp["generation_width"], list):
                 inp["generation_width"] = w
-            if "generation_height" in inp:
+            if "generation_height" in inp and not isinstance(inp["generation_height"], list):
                 inp["generation_height"] = h
 
 

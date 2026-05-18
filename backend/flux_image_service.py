@@ -37,7 +37,19 @@ logger = logging.getLogger(__name__)
 # Checkpoint merge comunitario (NSFW-ready); acepta licencias en HF si el modelo es gated.
 _DEFAULT_FLUX_ID = os.environ.get("GENESIS_FLUX_DEFAULT_MODEL", "shauray/FLUX-UNCENSORED-merged").strip()
 DEFAULT_HF_MODEL = os.environ.get("GENESIS_FLUX_HF_MODEL", _DEFAULT_FLUX_ID).strip()
+DEFAULT_HF_FALLBACK = (
+    os.environ.get("GENESIS_FLUX_HF_FALLBACK_MODEL", "black-forest-labs/FLUX.1-schnell").strip()
+)
 DEFAULT_LOCAL_MODEL = os.environ.get("GENESIS_FLUX_LOCAL_MODEL", DEFAULT_HF_MODEL).strip()
+
+
+def _hf_inference_urls(model_id: str) -> list[str]:
+    """Router HF (actual); legacy api-inference solo si se pide explícitamente."""
+    router = f"https://router.huggingface.co/hf-inference/models/{model_id}"
+    if (os.environ.get("GENESIS_FLUX_HF_USE_LEGACY_API") or "").strip().lower() in ("1", "true", "yes"):
+        legacy = f"https://api-inference.huggingface.co/models/{model_id}"
+        return [legacy, router]
+    return [router]
 
 
 def _truthy_env(name: str, default: bool = True) -> bool:
@@ -47,10 +59,12 @@ def _truthy_env(name: str, default: bool = True) -> bool:
     return v not in ("0", "false", "no", "off")
 
 
-def _hf_build_parameters(width: int, height: int, steps: int) -> dict[str, Any]:
+def _hf_build_parameters(width: int, height: int, steps: int, model_id: str = "") -> dict[str, Any]:
     """Parámetros para el cuerpo `parameters` del Inference API (ampliables por env)."""
     params_dict: dict[str, Any] = {"width": width, "height": height}
-    if steps and steps != 4:
+    mid = (model_id or "").lower()
+    bfl_official = mid.startswith("black-forest-labs/") or "/flux.1" in mid
+    if steps and steps != 4 and not bfl_official:
         params_dict["num_inference_steps"] = max(1, min(int(steps), 50))
 
     merge_raw = (os.environ.get("GENESIS_FLUX_HF_PARAMETER_MERGE") or "").strip()
@@ -64,8 +78,8 @@ def _hf_build_parameters(width: int, height: int, steps: int) -> dict[str, Any]:
         except json.JSONDecodeError:
             logger.warning("GENESIS_FLUX_HF_PARAMETER_MERGE no es JSON válido; se ignora")
 
-    if _truthy_env("GENESIS_FLUX_RELAX_FILTERS", True):
-        # Claves habituales en proveedores tipo Fal; HF puede ignorarlas sin fallar.
+    # Router HF + FLUX BFL no aceptan flags tipo Fal (safety_tolerance rompe la llamada).
+    if _truthy_env("GENESIS_FLUX_RELAX_FILTERS", True) and not bfl_official:
         tol = int(os.environ.get("GENESIS_FLUX_API_SAFETY_TOLERANCE", "6"))
         params_dict.setdefault("safety_tolerance", max(0, min(tol, 10)))
         params_dict.setdefault("enable_safety_checker", False)
@@ -93,17 +107,11 @@ async def _generate_hf_bytes(
         raise RuntimeError("Falta HF_TOKEN (o token en el motor) para usar FLUX vía Hugging Face Inference API.")
 
     headers = {"Authorization": f"Bearer {token}"}
-    params_dict = _hf_build_parameters(width, height, steps)
-    payload: dict[str, Any] = {
-        "inputs": prompt,
-        "parameters": params_dict,
-    }
-
     max_attempts = max(1, min(int(os.environ.get("GENESIS_FLUX_HF_MAX_ATTEMPTS", "5")), 25))
     base_delay = max(0.5, float(os.environ.get("GENESIS_FLUX_HF_RETRY_BASE_SEC", "2.0")))
     retryable = {408, 429, 500, 502, 503, 504}
 
-    fb = (os.environ.get("GENESIS_FLUX_HF_FALLBACK_MODEL") or "").strip()
+    fb = (os.environ.get("GENESIS_FLUX_HF_FALLBACK_MODEL") or DEFAULT_HF_FALLBACK).strip()
     candidates: list[str] = [model_id]
     if fb and fb != model_id:
         candidates.append(fb)
@@ -119,46 +127,32 @@ async def _generate_hf_bytes(
                     message=f"Cambiando a modelo alternativo: {mid.split('/')[-1]}…",
                     progress=48,
                 )
-            url = f"https://api-inference.huggingface.co/models/{mid}"
             for attempt in range(max_attempts):
-                try:
-                    r = await cli.post(url, headers=headers, json=payload)
-                except httpx.TimeoutException as e:
-                    last_detail = f"timeout: {e}"
-                    if attempt < max_attempts - 1:
-                        delay = base_delay * (2**attempt) + random.uniform(0, 0.75)
-                        short = mid.split("/")[-1]
-                        logger.warning("HF Inference timeout model=%s intento %s/%s; espera %.1fs", mid, attempt + 1, max_attempts, delay)
-                        if progress_cb:
-                            await progress_cb(
-                                stage="flux",
-                                message=(
-                                    f"HF timeout ({short}) intento {attempt + 1}/{max_attempts}. "
-                                    f"Siguiente en {delay:.1f}s…"
-                                ),
-                                progress=min(45, 15 + attempt * 5),
-                            )
-                        await asyncio.sleep(delay)
+                params_dict = _hf_build_parameters(width, height, steps, mid)
+                payload = {"inputs": prompt, "parameters": params_dict}
+                r = None
+                urls = _hf_inference_urls(mid)
+                for url in urls:
+                    try:
+                        r = await cli.post(url, headers=headers, json=payload)
+                    except httpx.TimeoutException as e:
+                        last_detail = f"timeout: {e}"
+                        r = None
+                        break
+                    except httpx.RequestError as e:
+                        last_detail = str(e)
+                        r = None
+                        break
+                    if r.status_code == 200:
+                        break
+                    if r.status_code in (404, 410) and url != urls[-1]:
                         continue
                     break
-                except httpx.RequestError as e:
-                    last_detail = str(e)
+                if r is None:
                     if attempt < max_attempts - 1:
                         delay = base_delay * (2**attempt) + random.uniform(0, 0.75)
-                        short = mid.split("/")[-1]
-                        logger.warning("HF Inference red model=%s intento %s/%s: %s", mid, attempt + 1, max_attempts, e)
-                        if progress_cb:
-                            await progress_cb(
-                                stage="flux",
-                                message=(
-                                    f"HF error de red ({short}) intento {attempt + 1}/{max_attempts}: {e!s}. "
-                                    f"Reintento en {delay:.1f}s…"
-                                ),
-                                progress=min(45, 15 + attempt * 5),
-                            )
                         await asyncio.sleep(delay)
-                        continue
-                    break
+                    continue
 
                 if r.status_code == 200:
                     if mid != model_id:
@@ -288,6 +282,26 @@ async def run_flux_job(
     if not prompt:
         raise ValueError("Prompt vacío")
 
+    style_id = (params.get("illustration_style_id") or "").strip()
+    illustration_meta: dict[str, Any] = {}
+    if style_id:
+        from illustration_styles.service import append_negative_for_hf, build_flux_params
+
+        built = build_flux_params(prompt, style_id)
+        user_prompt = prompt
+        prompt = built["prompt"]
+        illustration_meta = {
+            "illustration_style_id": style_id,
+            "user_prompt": user_prompt,
+            "merged_prompt": prompt,
+            "fooocus_source": built.get("illustration_meta"),
+        }
+        neg = (built.get("negative_prompt") or "").strip()
+        if (params.get("flux_mode") or "hf_api").strip().lower() == "hf_api":
+            prompt = append_negative_for_hf(prompt, neg)
+        elif neg:
+            prompt = f"{prompt}\n\nNegative prompt: {neg}"
+
     mode = (params.get("flux_mode") or "hf_api").strip().lower()
     if mode not in {"hf_api", "local"}:
         raise ValueError("flux_mode debe ser hf_api o local")
@@ -326,8 +340,11 @@ async def run_flux_job(
     dest.write_bytes(raw)
     url = f"/static/uploads/{name}"
     await progress_cb(stage="complete", message="Listo", progress=100)
+    meta: dict[str, Any] = {"engine": f"flux_{mode}", "model": hf_model if mode == "hf_api" else local_model}
+    if illustration_meta:
+        meta.update(illustration_meta)
     return {
         "image_url": url,
         "message": "Listo",
-        "meta": {"engine": f"flux_{mode}", "model": hf_model if mode == "hf_api" else local_model},
+        "meta": meta,
     }
