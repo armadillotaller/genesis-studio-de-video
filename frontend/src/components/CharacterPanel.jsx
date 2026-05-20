@@ -17,6 +17,9 @@ import {
     Wand2,
     X,
 } from "lucide-react";
+import EmptyState from "./studio/EmptyState";
+import ExampleStrip from "./studio/ExampleStrip";
+import { CHARACTER_EXAMPLES, MODULE_HERO } from "../lib/moduleExamples";
 
 const STATUS_LABEL = {
     solo_referencias: "Solo referencias",
@@ -411,13 +414,33 @@ export function CharactersWorkshop({
                     {loadingList ? (
                         <Loader2 className="animate-spin" />
                     ) : !list.length ? (
-                        <div className="char-empty">
-                            <Users size={36} style={{ color: "var(--text-faint)" }} />
-                            <p className="mt-3">No hay fichas todavía.</p>
-                            <button type="button" className="btn btn-primary mt-3" onClick={() => { setMain("create"); onNavigateView?.("char_create"); }}>
-                                Crear primera ficha
-                            </button>
-                        </div>
+                        <EmptyState
+                            icon={Users}
+                            imageSrc={MODULE_HERO.characters}
+                            imageAlt="Ejemplo de personaje"
+                            title="Crea tu primer personaje"
+                            description="Una ficha reúne referencias, dataset de entrenamiento y LoRA. Úsala en Crear Fotografía e Imagen → Vídeo para mantener identidad visual coherente."
+                            steps={[
+                                "Sube 10–30 referencias del personaje",
+                                "Prepara dataset y entrena LoRA (opcional)",
+                                "Genera foto o vídeo con la misma identidad",
+                            ]}
+                            actions={
+                                <>
+                                    <button type="button" className="g2-btn g2-btn--primary" onClick={() => { setMain("create"); onNavigateView?.("char_create"); }}>
+                                        Crear personaje
+                                    </button>
+                                    <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setMain("refs")}>
+                                        Importar referencias
+                                    </button>
+                                    <button type="button" className="g2-btn g2-btn--ghost" onClick={() => { setMain("train"); onNavigateView?.("lora_train"); }}>
+                                        <GraduationCap size={14} /> Entrenar LoRA
+                                    </button>
+                                </>
+                            }
+                        >
+                            <ExampleStrip items={CHARACTER_EXAMPLES} />
+                        </EmptyState>
                     ) : (
                         <div className="char-lib-grid">
                             {list.map((c) => (

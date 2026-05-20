@@ -88,6 +88,47 @@
       "description": "Boceto suave (Fooocus: Colored Pencil Art + Pencil Sketch Drawing).",
       "fooocus_style_names": ["Colored Pencil Art", "Pencil Sketch Drawing"],
       "status": "ready"
+    },
+
+    {
+      "id": "nordic_inge_schuster",
+      "label": "Inge Schuster — Arte onírico danés",
+      "description": "Arte digital danés contemporáneo: figuras contemplativas, niebla, pájaros, luz de farol, arquitectura nórdica difusa. Estilo de memoria y sueño.",
+      "fooocus_style_names": ["Colored Pencil Art", "Pencil Sketch Drawing"],
+      "group": "nordic_modern",
+      "status": "ready"
+    },
+    {
+      "id": "nordic_stina_wirsen",
+      "label": "Stina Wirsén — Gráfica sueca",
+      "description": "Ilustración gráfica sueca contemporánea, contorno bold, colores planos, personajes pop.",
+      "fooocus_style_names": ["sai-line art"],
+      "group": "nordic_modern",
+      "status": "ready"
+    },
+    {
+      "id": "nordic_rolf_lidberg",
+      "label": "Rolf Lidberg — Gnomería sueca",
+      "description": "Gnomes (tomtar) en bosque escandinavo, detalle pictórico, luz dorada otoñal.",
+      "fooocus_style_names": ["Colored Pencil Art", "Pencil Sketch Drawing"],
+      "group": "nordic_modern",
+      "status": "ready"
+    },
+    {
+      "id": "nordic_mats_gustafson",
+      "label": "Mats Gustafson — Acuarela moda",
+      "description": "Ilustración de moda sueca, acuarela mínima, elegancia escandinava, espacio negativo.",
+      "fooocus_style_names": ["Colored Pencil Art", "Pencil Sketch Drawing"],
+      "group": "nordic_modern",
+      "status": "ready"
+    },
+    {
+      "id": "nordic_lars_elling",
+      "label": "Lars Elling — Figurativo noruego",
+      "description": "Pintura figurativa noruega contemporánea, interiores, luz nordica diffusa, intimismo.",
+      "fooocus_style_names": ["mre-ancient-illustration"],
+      "group": "nordic_modern",
+      "status": "ready"
     }
   ]
 }

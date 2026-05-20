@@ -633,10 +633,154 @@ async def _generate_hf(job_type, params, progress_cb) -> dict:
 # Local ComfyUI — real selfitcamera workflows
 # ---------------------------------------------------------------------------
 
+def _probe_frame_count(video_path: str) -> int:
+    """Número de fotogramas del vídeo (ffprobe)."""
+    import subprocess
+
+    try:
+        r = subprocess.run(
+            [
+                "ffprobe", "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=nb_frames", "-of", "csv=p=0", video_path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        if r.returncode == 0:
+            n = int((r.stdout or "").strip())
+            if n > 0:
+                return n
+    except Exception:
+        pass
+    return 0
+
+
+def _extract_last_video_frame(video_path: str) -> str:
+    """Último fotograma del clip (para extend vía I2V)."""
+    import subprocess
+
+    src = Path(video_path)
+    out = src.parent / f"extend_last_{uuid.uuid4().hex}.png"
+    n = _probe_frame_count(str(src))
+    last_n = max(0, n - 1) if n > 0 else 32
+    cmd = [
+        "ffmpeg", "-y", "-i", str(src.resolve()),
+        "-vf", f"select=eq(n\\,{last_n})",
+        "-vframes", "1", "-q:v", "2", str(out),
+    ]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+    if r.returncode != 0 or not out.is_file() or out.stat().st_size < 128:
+        raise RuntimeError(
+            f"No se pudo extraer el último fotograma (ffmpeg): {(r.stderr or r.stdout or '')[:300]}"
+        )
+    return str(out)
+
+
+def _concat_videos_ffmpeg(first: str, second: str, out: str) -> None:
+    """Une dos MP4 (copy si es posible; si no, re-codifica)."""
+    import subprocess
+
+    list_path = Path(out).with_suffix(".concat.txt")
+
+    def _q(p: str) -> str:
+        return Path(p).resolve().as_posix().replace("'", "'\\''")
+
+    list_path.write_text(
+        f"file '{_q(first)}'\nfile '{_q(second)}'\n",
+        encoding="utf-8",
+    )
+    r = subprocess.run(
+        ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(list_path), "-c", "copy", out],
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    list_path.unlink(missing_ok=True)
+    outp = Path(out)
+    if r.returncode == 0 and outp.is_file() and outp.stat().st_size > 1024:
+        return
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-i", first, "-i", second,
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[outv]",
+            "-map", "[outv]", "-c:v", "libx264", "-crf", "19", "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart", out,
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+
+
+async def _fetch_media_url_to_file(url: str, dest: Path) -> None:
+    async with httpx.AsyncClient(timeout=180.0, follow_redirects=True) as cli:
+        r = await cli.get(url)
+        r.raise_for_status()
+        dest.write_bytes(r.content)
+
+
+async def _generate_extend_via_i2v(params: dict, progress_cb) -> dict:
+    """Extender clip: último frame → I2V → concatenar con el original."""
+    video_path = params.get("video_path")
+    if not video_path or not Path(video_path).is_file():
+        raise FileNotFoundError(f"Vídeo de entrada no encontrado: {video_path}")
+
+    await progress_cb(
+        stage="preparing",
+        message="Extrayendo último fotograma del clip...",
+        progress=6,
+    )
+    last_frame = _extract_last_video_frame(video_path)
+    wh = _probe_video_dimensions(video_path)
+
+    i2v_params = {**params, "image_path": last_frame, "job_type": "i2v"}
+    i2v_params.pop("video_path", None)
+    if wh:
+        i2v_params["_force_video_wh"] = wh
+
+    await progress_cb(
+        stage="generating",
+        message="Generando continuación (I2V)...",
+        progress=12,
+    )
+    result = await _generate_comfyui("i2v", i2v_params, progress_cb)
+
+    new_url = (result.get("video_url") or "").strip()
+    if not new_url:
+        raise RuntimeError("Extend: el motor I2V no devolvió vídeo")
+
+    await progress_cb(
+        stage="merging",
+        message="Uniendo clip original y continuación...",
+        progress=92,
+    )
+    work_dir = Path(video_path).parent
+    cont_path = work_dir / f"_extend_cont_{uuid.uuid4().hex}.mp4"
+    await _fetch_media_url_to_file(new_url, cont_path)
+
+    out_path = work_dir / f"_extend_out_{uuid.uuid4().hex}.mp4"
+    _concat_videos_ffmpeg(video_path, str(cont_path), str(out_path))
+
+    for tmp in (cont_path, Path(last_frame)):
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    meta = dict(result.get("meta") or {})
+    meta["extend_method"] = "i2v_last_frame_concat"
+    return {"video_url": str(out_path), "meta": meta}
+
+
 async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
     base = config.comfyui_url
     if not base:
         raise RuntimeError("COMFYUI_URL no configurado")
+
+    if job_type == "extend":
+        return await _generate_extend_via_i2v(params, progress_cb)
 
     # Para flux_image: selector automático de workflow según referencias y LoRA
     if job_type == "flux_image":
@@ -688,6 +832,9 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             uploaded = await _comfy_upload_image(cli, base, params["image_path"])
             _inject_source_image(workflow, uploaded)
         if job_type == "extend" and params.get("video_path"):
+            wh = _probe_video_dimensions(params["video_path"])
+            if wh:
+                params["_force_video_wh"] = wh
             await progress_cb(stage="uploading", message="Subiendo video a ComfyUI...", progress=10)
             uploaded = await _comfy_upload_image(cli, base, params["video_path"])
             _inject_video(workflow, uploaded)
@@ -774,7 +921,7 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
 
         # 4. Poll history
         # I2V VAE decode can be slow on consumer GPUs (49 frames ≈ 20-30 min)
-        max_attempts = 1350 if job_type == "i2v" else 360  # 45 min / 12 min
+        max_attempts = 1350 if job_type in ("i2v", "t2v", "extend") else 360  # 45 min video / 12 min otros
         last_pct = 15
         for attempt in range(max_attempts):
             await asyncio.sleep(2)
@@ -920,7 +1067,31 @@ def _pick_diffusion_model(diffusion_models: list[str], role: str, params: dict) 
 
 
 async def _comfy_upload_image(cli: httpx.AsyncClient, base: str, local_path: str) -> str:
-    fname = Path(local_path).name
+    """Sube imagen o vídeo al directorio input/ de ComfyUI."""
+    src = Path(local_path)
+    if not src.is_file():
+        raise FileNotFoundError(f"Archivo no encontrado: {local_path}")
+    if src.stat().st_size < 256:
+        raise ValueError(
+            f"Archivo demasiado pequeño ({src.stat().st_size} bytes): {src.name}. "
+            "Sube un vídeo/imagen válido."
+        )
+    fname = src.name
+    suffix = src.suffix.lower()
+    is_video = suffix in {".mp4", ".webm", ".mov", ".avi", ".mkv", ".m4v", ".gif"}
+
+    # Vídeos: copia directa a input/ (más fiable que upload/image para OpenCV)
+    if is_video:
+        import shutil
+        comfy_input = Path(base.replace("http://127.0.0.1:8188", "").replace("http://localhost:8188", ""))
+        # Resolver ruta input de ComfyUI desde env o ruta portable por defecto
+        input_dir = Path(os.environ.get("COMFYUI_INPUT_DIR", r"D:\ComfyUI_Portable\ComfyUI\input"))
+        if not input_dir.is_dir():
+            input_dir = Path(__file__).resolve().parents[2] / "ComfyUI" / "input"
+        dest = input_dir / fname
+        shutil.copy2(src, dest)
+        return fname
+
     with open(local_path, "rb") as fh:
         files = {"image": (fname, fh, "application/octet-stream")}
         data = {"overwrite": "true"}
@@ -1109,11 +1280,56 @@ def _inject_prompts(workflow: dict, prompts: list[str]) -> None:
                 node["inputs"]["text"] = full
 
 
+def _probe_video_dimensions(path: str) -> tuple[int, int] | None:
+    """Lee ancho/alto del vídeo para alinear VACE + LoadVideo en extend."""
+    import subprocess
+
+    try:
+        import cv2
+        cap = cv2.VideoCapture(path)
+        w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
+        h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+        cap.release()
+        if w > 0 and h > 0:
+            return ((w // 16) * 16, (h // 16) * 16)
+    except Exception:
+        pass
+    try:
+        r = subprocess.run(
+            [
+                "ffprobe", "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=width,height", "-of", "json", path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if r.returncode == 0:
+            data = json.loads(r.stdout)
+            streams = data.get("streams") or []
+            if streams:
+                w = int(streams[0].get("width") or 0)
+                h = int(streams[0].get("height") or 0)
+                if w > 0 and h > 0:
+                    return ((w // 16) * 16, (h // 16) * 16)
+    except Exception:
+        logger.debug("ffprobe no disponible para %s", path)
+    return (832, 480)
+
+
 def _inject_resolution(workflow: dict, params: dict) -> None:
     """Map UI resolution (384/512/720/1024) to width/height honouring aspect ratio.
 
     Wan 2.2 native is 832x480 (16:9). We snap to multiples of 16.
     """
+    forced = params.get("_force_video_wh")
+    # Extend: VACE + VAE tiled encoding are stable at Wan 5B native (832×480).
+    if params.get("job_type") == "extend":
+        w, h = 832, 480
+    elif forced and len(forced) == 2:
+        w, h = int(forced[0]), int(forced[1])
+    else:
+        w = h = 0
     ar = params.get("aspect_ratio", "16:9")
     short_side = int(params.get("resolution", 480))
     # Wan's 5B native is 480p; we clamp the short side accordingly
@@ -1130,16 +1346,16 @@ def _inject_resolution(workflow: dict, params: dict) -> None:
         "4:3":   (4, 3),
         "auto":  (16, 9),
     }
-    rw, rh = ratio_map.get(ar, (16, 9))
-    if rw >= rh:
-        h = short_side
-        w = int(round(short_side * rw / rh))
-    else:
-        w = short_side
-        h = int(round(short_side * rh / rw))
-    # Snap to /16
-    w = (w // 16) * 16
-    h = (h // 16) * 16
+    if not w or not h:
+        rw, rh = ratio_map.get(ar, (16, 9))
+        if rw >= rh:
+            h = short_side
+            w = int(round(short_side * rw / rh))
+        else:
+            w = short_side
+            h = int(round(short_side * rh / rw))
+        w = (w // 16) * 16
+        h = (h // 16) * 16
 
     # Sculptor = image inpaint, always 1 frame — don't override num_frames
     is_sculptor = params.get("job_type") == "sculptor" or params.get("_sculptor_mode")
@@ -1163,6 +1379,26 @@ def _inject_resolution(workflow: dict, params: dict) -> None:
                 inp["generation_width"] = w
             if "generation_height" in inp and not isinstance(inp["generation_height"], list):
                 inp["generation_height"] = h
+
+    # Extend: VHS_LoadVideo debe usar las mismas dimensiones que WanVideoVACEEncode
+    if params.get("job_type") == "extend":
+        vace_wh = None
+        for node in workflow.values():
+            if isinstance(node, dict) and node.get("class_type") == "WanVideoVACEEncode":
+                inp = node.get("inputs", {})
+                vw, vh = inp.get("width"), inp.get("height")
+                if isinstance(vw, int) and isinstance(vh, int):
+                    vace_wh = (vw, vh)
+                    break
+        if vace_wh:
+            for node in workflow.values():
+                if isinstance(node, dict) and node.get("class_type") == "VHS_LoadVideo":
+                    inp = node.setdefault("inputs", {})
+                    inp["custom_width"] = vace_wh[0]
+                    inp["custom_height"] = vace_wh[1]
+                    if "frame_load_cap" in inp:
+                        nf = num_frames
+                        inp["frame_load_cap"] = nf
 
 
 def _inject_model(workflow: dict, params: dict, models: dict) -> None:

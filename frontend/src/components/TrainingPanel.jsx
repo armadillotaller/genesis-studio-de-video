@@ -9,6 +9,7 @@ import {
     GraduationCap,
     UserCircle,
     FolderInput,
+    Play,
 } from "lucide-react";
 import ModelPicker from "./ModelPicker";
 
@@ -141,18 +142,25 @@ export default function TrainingPanel({ onError }) {
 
     return (
         <div className="g2-training" data-testid="training-panel">
-            <div className="g2-training__intro">
-                <div className="g2-training__icon">
-                    <GraduationCap size={28} strokeWidth={1.6} />
+            {/* ── Hero band ──────────────────────────────────────────── */}
+            <div className="studio-hero-band training-hero">
+                <div className="studio-hero-band__img">
+                    <img src="/examples/example_training.jpg" alt="Entrenar LoRA" loading="lazy" />
                 </div>
-                <div>
-                    <h3 className="g2-training__title">Entrenamiento LoRA (local)</h3>
-                    <p className="g2-training__lead">
-                        <strong>No reinventamos</strong> el entrenador: Kohya / sd-scripts en tu GPU. Génesis puede{" "}
-                        <strong>preparar captions</strong>, <strong>renombrar carpetas</strong> al estilo <code className="pz-code">50_concepto</code> y, si configuras{" "}
-                        <code className="pz-code">GENESIS_SD_SCRIPTS_DIR</code>, <strong>lanzar</strong>{" "}
-                        <code className="pz-code">train_network.py</code>. Los controles de abajo se sincronizan con <strong>Imagen → Vídeo</strong> y <strong>Texto → Vídeo</strong>.
+                <div className="studio-hero-band__body">
+                    <span className="studio-hero-band__eyebrow">Kohya · sd-scripts · GPU local</span>
+                    <h2 className="studio-hero-band__title">Entrenar LoRA</h2>
+                    <p className="studio-hero-band__desc">
+                        Entrena un LoRA personalizado con tus propias imágenes usando Kohya / sd-scripts en tu GPU.
+                        Génesis prepara las captions, organiza las carpetas y lanza el entrenamiento.
+                        El LoRA resultante se usa directamente en generación de imagen y vídeo.
                     </p>
+                    <div className="studio-steps studio-steps--row">
+                        <div className="studio-step"><div className="studio-step__n">1</div><div className="studio-step__t">Sube tus fotos</div></div>
+                        <div className="studio-step"><div className="studio-step__n">2</div><div className="studio-step__t">Prepara dataset</div></div>
+                        <div className="studio-step"><div className="studio-step__n">3</div><div className="studio-step__t">Lanza Kohya</div></div>
+                        <div className="studio-step"><div className="studio-step__n">4</div><div className="studio-step__t">Usa en generación</div></div>
+                    </div>
                 </div>
             </div>
 

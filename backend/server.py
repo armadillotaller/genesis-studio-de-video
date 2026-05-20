@@ -2084,6 +2084,15 @@ async def generate_extend(req: GenerateExtendRequest, background: BackgroundTask
     await _reload_engine_from_db()
     params = lora_params.merge_lora_params(req.model_dump())
     params["video_path"] = _abs_path_from_url(req.video_url)
+    vp = Path(params["video_path"])
+    if not vp.is_file():
+        raise HTTPException(400, "Vídeo de entrada no encontrado. Sube un clip válido primero.")
+    if vp.stat().st_size < 1024:
+        raise HTTPException(
+            400,
+            f"El archivo de vídeo parece inválido o vacío ({vp.stat().st_size} bytes). "
+            "Usa un MP4 real desde Historial o sube de nuevo.",
+        )
     job = await _create_job("extend", req.prompt, params)
     background.add_task(_run_generation, job["id"], "extend", params)
     return JobOut(**job)

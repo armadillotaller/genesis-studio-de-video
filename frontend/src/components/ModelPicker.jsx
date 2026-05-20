@@ -3,6 +3,45 @@ import { api, loraPreviewUrl } from "../lib/api";
 import { X, Search, Sparkles, Box, ChevronRight, Lock, ShoppingBag } from "lucide-react";
 import LoraMarketplace from "./LoraMarketplace";
 
+const CATEGORY_ORDER = [
+    "fotografía/realismo",
+    "retrato/personaje",
+    "pose/cuerpo",
+    "estilos artísticos",
+    "ilustración/arte",
+    "concept art",
+    "acuarela",
+    "tinta/grabado",
+    "anime/manga",
+    "iluminación",
+    "entornos",
+    "efectos",
+    "técnica/calidad",
+    "otros",
+    "adulto",
+    "sin clasificar",
+];
+
+const CATEGORY_LABELS = {
+    "fotografía/realismo": "Fotografía · Realismo",
+    "retrato/personaje": "Retrato · Personaje",
+    "pose/cuerpo": "Pose · Anatomía",
+    "estilos artísticos": "Estilos Artísticos",
+    "ilustración/arte": "Ilustración · Arte",
+    "concept art": "Concept Art",
+    "acuarela": "Acuarela",
+    "tinta/grabado": "Tinta · Grabado",
+    "anime/manga": "Anime · Manga",
+    "iluminación": "Iluminación",
+    "entornos": "Entornos",
+    "efectos": "Efectos",
+    "técnica/calidad": "Técnica · Calidad",
+    "otros": "Otros",
+    "adulto": "Adulto (SFW+)",
+    "sin clasificar": "Sin clasificar",
+    "_explicit": "🔞 Contenido Explícito (NSFW)",
+};
+
 /**
  * ModelPicker — generic picker for any ComfyUI model list.
  *
@@ -73,46 +112,6 @@ export default function ModelPicker({
 
     const splitExplicit = kind === "loras" && richMetadata && loraSplitExplicit;
 
-    // ---------- Agrupación por categoría ----------
-    const CATEGORY_ORDER = [
-        "fotografía/realismo",
-        "retrato/personaje",
-        "pose/cuerpo",
-        "estilos artísticos",
-        "ilustración/arte",
-        "concept art",
-        "acuarela",
-        "tinta/grabado",
-        "anime/manga",
-        "iluminación",
-        "entornos",
-        "efectos",
-        "técnica/calidad",
-        "otros",
-        "adulto",
-        "sin clasificar",
-    ];
-
-    const CATEGORY_LABELS = {
-        "fotografía/realismo": "Fotografía · Realismo",
-        "retrato/personaje": "Retrato · Personaje",
-        "pose/cuerpo": "Pose · Anatomía",
-        "estilos artísticos": "Estilos Artísticos",
-        "ilustración/arte": "Ilustración · Arte",
-        "concept art": "Concept Art",
-        "acuarela": "Acuarela",
-        "tinta/grabado": "Tinta · Grabado",
-        "anime/manga": "Anime · Manga",
-        "iluminación": "Iluminación",
-        "entornos": "Entornos",
-        "efectos": "Efectos",
-        "técnica/calidad": "Técnica · Calidad",
-        "otros": "Otros",
-        "adulto": "Adulto (SFW+)",
-        "sin clasificar": "Sin clasificar",
-        "_explicit": "🔞 Contenido Explícito (NSFW)",
-    };
-
     const grouped = useMemo(() => {
         const q = query.trim().toLowerCase();
         const matchFn = (fn) => {
@@ -160,23 +159,29 @@ export default function ModelPicker({
         setOpenCats(prev => ({ ...prev, [cat]: !prev[cat] }));
     };
 
-    // Abrir primera categoría por defecto cuando se abre el dropdown
     useEffect(() => {
-        if (open && sortedCats.length > 0 && Object.keys(openCats).length === 0) {
-            const firstNonExplicit = sortedCats.find(c => c !== "_explicit");
-            if (firstNonExplicit) setOpenCats({ [firstNonExplicit]: true });
+        if (!open) {
+            setQuery("");
+            return;
         }
-        if (!open) setQuery("");
-    }, [open]);
+        setOpenCats((prev) => {
+            if (Object.keys(prev).length > 0) return prev;
+            const firstNonExplicit = sortedCats.find((c) => c !== "_explicit");
+            if (!firstNonExplicit) return prev;
+            return { [firstNonExplicit]: true };
+        });
+    }, [open, sortedCats]);
 
-    // Si hay búsqueda activa, expandir todas las categorías
     useEffect(() => {
-        if (query.trim()) {
+        if (!query.trim()) return;
+        setOpenCats(() => {
             const all = {};
-            sortedCats.forEach(c => { all[c] = true; });
-            setOpenCats(all);
-        }
-    }, [query]);
+            sortedCats.forEach((c) => {
+                all[c] = true;
+            });
+            return all;
+        });
+    }, [query, sortedCats]);
 
     const labelFor = (fn) => {
         const m = loraMeta[fn];

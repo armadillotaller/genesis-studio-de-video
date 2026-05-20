@@ -81,6 +81,16 @@ const STYLE_PRESET_GROUPS = [
             { id: "illus_nordic_folk_winter", label: "Nórdico invierno", color: "#4f46e5", prompt_key: "illus_nordic_folk_winter" },
         ],
     },
+    {
+        label: "Nórdico Moderno",
+        presets: [
+            { id: "nordic_inge_schuster",   label: "Inge Schuster",    color: "#be185d", prompt_key: "nordic_inge_schuster" },
+            { id: "nordic_stina_wirsen",   label: "Stina Wirsén",     color: "#dc2626", prompt_key: "nordic_stina_wirsen" },
+            { id: "nordic_rolf_lidberg",   label: "Rolf Lidberg",     color: "#92400e", prompt_key: "nordic_rolf_lidberg" },
+            { id: "nordic_mats_gustafson", label: "Mats Gustafson",   color: "#374151", prompt_key: "nordic_mats_gustafson" },
+            { id: "nordic_lars_elling",    label: "Lars Elling",      color: "#1e40af", prompt_key: "nordic_lars_elling" },
+        ],
+    },
 ];
 
 // Flat list para lógica interna
@@ -385,7 +395,7 @@ export default function CrearFotografiaPanel({ onSubmit, submitting = false, eng
     const totalRefs = subjectRefs.length + poseRefs.length + locationRefs.length + styleRefs.length;
 
     return (
-        <div className="space-y-5" data-testid="crear-foto-panel">
+        <div className="space-y-5 cf-panel cf-panel--studio" data-testid="crear-foto-panel">
 
             {/* Cabecera */}
             <div className="flex items-start justify-between gap-3">
@@ -476,9 +486,9 @@ export default function CrearFotografiaPanel({ onSubmit, submitting = false, eng
             <div>
                 <label className="label mb-1 block">Prompt o relato</label>
                 <textarea
-                    className="input"
-                    rows={4}
-                    placeholder="Describe la escena, el personaje, el ambiente, la luz… Puedes escribir un relato largo o un prompt corto."
+                    className="input cf-prompt-hero"
+                    rows={5}
+                    placeholder="Describe la escena, el personaje, el ambiente, la luz… Cuanto más detalle, mejor el resultado."
                     value={narrative}
                     onChange={e => setNarrative(e.target.value)}
                     data-testid="foto-narrative"

@@ -808,6 +808,12 @@ html.dark .g2-preset__icon { color: var(--accent); }
 .g2-preset--t3 .g2-preset__icon { background: rgba(245, 158, 11, .14);  color: #b45309; }
 .g2-preset--t4 .g2-preset__icon { background: rgba(14, 165, 233, .12);  color: #0369a1; }
 .g2-preset--t5 .g2-preset__icon { background: rgba(168, 85, 247, .12);  color: #6b21a8; }
+/* tone 6 – Blue Ink / Cianotipia */
+.g2-preset--t6 .g2-preset__icon { background: rgba(29, 78, 216, .12);   color: #1d4ed8; }
+/* tone 7 – Folk Nórdico */
+.g2-preset--t7 .g2-preset__icon { background: rgba(3, 105, 161, .12);   color: #0369a1; }
+/* tone 8 – Nórdico Moderno */
+.g2-preset--t8 .g2-preset__icon { background: rgba(190, 24, 93, .10);   color: #9f1239; }
 
 /* Tool card */
 .g2-tool {

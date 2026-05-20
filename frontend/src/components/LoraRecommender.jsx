@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { api, loraPreviewUrl } from "../lib/api";
 import { Sparkles, RefreshCw, X, ChevronDown, Check, Wand2 } from "lucide-react";
 import ModelPicker from "./ModelPicker";
@@ -33,16 +33,7 @@ export default function LoraRecommender({
     const [userOverride, setUserOverride] = useState(false); // el usuario cambió manualmente
     const debounceRef = useRef(null);
 
-    // Dispara recomendación con debounce al cambiar inputs
-    useEffect(() => {
-        clearTimeout(debounceRef.current);
-        debounceRef.current = setTimeout(() => {
-            fetchRec();
-        }, 600);
-        return () => clearTimeout(debounceRef.current);
-    }, [prompt, stylePreset, paintingStylePrompt, colorMode, hasSubjectRefs]);
-
-    async function fetchRec() {
+    const fetchRec = useCallback(async () => {
         if (!prompt.trim() && !stylePreset && !paintingStylePrompt) {
             setRec(null);
             return;
@@ -58,7 +49,6 @@ export default function LoraRecommender({
                 max_alternatives: 5,
             });
             setRec(r.data);
-            // Auto-aplicar si el usuario no ha hecho override manual
             if (!userOverride && r.data.recommended) {
                 onChange?.(r.data.recommended.filename);
                 onStrengthChange?.(r.data.recommended.strength);
@@ -68,7 +58,24 @@ export default function LoraRecommender({
         } finally {
             setLoading(false);
         }
-    }
+    }, [
+        prompt,
+        stylePreset,
+        paintingStylePrompt,
+        colorMode,
+        hasSubjectRefs,
+        userOverride,
+        onChange,
+        onStrengthChange,
+    ]);
+
+    useEffect(() => {
+        clearTimeout(debounceRef.current);
+        debounceRef.current = setTimeout(() => {
+            fetchRec();
+        }, 600);
+        return () => clearTimeout(debounceRef.current);
+    }, [prompt, stylePreset, paintingStylePrompt, colorMode, hasSubjectRefs, fetchRec]);
 
     function applyLora(filename, str) {
         onChange?.(filename);
