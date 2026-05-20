@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, absUrl, formatAxiosDetail } from "../lib/api";
 import { Camera, Image as ImageIcon, Loader2, RefreshCw, Upload } from "lucide-react";
+import ExampleStrip from "./studio/ExampleStrip";
+import { CAMERA_EXAMPLES, MODULE_HERO } from "../lib/moduleExamples";
 
 const ENGINES = [
     { id: "mock", label: "Mock (sin red, salida simulada)" },
@@ -150,7 +152,7 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
     const warnBanner = useMemo(() => {
         const mode = (engineMode || status?.engine_mode || "mock").toLowerCase();
         if (mode === "mock") {
-            return "Motor en modo mock: PNG de aviso + JSON de metadatos; no hay llamada a proveedor externo.";
+            return "Modo demostración: genera una vista simulada para probar el flujo. Conecta fal/Replicate cuando esté configurado.";
         }
         if (mode === "fal" || mode === "replicate" || mode === "custom_endpoint") {
             return "Proveedor externo: el job terminará en «necesita configuración» hasta que se implemente el cliente HTTP (sin modelo local).";
@@ -165,171 +167,195 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
     }, [engineMode, status, comfyConnected]);
 
     return (
-        <div className="camera-ia space-y-5" data-testid="camera-angle-panel">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h2 className="text-lg font-semibold flex items-center gap-2">
-                        <Camera size={20} /> Cámara IA · Multiángulo
-                    </h2>
-                    <p className="text-sm mt-1" style={{ color: "var(--text-muted)" }}>
-                        Foto multiángulo vía proveedor externo (fal / Replicate / endpoint). Sin Qwen local ni pesos gigantes: mock funcional
-                        hoy; ComfyUI solo como opción legacy.
-                    </p>
-                </div>
-                <button type="button" className="btn btn-ghost" onClick={() => { refreshMeta(); refreshResults(); }}>
-                    <RefreshCw size={14} /> Refrescar
-                </button>
+        <div className="gs-panel" data-testid="camera-angle-panel">
+
+            {/* ── Dropzone / imagen de entrada ──────────────────── */}
+            <div className="gs-upload-area">
+                <label className="gs-dropzone" style={{ cursor: busy ? "wait" : "pointer" }}>
+                    {imageUrl ? (
+                        <div className="gs-thumb" style={{ position: "relative", width: "auto", height: "260px" }}>
+                            <img
+                                src={absUrl(imageUrl)}
+                                alt="Imagen seleccionada"
+                                style={{ width: "auto", maxWidth: "100%", height: "100%", objectFit: "contain", borderRadius: 10 }}
+                            />
+                            <button
+                                type="button"
+                                onClick={(e) => { e.preventDefault(); setImageUrl(""); setCharacterId(""); }}
+                                style={{ position: "absolute", top: 8, right: 8, background: "rgba(0,0,0,.5)", border: "none", borderRadius: 6, color: "#fff", padding: "4px 8px", cursor: "pointer", fontSize: "0.75rem" }}
+                            >
+                                Quitar
+                            </button>
+                        </div>
+                    ) : (
+                        <>
+                            <Camera size={36} style={{ color: "#94a3b8" }} />
+                            <span style={{ fontWeight: 700, fontSize: "1.0625rem" }}>
+                                {busy ? "Subiendo…" : "Sube una imagen"}
+                            </span>
+                            <span style={{ fontSize: "0.875rem", color: "#94a3b8" }}>
+                                Arrastra o haz clic · JPG, PNG, WebP
+                            </span>
+                        </>
+                    )}
+                    <input type="file" accept="image/*" className="hidden" disabled={busy} onChange={handleUpload} />
+                </label>
+
+                {/* Recientes como chips */}
+                {recentJobs.length > 0 && (
+                    <div className="gs-chips" style={{ marginTop: "0.5rem" }}>
+                        <span className="gs-label" style={{ marginBottom: 0, fontSize: "0.8rem" }}>Recientes:</span>
+                        {recentJobs.slice(0, 8).map((j) => (
+                            <button
+                                key={j.id}
+                                type="button"
+                                className={`gs-chip${imageUrl === j.thumbnail_url ? " gs-chip--on" : ""}`}
+                                onClick={() => setImageUrl(j.thumbnail_url)}
+                            >
+                                <ImageIcon size={11} /> {(j.prompt || j.id).slice(0, 18)}
+                            </button>
+                        ))}
+                    </div>
+                )}
             </div>
 
+            {/* ── Aviso de motor ──────────────────────────────────── */}
             {warnBanner && (
-                <div className="text-sm p-3 rounded border" style={{ borderColor: "var(--warn, #b45309)", background: "rgba(180,83,9,0.08)" }}>
+                <div style={{ fontSize: "0.875rem", padding: "0.75rem 1rem", borderRadius: 10, borderLeft: "3px solid #b45309", background: "rgba(180,83,9,0.08)", color: "#92400e" }}>
                     {warnBanner}
                 </div>
             )}
 
-            <div className="grid gap-4 md:grid-cols-2">
-                <section className="char-panel space-y-3">
-                    <div className="label">Entrada</div>
-                    <div className="flex flex-wrap gap-2">
-                        <label className="btn btn-primary cursor-pointer">
-                            <Upload size={14} /> Subir imagen
-                            <input type="file" accept="image/*" className="hidden" disabled={busy} onChange={handleUpload} />
-                        </label>
-                    </div>
-                    {imageUrl ? (
-                        <div className="mt-2">
-                            <img src={absUrl(imageUrl)} alt="" className="max-h-48 rounded border object-contain" style={{ borderColor: "var(--border)" }} />
-                            <p className="text-xs mt-1 font-mono break-all" style={{ color: "var(--text-muted)" }}>{imageUrl}</p>
-                        </div>
-                    ) : null}
+            {/* ── Control bar ─────────────────────────────────────── */}
+            <div className="gs-ctrl-bar">
+                <div className="gs-ctrl-group">
+                    <span className="gs-label">Ángulo</span>
+                    <select className="gs-select" value={presetId} onChange={(e) => setPresetId(e.target.value)}>
+                        {presets.map((p) => (
+                            <option key={p.id} value={p.id}>{p.label}</option>
+                        ))}
+                    </select>
+                </div>
 
-                    <div>
-                        <div className="label mt-2">Personaje (opcional)</div>
-                        <select
-                            className="select mt-1 w-full"
-                            value={characterId}
-                            onChange={(e) => {
-                                const id = e.target.value;
-                                setCharacterId(id);
-                                const c = characters.find((x) => x.id === id);
-                                if (c?.image_urls?.[0]) setImageUrl(c.image_urls[0]);
-                            }}
-                        >
-                            <option value="">— Ninguno —</option>
-                            {characters.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                    {c.name}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
+                <div className="gs-ctrl-sep" />
 
-                    <div>
-                        <div className="label mt-2">Recientes (FLUX)</div>
-                        <div className="flex flex-wrap gap-2 mt-1">
-                            {recentJobs.map((j) => (
-                                <button
-                                    key={j.id}
-                                    type="button"
-                                    className="g2-chip-action"
-                                    onClick={() => setImageUrl(j.thumbnail_url)}
-                                >
-                                    <ImageIcon size={12} /> {(j.prompt || j.id).slice(0, 20)}…
-                                </button>
-                            ))}
-                            {!recentJobs.length ? <span className="text-xs" style={{ color: "var(--text-muted)" }}>Sin imágenes FLUX recientes.</span> : null}
-                        </div>
+                <div className="gs-ctrl-group">
+                    <span className="gs-label">Encuadre</span>
+                    <div className="gs-chips">
+                        {framingOpts.map((f) => (
+                            <button
+                                key={f}
+                                type="button"
+                                className={`gs-chip${framing === f ? " gs-chip--on" : ""}`}
+                                onClick={() => setFraming(f)}
+                            >
+                                {f}
+                            </button>
+                        ))}
                     </div>
-                </section>
+                </div>
 
-                <section className="char-panel space-y-3">
-                    <div>
-                        <div className="label">Preset de cámara</div>
-                        <select className="select mt-1 w-full" value={presetId} onChange={(e) => setPresetId(e.target.value)}>
-                            {presets.map((p) => (
-                                <option key={p.id} value={p.id}>{p.label}</option>
-                            ))}
-                        </select>
-                    </div>
-                    <div>
-                        <div className="label">Encuadre / distancia</div>
-                        <select className="select mt-1 w-full" value={framing} onChange={(e) => setFraming(e.target.value)}>
-                            {framingOpts.map((f) => (
-                                <option key={f} value={f}>{f}</option>
-                            ))}
-                        </select>
-                    </div>
-                    <div>
-                        <div className="label">Motor (opcional: por defecto env)</div>
-                        <select className="select mt-1 w-full" value={engineMode} onChange={(e) => setEngineMode(e.target.value)}>
+                <div className="gs-ctrl-sep" />
+
+                <div className="gs-ctrl-group">
+                    <span className="gs-label">Personaje</span>
+                    <select
+                        className="gs-select"
+                        value={characterId}
+                        onChange={(e) => {
+                            const id = e.target.value;
+                            setCharacterId(id);
+                            const c = characters.find((x) => x.id === id);
+                            if (c?.image_urls?.[0]) setImageUrl(c.image_urls[0]);
+                        }}
+                    >
+                        <option value="">— Ninguno —</option>
+                        {characters.map((c) => (
+                            <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                    </select>
+                </div>
+            </div>
+
+            {/* ── Avanzado colapsado ──────────────────────────────── */}
+            <details className="gs-adv">
+                <summary className="gs-adv__toggle">Motor avanzado</summary>
+                <div className="gs-adv__body">
+                    <div className="gs-ctrl-group">
+                        <span className="gs-label">Motor</span>
+                        <select className="gs-select" value={engineMode} onChange={(e) => setEngineMode(e.target.value)}>
                             <option value="">(predeterminado del servidor)</option>
                             {ENGINES.map((m) => (
                                 <option key={m.id} value={m.id}>{m.label}</option>
                             ))}
                         </select>
                     </div>
-                    <button type="button" className="btn btn-primary w-full mt-2" disabled={busy} onClick={runGenerate}>
-                        {busy ? <Loader2 className="animate-spin inline" size={16} /> : null} Generar
-                    </button>
-                </section>
-            </div>
-
-            {activeJob ? (
-                <section className="char-panel space-y-2">
-                    <div className="label">Job activo</div>
-                    <p className="text-sm font-mono">id: {activeJob.id} · estado: <strong>{activeJob.status}</strong></p>
-                    {activeJob.error_message ? <p className="text-sm text-red-600">{activeJob.error_message}</p> : null}
-                    {activeJob.result_urls?.length ? (
-                        <div className="flex flex-wrap gap-2">
-                            {activeJob.result_urls.map((u) => (
-                                <a key={u} href={absUrl(u)} target="_blank" rel="noreferrer" className="block">
-                                    <img src={absUrl(u)} alt="" className="h-40 rounded border" style={{ borderColor: "var(--border)" }} />
-                                </a>
-                            ))}
-                        </div>
-                    ) : null}
-                    {activeJob.status === "completed" && activeJob.result_urls?.length ? (
-                        <div className="flex flex-wrap gap-2">
-                            {activeJob.result_urls.map((u) => (
-                                <a
-                                    key={`dl-${u}`}
-                                    href={absUrl(u)}
-                                    download
-                                    className="btn btn-ghost"
-                                >
-                                    Descargar resultado
-                                </a>
-                            ))}
-                        </div>
-                    ) : null}
-                    {activeJob.status === "completed" && characterId ? (
-                        <button type="button" className="btn btn-ghost" disabled={busy} onClick={attachToCharacter}>
-                            Asociar a ficha del personaje
-                        </button>
-                    ) : null}
-                </section>
-            ) : null}
-
-            <section className="char-panel space-y-2">
-                <div className="label">Resultados recientes</div>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {results.map((j) => (
-                        <div key={j.id} className="rounded border p-2 text-xs" style={{ borderColor: "var(--border)" }}>
-                            <div className="font-mono truncate">{j.id}</div>
-                            <div>{j.status} · {j.preset_id}</div>
-                            {(j.result_urls || []).map((u) => (
-                                <img key={u} src={absUrl(u)} alt="" className="mt-2 w-full rounded object-cover max-h-32" />
-                            ))}
-                        </div>
-                    ))}
-                    {!results.length ? <span style={{ color: "var(--text-muted)" }}>Aún no hay jobs.</span> : null}
+                    <p style={{ fontSize: "0.75rem", color: "#64748b", marginTop: "0.5rem" }}>
+                        Variables: <code>CAMERA_ENGINE_MODE</code>, <code>CAMERA_PROVIDER_URL</code>, <code>CAMERA_PROVIDER_TOKEN</code>
+                    </p>
                 </div>
-            </section>
+            </details>
 
-            <section className="text-xs space-y-1 p-3 rounded" style={{ background: "var(--surface-2)", color: "var(--text-muted)" }}>
-                <div><strong>Proveedor externo:</strong> variables <code>CAMERA_ENGINE_MODE</code>, <code>CAMERA_PROVIDER_URL</code>, <code>CAMERA_PROVIDER_TOKEN</code>, <code>CAMERA_WEBHOOK_PUBLIC_BASE_URL</code> (imagen pública para APIs que exijan URL).</div>
-                <div><strong>ComfyUI (legacy):</strong> solo si <code>CAMERA_ENGINE_MODE=comfyui</code>; workflow con <code>LoadImage</code> y <code>GENESIS_CAMERA_PROMPT</code> en <code>CAMERA_COMFYUI_WORKFLOW_PATH</code>.</div>
-            </section>
+            {/* ── Generar ─────────────────────────────────────────── */}
+            <button
+                type="button"
+                className="gs-generate"
+                disabled={busy || !imageUrl}
+                onClick={runGenerate}
+            >
+                {busy ? <Loader2 size={20} className="animate-spin" /> : <Camera size={20} />}
+                {busy ? "Generando nueva vista…" : "Generar vista de cámara"}
+            </button>
+
+            {/* ── Resultado activo ────────────────────────────────── */}
+            {activeJob && (
+                <div style={{ padding: "1rem", borderRadius: 12, background: "#f8fafc", border: "1px solid #e8eaf0" }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "0.75rem" }}>
+                        <span style={{ fontWeight: 700, fontSize: "0.875rem" }}>Job · {activeJob.status}</span>
+                        {activeJob.status === "completed" && characterId && (
+                            <button type="button" className="g2-btn g2-btn--ghost" style={{ fontSize: "0.8rem" }} disabled={busy} onClick={attachToCharacter}>
+                                Asociar a ficha
+                            </button>
+                        )}
+                    </div>
+                    {activeJob.error_message && (
+                        <p style={{ color: "#dc2626", fontSize: "0.875rem" }}>{activeJob.error_message}</p>
+                    )}
+                    {activeJob.result_urls?.length > 0 && (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
+                            {activeJob.result_urls.map((u) => (
+                                <a key={u} href={absUrl(u)} target="_blank" rel="noreferrer">
+                                    <img src={absUrl(u)} alt="" style={{ height: 200, borderRadius: 10, objectFit: "cover" }} />
+                                </a>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* ── Resultados recientes ────────────────────────────── */}
+            {results.length > 0 && (
+                <div>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "0.75rem" }}>
+                        <span style={{ fontWeight: 700, fontSize: "0.9375rem" }}>Resultados recientes</span>
+                        <button type="button" className="g2-btn g2-btn--ghost" style={{ fontSize: "0.8rem" }} onClick={() => { refreshMeta(); refreshResults(); }}>
+                            <RefreshCw size={13} /> Refrescar
+                        </button>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: "0.75rem" }}>
+                        {results.map((j) => (
+                            <div key={j.id} style={{ borderRadius: 12, overflow: "hidden", border: "1px solid #e8eaf0", background: "#fff" }}>
+                                {(j.result_urls || []).slice(0, 1).map((u) => (
+                                    <img key={u} src={absUrl(u)} alt="" style={{ width: "100%", aspectRatio: "4/3", objectFit: "cover" }} />
+                                ))}
+                                <div style={{ padding: "0.5rem 0.75rem", fontSize: "0.75rem", color: "#64748b" }}>
+                                    {j.preset_id} · {j.status}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

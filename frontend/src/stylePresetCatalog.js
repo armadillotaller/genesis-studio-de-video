@@ -351,6 +351,63 @@ export const ILLUSTRATION_PRESETS = [
         group: "nordic_folk",
         painters: ["Kay Nielsen", "Arthur Rackham (nordic mood)", "Jenni Tuominen"],
     },
+
+    /* ── Grupo Nórdico Moderno / Nordic Modern ────────────────────────────────
+       Ilustradores y artistas contemporáneos del norte de Europa.
+       Estilo reconocible en redes sociales y mercado editorial actual.
+       Referentes: Inge Löök (FI), Stina Wirsén (SE), Rolf Lidberg (SE),
+                   Mats Gustafson (SE), Lars Elling (NO)
+    ──────────────────────────────────────────────────────────────────────────── */
+    {
+        id: "nordic_inge_schuster",
+        title: "Inge Schuster",
+        desc: "Surrealismo nórdico · teal + rojo, ballenas, figuras, noche",
+        iconKey: "Layers",
+        tone: 8,
+        thumb: "/thumbnails/nordic_inge_schuster.jpg",
+        group: "nordic_modern",
+        painters: ["Inge Schuster"],
+    },
+    {
+        id: "nordic_stina_wirsen",
+        title: "Stina Wirsén",
+        desc: "Gráfica sueca · contorno bold, color plano, personajes pop",
+        iconKey: "Layers",
+        tone: 8,
+        thumb: "/thumbnails/nordic_stina_wirsen.jpg",
+        group: "nordic_modern",
+        painters: ["Stina Wirsén"],
+    },
+    {
+        id: "nordic_rolf_lidberg",
+        title: "Rolf Lidberg",
+        desc: "Gnomería sueca · tomtar, bosque otoñal, luz dorada",
+        iconKey: "Landmark",
+        tone: 8,
+        thumb: "/thumbnails/nordic_rolf_lidberg.jpg",
+        group: "nordic_modern",
+        painters: ["Rolf Lidberg"],
+    },
+    {
+        id: "nordic_mats_gustafson",
+        title: "Mats Gustafson",
+        desc: "Acuarela moda minimalista · figura, blanco, elegancia escandinava",
+        iconKey: "PenLine",
+        tone: 8,
+        thumb: "/thumbnails/nordic_mats_gustafson.jpg",
+        group: "nordic_modern",
+        painters: ["Mats Gustafson"],
+    },
+    {
+        id: "nordic_lars_elling",
+        title: "Lars Elling",
+        desc: "Figurativo noruego · interior, luz nordica, intimismo",
+        iconKey: "Layers",
+        tone: 8,
+        thumb: "/thumbnails/nordic_lars_elling.jpg",
+        group: "nordic_modern",
+        painters: ["Lars Elling"],
+    },
 ];
 
 /** Mapa carrusel histórico → ids Illustration Styles (Fooocus/Easy-Use). */
@@ -395,6 +452,12 @@ export const ILLUSTRATION_CAROUSEL_TO_STYLE = {
     illus_nordic_folk_ocean: "pencil_sketch",
     illus_nordic_folk_forest: "pencil_sketch",
     illus_nordic_folk_winter: "pencil_sketch",
+    /* Nordic Modern */
+    nordic_inge_schuster: "soft_paper_sketch",
+    nordic_stina_wirsen: "black_ink_drawing",
+    nordic_rolf_lidberg: "soft_paper_sketch",
+    nordic_mats_gustafson: "soft_paper_sketch",
+    nordic_lars_elling: "antique_illustration",
 };
 
 export const ILLUSTRATION_PROMPTS = {
@@ -477,4 +540,97 @@ export const ILLUSTRATION_PROMPTS = {
         "Scandinavian folk illustration, enchanted Nordic forest, woodland creatures (fox, hedgehog, owl, deer), mushrooms and moss, berry clusters and fern fronds, muted earthy palette (burnt sienna, forest green, cream, dusty ochre, birch white), flat areas of soft color, gentle naive linework, Tove Jansson and Elsa Beskow inspired, children's book warmth, intimate small-world scale, handpainted texture, no hard shadows, cozy autumnal mood",
     illus_nordic_folk_winter:
         "Scandinavian folk winter illustration, reindeer and birch trees in snow, Northern lights as soft color wash, small figures in traditional Nordic knitwear, muted cool palette (ice blue, white, charcoal, muted red accent, silver grey), flat graphic areas with delicate line detail, Kay Nielsen and Arthur Rackham inspired, folk pattern borders, handpainted texture, intimate greeting card scale, quiet and magical winter atmosphere",
+
+    /* ── Nórdico Moderno / Nordic Modern ────────────────────────────────────── */
+    nordic_inge_schuster:
+        "Digital art in the style of Inge Schuster Danish artist, deep teal-slate atmospheric background, single bold RED accent element (red coat, red bird, red fish, red door or red house), surreal scale inversion (giant whale floating in air, oversized fish as balloon), small contemplative figure dwarfed by the surreal world, painterly texture with visible brushwork, cracked aged surface, muted and desaturated tones everywhere EXCEPT the single vivid red accent, moonlit night scene or overcast Nordic sky, bare leafless trees silhouetted against grey-blue sky, flock of birds in distance, water reflections of old buildings, melancholic whimsical narrative, quiet poetic atmosphere, fairytale for adults mood",
+
+    nordic_stina_wirsen:
+        "Illustration in the style of Stina Wirsén Swedish graphic design, bold thick black outline, flat areas of coral orange, mustard yellow and soft grey on white background, playful characters with simple round shapes, joyful and direct Swedish children's illustration, graphic poster quality, limited 3-color palette, no gradients, strong silhouette, modern Scandinavian graphic sensibility, clean and confident linework, whimsical animal or child characters",
+
+    nordic_rolf_lidberg:
+        "Illustration in the style of Rolf Lidberg Swedish gnome art, a Scandinavian gnome (tomte) in an enchanted forest, highly detailed painterly technique, warm autumn palette of burnt orange, moss green, cream white and deep red, birch trees and fly agaric mushrooms, golden dappled light through foliage, extremely detailed forest floor with berries moss and leaves, magical Nordic folk atmosphere, oil painting texture, storybook warmth, intimate scale",
+
+    nordic_mats_gustafson:
+        "Illustration in the style of Mats Gustafson Swedish fashion watercolor, minimal elegant figure rendered with just a few sparse watercolor washes, extreme economy of line, sophisticated negative space, pale grey and dusty rose palette on white paper, fashion editorial aesthetic, translucent overlapping washes barely suggesting garment form, Swedish design minimalism, haute couture mood, no hard lines only fluid watercolor marks, graceful and restrained",
+
+    nordic_lars_elling:
+        "Painting in the style of Lars Elling Norwegian contemporary figurative art, interior domestic scene with two figures by a large window overlooking a Nordic fjord or grey sea, muted palette of grey-blue, warm beige and soft white, quiet contemplative atmosphere, painterly realistic technique with slightly dreamlike quality, diffused soft Nordic daylight, no strong contrast, intimate and slightly melancholic mood, oil on canvas texture, contemporary Norwegian art",
 };
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   ARTIST_STYLES — catálogo para el panel "Colecciones de Artista"
+   Cada entrada contiene prompt base, prompt de transferencia de estilo (img2style)
+   y sugerencias para guiar al usuario al crear sus propias colecciones.
+───────────────────────────────────────────────────────────────────────────── */
+export const ARTIST_STYLES = [
+    {
+        id: "inge_schuster",
+        name: "Inge Schuster",
+        origin: "Dinamarca",
+        tagline: "Surrealismo poético nórdico",
+        desc: "Imágenes oníricas con fondo teal-pizarra y un único acento rojo. Figuras solitarias, ballenas flotantes, pájaros, luna, arquitectura nórdica reflejada en agua. Arte digital contemporáneo con textura pictórica.",
+        thumb: "/thumbnails/nordic_inge_schuster.jpg",
+        accent: "#c41e3a",
+        bg: "#2a4a5e",
+        tags: ["surreal", "nórdico", "teal", "rojo", "noche", "luna"],
+        prompt_base:
+            "Inge Schuster style digital art, deep teal-slate atmospheric background, single bold RED accent element, surreal scale inversion, small contemplative figure, painterly cracked texture, muted desaturated palette with ONE vivid red element, moonlit overcast Nordic sky, bare leafless trees silhouetted, flock of distant birds, water reflections of old buildings, melancholic whimsical narrative, quiet poetic fairytale for adults",
+        prompt_img2style:
+            "Convert this image to Inge Schuster digital art style: replace background with deep teal-slate atmospheric tones, keep one main element as bold vivid RED, add painterly cracked aged texture, surreal dreamlike quality, Nordic melancholic mood, muted desaturated palette except for the single red accent, bare trees and distant birds, moonlit sky",
+        prompt_series_hint: "Mantén el fondo teal. Elige UN elemento (abrigo, pez, pájaro, puerta) y hazlo rojo vivo. Todo lo demás en grises-azules apagados.",
+        series_examples: [
+            "Niña con abrigo rojo mirando una ballena gris que flota en el cielo teal",
+            "Pescador viejo en barca, pez dorado rojo bajo el agua, edificios azul-gris al fondo",
+            "Mujer de espaldas con pájaro rojo en el hombro, luna llena, ciudad nórdica en niebla",
+            "Casa roja solitaria en un acantilado brumoso, luna, árboles desnudos, reflejo en agua",
+            "Figura con paraguas rojo en calle adoquinada, edificios teal, crescent moon, lluvia",
+        ],
+    },
+    {
+        id: "rita_cabellut",
+        name: "Rita Cabellut",
+        origin: "España / Países Bajos",
+        tagline: "Retratos fragmentados, piel y pintura",
+        desc: "Retratos de gran formato con técnica mixta: piel hiperrealista sobre la que se fragmenta, craquela y estalla la pintura. Impasto extremo, capas de color que se despegan como fresco antiguo. Intensidad emocional teatral.",
+        thumb: "/thumbnails/style_rita_cabellut.jpg",
+        accent: "#e85d04",
+        bg: "#1a1a2e",
+        tags: ["retrato", "expresionismo", "impasto", "fragmentado", "teatral"],
+        prompt_base:
+            "Rita Cabellut style mixed-media portrait, extreme close-up face, skin rendered hyperrealistically then overlaid with cracking fragmenting paint, heavy impasto brushstrokes peeling off like ancient fresco, paint drips and splashes across the face, areas of pure abstracted expressionist color breaking through realistic skin, dramatic theatrical chiaroscuro lighting, raw emotional intensity, oil-on-canvas large format museum quality, Spanish expressionist tradition meets contemporary mixed media",
+        prompt_img2style:
+            "Transform this portrait into Rita Cabellut mixed-media style: keep the face structure but overlay it with cracked fragmenting paint layers, add heavy impasto texture, paint drips and splashes, areas of the face dissolving into abstract expressionist brushstrokes, craquelure and peeling paint like aged fresco, dramatic lighting with deep shadows, raw emotional theatrical intensity",
+        prompt_series_hint: "Sube un retrato o busto. El modelo lo transformará: piel realista + capas de pintura fragmentada + impasto + goteos expresionistas.",
+        series_examples: [
+            "Rostro femenino con pintura azul cobalto desprendiéndose en escamas de la mejilla",
+            "Anciano con ojos intensos, frente cubierta de impasto rojo y negro, goteos dramáticos",
+            "Retrato de niño, mitad realista mitad pintura abstracta oro y ocre estallando",
+            "Perfil femenino, cabello convertido en pinceladas de carbón y bermellón",
+            "Figura masculina, cuerpo fragmentado en capas de blanco yeso y negro expresionista",
+        ],
+    },
+    {
+        id: "nordic_folk_ocean",
+        name: "Folk Nórdico Oceánico",
+        origin: "Escandinavia",
+        tagline: "Ilustración folk · niña, ballena, mar",
+        desc: "Ilustración escandinava plana y soñadora. Figuras orgánicas, paleta polvo nórdico (rosa empolvado, verde salvia, azul gris). Cuentos para adultos con criaturas marinas gigantes.",
+        thumb: "/thumbnails/illus_nordic_folk_ocean.jpg",
+        accent: "#4a9eba",
+        bg: "#f5ede4",
+        tags: ["folk", "nórdico", "ilustración", "oceano", "cuento"],
+        prompt_base: ILLUSTRATION_PROMPTS?.illus_nordic_folk_ocean || "Scandinavian folk illustration, whimsical dreamlike, muted Nordic palette, flat color areas, children's book aesthetic",
+        prompt_img2style:
+            "Transform this image into Scandinavian folk illustration style: flatten shapes into organic silhouettes, apply muted Nordic color palette (dusty rose, sage green, soft grey-blue, warm cream), add handpainted texture visible on cream paper, naive folk art simplicity, gentle overlapping shapes, no hard shadows, intimate tender mood",
+        prompt_series_hint: "Mantén la paleta polvo nórdico. Introduce un animal marino grande en contraste con una figura pequeña.",
+        series_examples: [
+            "Niña recoge conchas en la playa, ballena amistosa asoma del mar",
+            "Barco de papel en un cuenco de agua, pulpo curioso, paleta rosa-verde",
+            "Mujer en bote de remos, banco de peces luminosos bajo el agua",
+        ],
+    },
+];
+
+/** Mapa id → objeto para lookup rápido */
+export const ARTIST_STYLE_MAP = Object.fromEntries(ARTIST_STYLES.map(s => [s.id, s]));

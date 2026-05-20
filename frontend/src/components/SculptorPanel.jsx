@@ -343,15 +343,24 @@ export default function SculptorPanel({ onError, engineStatus }) {
 
     return (
         <div className="sculptor" data-testid="sculptor-panel">
-            <div className="sculptor__intro">
-                <Brush size={28} strokeWidth={1.6} />
-                <div>
-                    <h3 className="sculptor__title">Escultor de Cuerpo</h3>
-                    <p className="sculptor__lead">
-                        Pinta la máscara, vincula cada slider a un archivo <code className="pz-code">.safetensors</code> de ComfyUI
-                        (se guarda en <code className="pz-code">backend/data/sculptor_lora_bindings.json</code>).
-                        Los nombres legibles y previews vienen de <code className="pz-code">GENESIS_LORA_SCAN_DIRS</code>.
+            {/* ── Hero band ─────────────────────────────────────────── */}
+            <div className="studio-hero-band sculptor__hero">
+                <div className="studio-hero-band__img">
+                    <img src="/examples/example_sculptor.jpg" alt="Escultor" loading="lazy" />
+                </div>
+                <div className="studio-hero-band__body">
+                    <span className="studio-hero-band__eyebrow">IA · ComfyUI local</span>
+                    <h2 className="studio-hero-band__title">Escultor de Cuerpo</h2>
+                    <p className="studio-hero-band__desc">
+                        Sube una imagen, pinta la zona que quieres modificar y ajusta los sliders LoRA.
+                        El resultado se genera con inpainting dirigido — sin tocar lo que no has marcado.
                     </p>
+                    <div className="studio-steps studio-steps--row">
+                        <div className="studio-step"><div className="studio-step__n">1</div><div className="studio-step__t">Sube imagen</div></div>
+                        <div className="studio-step"><div className="studio-step__n">2</div><div className="studio-step__t">Pinta la zona</div></div>
+                        <div className="studio-step"><div className="studio-step__n">3</div><div className="studio-step__t">Ajusta sliders</div></div>
+                        <div className="studio-step"><div className="studio-step__n">4</div><div className="studio-step__t">Genera</div></div>
+                    </div>
                 </div>
             </div>
 

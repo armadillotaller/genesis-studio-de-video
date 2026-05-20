@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { api } from "../lib/api";
 import {
     X, Search, Download, ExternalLink, Star, ChevronDown,
@@ -139,13 +139,16 @@ export default function LoraMarketplace({ onClose }) {
     const [downloadingId, setDownloadingId] = useState(null);
     const [downloadStates, setDownloadStates] = useState({});
     const searchRef = useRef();
+    const searchParamsRef = useRef({ query, source, nsfw });
+    searchParamsRef.current = { query, source, nsfw };
 
-    const doSearch = async (p = 1, cur = "") => {
+    const doSearch = useCallback(async (p = 1, cur = "") => {
+        const { query: q, source: src, nsfw: ns } = searchParamsRef.current;
         setLoading(true);
         setError("");
         try {
             const r = await api.get("/loras/marketplace/search", {
-                params: { q: query, source, nsfw, page: p, cursor: cur, limit: 20 },
+                params: { q, source: src, nsfw: ns, page: p, cursor: cur, limit: 20 },
             });
             setResults(r.data.items || []);
             setTotal(r.data.total || 0);
@@ -156,11 +159,11 @@ export default function LoraMarketplace({ onClose }) {
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
         doSearch(1);
-    }, [source]);
+    }, [source, doSearch]);
 
     const handleDownload = async (item) => {
         const key = item.id;

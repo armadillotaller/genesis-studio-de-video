@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Cpu, Download, Image as ImageIcon, Loader2, Maximize2, Palette, Sparkles, Wand2, Cloud } from "lucide-react";
 import { api, absUrl, formatAxiosDetail } from "../lib/api";
+import { EFFECT_CATALOG } from "../lib/moduleExamples";
 
 const MAX_SIDE_CHOICES = [
     { label: "HD ~1920", value: 1920 },
@@ -202,24 +203,17 @@ export default function ImageLabPanel({
 
     return (
         <div className="g2-image-lab" data-testid="image-lab-panel">
-            <div className="g2-image-lab__intro">
-                <Sparkles size={18} />
-                <div>
-                    <strong>Laboratorio de imagen</strong>
-                    <p className="g2-muted-sm mb-0">
-                        Efectos y upscale locales (Pillow). FLUX opcional: Hugging Face o diffusers en tu máquina.
-                        Para vídeo con LoRAs usa Imagen → Vídeo.
+            {/* Hero band compacto */}
+            <div className="ilab-hero-row">
+                <div className="ilab-hero-row__body">
+                    <span className="studio-hero-band__eyebrow">Pillow · FLUX · Upscale local</span>
+                    <h2 className="studio-hero-band__title" style={{ fontSize: "1.1rem" }}>Laboratorio de imagen</h2>
+                    <p className="studio-hero-band__desc" style={{ marginBottom: 0 }}>
+                        Aplica efectos cinematográficos, amplía resolución hasta 4K y genera variantes con FLUX —
+                        todo en local sin coste por inferencia.
                     </p>
                 </div>
             </div>
-
-            {variant === "studio" && (
-                <p className="g2-muted-sm">
-                    <ImageIcon size={14} className="inline mr-1" />
-                    <strong>Imagen:</strong> efectos y upscale locales con Pillow; pestaña{" "}
-                    <strong>FLUX</strong> para texto→imagen (API Hugging Face o diffusers en tu PC).
-                </p>
-            )}
 
             <div className="g2-image-lab__tabs">
                 {tabs.map((t) => {
@@ -344,16 +338,31 @@ export default function ImageLabPanel({
 
                     {tab === "effects" && (
                         <>
-                            <label className="g2-field-label">Efecto</label>
-                            <select className="g2-select" value={effectId} onChange={(e) => setEffectId(e.target.value)}>
-                                <option value="filmgrain">Film grain</option>
-                                <option value="bw">Blanco y negro</option>
-                                <option value="sharpen">Enfocar / nitidez</option>
-                                <option value="vintage">Vintage</option>
-                                <option value="bloom">Bloom suave</option>
-                                <option value="vivid">Vivid</option>
-                                <option value="lowlight">Low light</option>
-                            </select>
+                            <label className="g2-field-label">Efecto fotográfico</label>
+                            <p className="g2-muted-sm mb-2">
+                                Procesado local en tu PC (Pillow). Sube una imagen y elige un look.
+                            </p>
+                            <div className="studio-card-grid mb-3">
+                                {EFFECT_CATALOG.map((fx) => (
+                                    <button
+                                        key={fx.id}
+                                        type="button"
+                                        className={`studio-card studio-card--btn${effectId === fx.id ? " studio-card--active" : ""}`}
+                                        onClick={() => setEffectId(fx.id)}
+                                    >
+                                        <div className="studio-card__thumb">
+                                            <img src={fx.thumb} alt="" loading="lazy" />
+                                        </div>
+                                        <div className="studio-card__body">
+                                            <div className="studio-card__title">{fx.title}</div>
+                                            <div className="studio-card__desc">{fx.cat} · {fx.desc}</div>
+                                        </div>
+                                    </button>
+                                ))}
+                            </div>
+                            <p className="g2-muted-sm text-[11px] mb-2">
+                                Más efectos ComfyUI en el laboratorio completo próximamente.
+                            </p>
                             <button
                                 type="button"
                                 className="g2-btn g2-btn--primary mt-3"

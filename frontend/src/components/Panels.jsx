@@ -1,71 +1,62 @@
 import { useEffect, useRef, useState } from "react";
-import { api, absUrl, formatAxiosDetail } from "../lib/api";
+import { api, absUrl, formatAxiosError, formatAxiosDetail } from "../lib/api";
 import { loadLoraPack, saveLoraPack } from "../lib/genesisLoraPack";
-import { Upload, X, Plus, Image as ImageIcon, Wand2, Film, Sparkles, Cpu, UserCircle } from "lucide-react";
+import {
+    Upload, X, Plus, Image as ImageIcon, Wand2, Film,
+    Sparkles, Cpu, UserCircle, ChevronDown, Settings2
+} from "lucide-react";
 import ModelPicker from "./ModelPicker";
 
 const ASPECT_RATIOS = [
     { id: "auto", label: "Auto" },
-    { id: "1:1", label: "1:1" },
+    { id: "1:1",  label: "1:1" },
     { id: "16:9", label: "16:9" },
     { id: "9:16", label: "9:16" },
-    { id: "4:3", label: "4:3" },
+    { id: "4:3",  label: "4:3" },
 ];
 
-const RESOLUTIONS = [384, 512, 720];
+const RESOLUTIONS  = [384, 512, 720];
 const HF_SAFE_SECONDS = [3, 5];
 const MODELS = ["OmniVideo", "WanX 2.2", "LTX-Video", "SVD-XT", "AnimateDiff v3"];
 
-function PromptHelper() {
+/* ── Control bar chip — shared ─────────────────────────────────── */
+function CtrlChip({ active, onClick, children }) {
     return (
-        <p className="text-[11px] mt-1 leading-snug" style={{ color: "var(--text-muted)" }}>
-            Escribe el prompt en{" "}
-            <a href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent)" }}>
-                Gemini
-            </a>{" "}
-            o{" "}
-            <a href="https://grok.com" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent)" }}>
-                Grok
-            </a>{" "}
-            y pégalo aquí.
-        </p>
+        <button
+            type="button"
+            onClick={onClick}
+            className={`gs-chip${active ? " gs-chip--on" : ""}`}
+        >
+            {children}
+        </button>
     );
 }
 
-function ChipGroup({ value, options, onChange, testid }) {
-    return (
-        <div className="flex flex-wrap gap-2" data-testid={testid}>
-            {options.map((o) => (
-                <button
-                    key={o.id ?? o}
-                    type="button"
-                    className={`chip ${value === (o.id ?? o) ? "active" : ""}`}
-                    onClick={() => onChange(o.id ?? o)}
-                    data-testid={`${testid}-${o.id ?? o}`}
-                >
-                    {o.label ?? o}
-                </button>
-            ))}
-        </div>
-    );
+/* ── Section label ─────────────────────────────────────────────── */
+function SLabel({ children }) {
+    return <span className="gs-label">{children}</span>;
 }
 
+/* ══════════════════════════════════════════════════════════════════
+   IMAGEN → VÍDEO
+   ══════════════════════════════════════════════════════════════════ */
 export function Img2VidPanel({ onSubmit, submitting, onUploadError, initialPrompt = "", initialPromptNonce = 0 }) {
-    const [images, setImages] = useState([]); // [{ url, name }]
-    const [uploading, setUploading] = useState(false);
-    const [prompt, setPrompt] = useState("");
-    const [autoPrompt, setAutoPrompt] = useState(false);
-    const [resolution, setResolution] = useState(512);
-    const [seconds, setSeconds] = useState(3);
-    const [scenes, setScenes] = useState(1);
-    const [aspect, setAspect] = useState("auto");
-    const [model, setModel] = useState("OmniVideo");
-    const [loraName, setLoraName] = useState("");
-    const [loraStrength, setLoraStrength] = useState(1.0);
-    const [ageLoraName, setAgeLoraName] = useState("");
+    const [images,          setImages]          = useState([]);
+    const [uploading,       setUploading]       = useState(false);
+    const [prompt,          setPrompt]          = useState("");
+    const [autoPrompt,      setAutoPrompt]      = useState(false);
+    const [resolution,      setResolution]      = useState(512);
+    const [seconds,         setSeconds]         = useState(3);
+    const [scenes,          setScenes]          = useState(1);
+    const [aspect,          setAspect]          = useState("auto");
+    const [model,           setModel]           = useState("OmniVideo");
+    const [loraName,        setLoraName]        = useState("");
+    const [loraStrength,    setLoraStrength]    = useState(1.0);
+    const [ageLoraName,     setAgeLoraName]     = useState("");
     const [ageLoraStrength, setAgeLoraStrength] = useState(0);
-    const [unetHigh, setUnetHigh] = useState("");
-    const [unetLow, setUnetLow] = useState("");
+    const [unetHigh,        setUnetHigh]        = useState("");
+    const [unetLow,         setUnetLow]         = useState("");
+    const [showAdv,         setShowAdv]         = useState(false);
     const fileRef = useRef();
 
     useEffect(() => {
@@ -89,9 +80,7 @@ export function Img2VidPanel({ onSubmit, submitting, onUploadError, initialPromp
     }, []);
 
     useEffect(() => {
-        if (initialPromptNonce && initialPrompt) {
-            setPrompt(initialPrompt);
-        }
+        if (initialPromptNonce && initialPrompt) setPrompt(initialPrompt);
     }, [initialPromptNonce, initialPrompt]);
 
     async function handleFile(e) {
@@ -99,10 +88,7 @@ export function Img2VidPanel({ onSubmit, submitting, onUploadError, initialPromp
         if (!selected.length) return;
         const remaining = Math.max(0, 3 - images.length);
         const files = selected.slice(0, remaining);
-        if (!files.length) {
-            onUploadError?.("Máximo 3 imágenes por generación.");
-            return;
-        }
+        if (!files.length) { onUploadError?.("Máximo 3 imágenes por generación."); return; }
         setUploading(true);
         try {
             const uploaded = await Promise.all(files.map(async (f) => {
@@ -123,263 +109,227 @@ export function Img2VidPanel({ onSubmit, submitting, onUploadError, initialPromp
     }
 
     function submit() {
-        if (images.length < 1) {
-            onUploadError?.("Sube al menos una imagen antes de pulsar Generar video.");
-            return;
-        }
+        if (images.length < 1) { onUploadError?.("Sube al menos una imagen antes de pulsar Generar video."); return; }
         saveLoraPack({ identityStrength: loraStrength, ageLoraName, ageLoraStrength, loraName });
-        const payload = {
-            image_url: images[0].url,
-            image_urls: images.map(img => img.url),
+        onSubmit({
+            image_url:        images[0].url,
+            image_urls:       images.map(img => img.url),
             prompt,
-            auto_prompt: autoPrompt,
+            auto_prompt:      autoPrompt,
             resolution,
             seconds_per_scene: seconds,
-            scene_count: scenes,
-            aspect_ratio: aspect,
+            scene_count:      scenes,
+            aspect_ratio:     aspect,
             model,
-            lora_name: loraName || undefined,
-            lora_strength: loraStrength,
-            age_lora_name: ageLoraName || undefined,
+            lora_name:        loraName    || undefined,
+            lora_strength:    loraStrength,
+            age_lora_name:    ageLoraName || undefined,
             age_lora_strength: ageLoraStrength,
-            unet_high: unetHigh || undefined,
-            unet_low: unetLow || undefined,
-        };
-        console.info("[I2V] click generate", {
-            imageCount: images.length,
-            promptLen: (prompt || "").length,
-            model,
+            unet_high:        unetHigh    || undefined,
+            unet_low:         unetLow     || undefined,
         });
-        onSubmit(payload);
     }
 
     return (
-        <div className="space-y-5" data-testid="i2v-panel">
-            <div>
-                <div className="flex items-center justify-between mb-2">
-                    <span className="label">Media Dropzone ({images.length}/3)</span>
-                    {images.length > 0 && (
-                        <button
-                            type="button"
-                            className="chip"
-                            onClick={() => setImages([])}
-                            data-testid="i2v-images-clear"
-                        >
-                            Limpiar
-                        </button>
-                    )}
-                </div>
+        <div className="gs-panel" data-testid="i2v-panel">
 
+            {/* ── Upload zone ── */}
+            <div className="gs-upload-area">
                 <button
                     type="button"
                     onClick={() => fileRef.current?.click()}
-                    className="media-dropzone"
+                    className={`gs-dropzone${images.length > 0 ? " gs-dropzone--has-files" : ""}`}
                     data-testid="i2v-upload-btn"
                     disabled={uploading || images.length >= 3}
                 >
-                    <ImageIcon size={28} style={{ color: "var(--text)" }} />
-                    <div>
-                        <strong>{uploading ? "Subiendo imágenes..." : "Sube de 1 a 3 imágenes"}</strong>
-                        <span>Arrastra o selecciona varias fotos a la vez</span>
+                    <div className="gs-dropzone__icon">
+                        <ImageIcon size={32} />
                     </div>
+                    <div className="gs-dropzone__copy">
+                        <strong>{uploading ? "Subiendo…" : images.length > 0 ? "Añadir más imágenes" : "Arrastra o selecciona imágenes"}</strong>
+                        <span>JPG, PNG, WEBP · hasta 3 fotos</span>
+                    </div>
+                    <div className="gs-dropzone__badge">{images.length}/3</div>
                 </button>
 
                 {images.length > 0 && (
-                    <div className="media-thumbs" data-testid="i2v-thumbs">
-                        {images.map((image, i) => (
-                            <div className="media-thumb" key={`${image.url}-${i}`}>
-                                <img src={absUrl(image.url)} alt={image.name} />
-                                <span className="media-thumb__num">{i + 1}</span>
+                    <div className="gs-thumbs" data-testid="i2v-thumbs">
+                        {images.map((img, i) => (
+                            <div className="gs-thumb" key={`${img.url}-${i}`}>
+                                <img src={absUrl(img.url)} alt={img.name} />
                                 <button
-                                    className="media-thumb__del"
                                     type="button"
+                                    className="gs-thumb__del"
                                     onClick={() => setImages(prev => prev.filter((_, k) => k !== i))}
                                     aria-label={`Quitar imagen ${i + 1}`}
                                 >
-                                    <X size={14} />
+                                    <X size={12} />
                                 </button>
                             </div>
                         ))}
+                        <button type="button" className="gs-clear" onClick={() => setImages([])}>
+                            Limpiar todo
+                        </button>
                     </div>
                 )}
 
-                <input
-                    ref={fileRef}
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="hidden"
-                    onChange={handleFile}
-                    data-testid="i2v-file-input"
-                />
+                <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={handleFile} data-testid="i2v-file-input" />
             </div>
 
-            <div>
-                <div className="flex items-center justify-between mb-2">
-                    <span className="label">Prompt</span>
+            {/* ── Prompt ── */}
+            <div className="gs-field">
+                <div className="gs-field__head">
+                    <SLabel>Descripción del movimiento</SLabel>
                     <button
                         type="button"
-                        className={`chip ${autoPrompt ? "active" : ""}`}
+                        className={`gs-badge-btn${autoPrompt ? " gs-badge-btn--on" : ""}`}
                         onClick={() => setAutoPrompt(!autoPrompt)}
                         data-testid="i2v-auto-prompt"
                     >
-                        <Wand2 size={11} className="inline mr-1" /> Auto
+                        <Wand2 size={12} /> Auto
                     </button>
                 </div>
                 <textarea
-                    className="textarea"
-                    placeholder={autoPrompt ? "El motor describirá la imagen automáticamente" : "Describe el movimiento, atmósfera, cámara..."}
+                    className="gs-textarea"
+                    placeholder={autoPrompt ? "El motor describirá la imagen automáticamente" : "Describe el movimiento, la atmósfera, el encuadre de cámara…"}
                     value={prompt}
-                    onChange={(e) => setPrompt(e.target.value)}
+                    onChange={e => setPrompt(e.target.value)}
                     disabled={autoPrompt}
                     data-testid="i2v-prompt"
                 />
-                {!autoPrompt && <PromptHelper />}
             </div>
 
-            <div>
-                <div className="label mb-2">Aspect ratio</div>
-                <ChipGroup value={aspect} options={ASPECT_RATIOS} onChange={setAspect} testid="i2v-aspect" />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-                <div>
-                    <div className="label mb-2">Resolución</div>
-                    <ChipGroup value={resolution} options={RESOLUTIONS.map((r) => ({ id: r, label: `${r}p` }))} onChange={setResolution} testid="i2v-resolution" />
+            {/* ── Control bar ── */}
+            <div className="gs-ctrl-bar">
+                <div className="gs-ctrl-group">
+                    <SLabel>Aspecto</SLabel>
+                    <div className="gs-chips">
+                        {ASPECT_RATIOS.map(o => (
+                            <CtrlChip key={o.id} active={aspect === o.id} onClick={() => setAspect(o.id)}>{o.label}</CtrlChip>
+                        ))}
+                    </div>
                 </div>
-                <div>
-                    <div className="label mb-2">Modelo</div>
-                    <select className="select" value={model} onChange={(e) => setModel(e.target.value)} data-testid="i2v-model">
-                        {MODELS.map((m) => <option key={m}>{m}</option>)}
+
+                <div className="gs-ctrl-sep" />
+
+                <div className="gs-ctrl-group">
+                    <SLabel>Resolución</SLabel>
+                    <div className="gs-chips">
+                        {RESOLUTIONS.map(r => (
+                            <CtrlChip key={r} active={resolution === r} onClick={() => setResolution(r)}>{r}p</CtrlChip>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="gs-ctrl-sep" />
+
+                <div className="gs-ctrl-group">
+                    <SLabel>Duración</SLabel>
+                    <div className="gs-chips">
+                        {HF_SAFE_SECONDS.map(s => (
+                            <CtrlChip key={s} active={seconds === s} onClick={() => setSeconds(s)}>{s}s</CtrlChip>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="gs-ctrl-sep" />
+
+                <div className="gs-ctrl-group">
+                    <SLabel>Modelo</SLabel>
+                    <select className="gs-select" value={model} onChange={e => setModel(e.target.value)} data-testid="i2v-model">
+                        {MODELS.map(m => <option key={m}>{m}</option>)}
                     </select>
                 </div>
             </div>
 
-            <div>
-                <div className="flex justify-between mb-1">
-                    <span className="label">Duración por escena</span>
-                    <span className="font-mono text-xs">{seconds}s</span>
-                </div>
-                <ChipGroup value={seconds} options={HF_SAFE_SECONDS.map((s) => ({ id: s, label: `${s}s` }))} onChange={setSeconds} testid="i2v-seconds" />
-            </div>
-            <div>
-                <div className="flex justify-between mb-1">
-                    <span className="label">Nº de escenas</span>
-                    <span className="font-mono text-xs">{scenes}</span>
-                </div>
-                <input type="range" min={1} max={4} value={scenes} onChange={(e) => setScenes(+e.target.value)} data-testid="i2v-scenes" />
-            </div>
+            {/* ── Advanced (collapsed) ── */}
+            <div className="gs-adv">
+                <button
+                    type="button"
+                    className="gs-adv__toggle"
+                    onClick={() => setShowAdv(v => !v)}
+                >
+                    <Settings2 size={14} />
+                    Opciones avanzadas · LoRA, escenas, UNet
+                    <ChevronDown size={14} className={showAdv ? "gs-adv__chevron--open" : "gs-adv__chevron"} />
+                </button>
 
-            <div>
-                <div className="label mb-2">LoRA identidad (opcional)</div>
-                <ModelPicker
-                    kind="loras"
-                    label="LoRAs"
-                    icon={Sparkles}
-                    value={loraName}
-                    strength={loraStrength}
-                    onChange={(v) => {
-                        setLoraName(v);
-                        saveLoraPack({ loraName: v });
-                    }}
-                    onStrengthChange={(v) => {
-                        setLoraStrength(v);
-                        saveLoraPack({ identityStrength: v });
-                    }}
-                    testid="i2v-lora"
-                />
-            </div>
+                {showAdv && (
+                    <div className="gs-adv__body">
+                        <div className="gs-field">
+                            <div className="gs-field__head">
+                                <SLabel>Escenas: {scenes}</SLabel>
+                            </div>
+                            <input type="range" min={1} max={4} value={scenes} onChange={e => setScenes(+e.target.value)} data-testid="i2v-scenes" className="gs-range" />
+                        </div>
 
-            <div>
-                <div className="label mb-2">LoRA edad / slider (opcional, motor local)</div>
-                <p className="text-[11px] mb-2 leading-snug" style={{ color: "var(--text-muted)" }}>
-                    Elige un Age Slider en ComfyUI; fuerza negativa suele rejuvenecer y positiva envejecer (depende del modelo).
-                </p>
-                <ModelPicker
-                    kind="loras"
-                    label="LoRA edad"
-                    icon={UserCircle}
-                    value={ageLoraName}
-                    onChange={(v) => {
-                        setAgeLoraName(v);
-                        saveLoraPack({ ageLoraName: v });
-                    }}
-                    testid="i2v-age-lora"
-                />
-                <div className="flex justify-between mt-2 mb-1">
-                    <span className="label">Fuerza edad (con signo)</span>
-                    <span className="font-mono text-xs">{ageLoraStrength}</span>
-                </div>
-                <input
-                    type="range"
-                    min={-5}
-                    max={5}
-                    step={0.5}
-                    value={ageLoraStrength}
-                    onChange={(e) => {
-                        const v = parseFloat(e.target.value);
-                        setAgeLoraStrength(v);
-                        saveLoraPack({ ageLoraStrength: v });
-                    }}
-                    data-testid="i2v-age-strength"
-                />
-            </div>
+                        <div className="gs-ctrl-sep gs-ctrl-sep--h" />
 
-            <details className="space-y-2" data-testid="i2v-advanced">
-                <summary className="label cursor-pointer select-none">Avanzado · UNet manual</summary>
-                <div className="mt-2 space-y-3">
-                    <div>
-                        <div className="label mb-2">UNet HIGH noise</div>
-                        <ModelPicker
-                            kind="diffusion_models"
-                            label="modelos"
-                            icon={Cpu}
-                            value={unetHigh}
-                            onChange={setUnetHigh}
-                            testid="i2v-unet-high"
-                        />
+                        <div className="gs-field">
+                            <SLabel>LoRA identidad (opcional)</SLabel>
+                            <ModelPicker
+                                kind="loras" label="LoRAs" icon={Sparkles}
+                                value={loraName} strength={loraStrength}
+                                onChange={v => { setLoraName(v); saveLoraPack({ loraName: v }); }}
+                                onStrengthChange={v => { setLoraStrength(v); saveLoraPack({ identityStrength: v }); }}
+                                testid="i2v-lora"
+                            />
+                        </div>
+
+                        <div className="gs-field">
+                            <SLabel>LoRA edad (opcional)</SLabel>
+                            <ModelPicker
+                                kind="loras" label="LoRA edad" icon={UserCircle}
+                                value={ageLoraName}
+                                onChange={v => { setAgeLoraName(v); saveLoraPack({ ageLoraName: v }); }}
+                                testid="i2v-age-lora"
+                            />
+                            <div className="gs-range-row">
+                                <SLabel>Fuerza edad: {ageLoraStrength}</SLabel>
+                                <input type="range" min={-5} max={5} step={0.5} value={ageLoraStrength} onChange={e => { const v = parseFloat(e.target.value); setAgeLoraStrength(v); saveLoraPack({ ageLoraStrength: v }); }} data-testid="i2v-age-strength" className="gs-range" />
+                            </div>
+                        </div>
+
+                        <div className="gs-field">
+                            <SLabel>UNet manual (avanzado)</SLabel>
+                            <ModelPicker kind="diffusion_models" label="UNet HIGH" icon={Cpu} value={unetHigh} onChange={setUnetHigh} testid="i2v-unet-high" />
+                            <ModelPicker kind="diffusion_models" label="UNet LOW" icon={Cpu} value={unetLow} onChange={setUnetLow} testid="i2v-unet-low" />
+                        </div>
                     </div>
-                    <div>
-                        <div className="label mb-2">UNet LOW noise</div>
-                        <ModelPicker
-                            kind="diffusion_models"
-                            label="modelos"
-                            icon={Cpu}
-                            value={unetLow}
-                            onChange={setUnetLow}
-                            testid="i2v-unet-low"
-                        />
-                    </div>
-                    <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                        Déjalo en Auto para que Génesis elija. Para tu Quadro RTX 4000 (8GB) considera <span className="font-mono">wan2.2_ti2v_5B_fp16</span> en ambos.
-                    </p>
-                </div>
-            </details>
+                )}
+            </div>
 
+            {/* ── Generate ── */}
             <button
-                className="btn btn-primary w-full"
+                type="button"
+                className="gs-generate"
                 disabled={images.length < 1 || submitting}
                 onClick={submit}
                 data-testid="i2v-generate"
             >
-                {submitting ? "Generando..." : "Generar video"}
+                <Film size={18} />
+                {submitting ? "Generando vídeo…" : "Generar vídeo"}
             </button>
         </div>
     );
 }
 
+/* ══════════════════════════════════════════════════════════════════
+   TEXTO → VÍDEO
+   ══════════════════════════════════════════════════════════════════ */
 export function Text2VidPanel({ onSubmit, submitting, initialPrompt = "", initialPromptNonce = 0 }) {
-    const [prompts, setPrompts] = useState([""]);
-    const [resolution, setResolution] = useState(512);
-    const [seconds, setSeconds] = useState(3);
-    const [aspect, setAspect] = useState("16:9");
-    const [model, setModel] = useState("OmniVideo");
-    const [loraName, setLoraName] = useState("");
-    const [loraStrength, setLoraStrength] = useState(1.0);
-    const [ageLoraName, setAgeLoraName] = useState("");
+    const [prompts,         setPrompts]         = useState([""]);
+    const [resolution,      setResolution]      = useState(512);
+    const [seconds,         setSeconds]         = useState(3);
+    const [aspect,          setAspect]          = useState("16:9");
+    const [model,           setModel]           = useState("OmniVideo");
+    const [loraName,        setLoraName]        = useState("");
+    const [loraStrength,    setLoraStrength]    = useState(1.0);
+    const [ageLoraName,     setAgeLoraName]     = useState("");
     const [ageLoraStrength, setAgeLoraStrength] = useState(0);
-    const [unetHigh, setUnetHigh] = useState("");
-    const [unetLow, setUnetLow] = useState("");
+    const [unetHigh,        setUnetHigh]        = useState("");
+    const [unetLow,         setUnetLow]         = useState("");
+    const [showAdv,         setShowAdv]         = useState(false);
 
     useEffect(() => {
         const p = loadLoraPack();
@@ -401,181 +351,163 @@ export function Text2VidPanel({ onSubmit, submitting, initialPrompt = "", initia
         return () => window.removeEventListener("genesis-lora-pack", onPack);
     }, []);
 
-    function update(i, v) { const a = [...prompts]; a[i] = v; setPrompts(a); }
-    function addScene() { if (prompts.length < 4) setPrompts([...prompts, ""]); }
-    function removeScene(i) { setPrompts(prompts.filter((_, k) => k !== i)); }
-
     useEffect(() => {
         if (initialPromptNonce && initialPrompt) {
-            setPrompts((prev) => {
-                const next = [...prev];
-                next[0] = initialPrompt;
-                return next;
-            });
+            setPrompts(prev => { const n = [...prev]; n[0] = initialPrompt; return n; });
         }
     }, [initialPromptNonce, initialPrompt]);
 
+    function update(i, v)    { const a = [...prompts]; a[i] = v; setPrompts(a); }
+    function addScene()      { if (prompts.length < 4) setPrompts([...prompts, ""]); }
+    function removeScene(i)  { setPrompts(prompts.filter((_, k) => k !== i)); }
+
     return (
-        <div className="space-y-5" data-testid="t2v-panel">
-            <div>
-                <div className="flex justify-between items-center mb-2">
-                    <span className="label">Escenas ({prompts.length}/4)</span>
-                    <button className="chip" onClick={addScene} disabled={prompts.length >= 4} data-testid="t2v-add-scene">
-                        <Plus size={11} className="inline mr-1" /> escena
+        <div className="gs-panel" data-testid="t2v-panel">
+
+            {/* ── Scene prompts ── */}
+            <div className="gs-field">
+                <div className="gs-field__head">
+                    <SLabel>Escenas · {prompts.length}/4</SLabel>
+                    <button
+                        type="button"
+                        className="gs-badge-btn"
+                        onClick={addScene}
+                        disabled={prompts.length >= 4}
+                        data-testid="t2v-add-scene"
+                    >
+                        <Plus size={12} /> Añadir escena
                     </button>
                 </div>
-                <div className="space-y-2">
+                <div className="gs-scenes">
                     {prompts.map((p, i) => (
-                        <div key={i} className="relative">
+                        <div key={i} className="gs-scene">
+                            <div className="gs-scene__num">{i + 1}</div>
                             <textarea
-                                className="textarea"
-                                placeholder={`Escena ${i + 1}: describe la acción...`}
+                                className="gs-textarea gs-textarea--scene"
+                                placeholder={`Escena ${i + 1}: describe la acción, la cámara, la luz…`}
                                 value={p}
-                                onChange={(e) => update(i, e.target.value)}
+                                onChange={e => update(i, e.target.value)}
                                 data-testid={`t2v-prompt-${i}`}
                             />
                             {prompts.length > 1 && (
                                 <button
-                                    className="absolute top-2 right-2 btn btn-ghost"
+                                    type="button"
+                                    className="gs-scene__del"
                                     onClick={() => removeScene(i)}
-                                    style={{ padding: "0.25rem" }}
                                     data-testid={`t2v-remove-${i}`}
                                 >
-                                    <X size={12} />
+                                    <X size={13} />
                                 </button>
                             )}
                         </div>
                     ))}
                 </div>
-                <PromptHelper />
             </div>
 
-            <div>
-                <div className="label mb-2">Aspect ratio</div>
-                <ChipGroup value={aspect} options={ASPECT_RATIOS.filter((a) => a.id !== "auto")} onChange={setAspect} testid="t2v-aspect" />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-                <div>
-                    <div className="label mb-2">Resolución</div>
-                    <ChipGroup value={resolution} options={RESOLUTIONS.map((r) => ({ id: r, label: `${r}p` }))} onChange={setResolution} testid="t2v-resolution" />
+            {/* ── Control bar ── */}
+            <div className="gs-ctrl-bar">
+                <div className="gs-ctrl-group">
+                    <SLabel>Aspecto</SLabel>
+                    <div className="gs-chips">
+                        {ASPECT_RATIOS.filter(a => a.id !== "auto").map(o => (
+                            <CtrlChip key={o.id} active={aspect === o.id} onClick={() => setAspect(o.id)}>{o.label}</CtrlChip>
+                        ))}
+                    </div>
                 </div>
-                <div>
-                    <div className="label mb-2">Modelo</div>
-                    <select className="select" value={model} onChange={(e) => setModel(e.target.value)} data-testid="t2v-model">
-                        {MODELS.map((m) => <option key={m}>{m}</option>)}
+
+                <div className="gs-ctrl-sep" />
+
+                <div className="gs-ctrl-group">
+                    <SLabel>Resolución</SLabel>
+                    <div className="gs-chips">
+                        {RESOLUTIONS.map(r => (
+                            <CtrlChip key={r} active={resolution === r} onClick={() => setResolution(r)}>{r}p</CtrlChip>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="gs-ctrl-sep" />
+
+                <div className="gs-ctrl-group">
+                    <SLabel>Duración/escena</SLabel>
+                    <div className="gs-chips">
+                        {HF_SAFE_SECONDS.map(s => (
+                            <CtrlChip key={s} active={seconds === s} onClick={() => setSeconds(s)}>{s}s</CtrlChip>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="gs-ctrl-sep" />
+
+                <div className="gs-ctrl-group">
+                    <SLabel>Modelo</SLabel>
+                    <select className="gs-select" value={model} onChange={e => setModel(e.target.value)} data-testid="t2v-model">
+                        {MODELS.map(m => <option key={m}>{m}</option>)}
                     </select>
                 </div>
             </div>
 
-            <div>
-                <div className="flex justify-between mb-1">
-                    <span className="label">Segundos por escena</span>
-                    <span className="font-mono text-xs">{seconds}s</span>
-                </div>
-                <ChipGroup value={seconds} options={HF_SAFE_SECONDS.map((s) => ({ id: s, label: `${s}s` }))} onChange={setSeconds} testid="t2v-seconds" />
-            </div>
-
-            <div>
-                <div className="label mb-2">LoRA identidad (opcional)</div>
-                <ModelPicker
-                    kind="loras"
-                    label="LoRAs"
-                    icon={Sparkles}
-                    value={loraName}
-                    strength={loraStrength}
-                    onChange={(v) => {
-                        setLoraName(v);
-                        saveLoraPack({ loraName: v });
-                    }}
-                    onStrengthChange={(v) => {
-                        setLoraStrength(v);
-                        saveLoraPack({ identityStrength: v });
-                    }}
-                    testid="t2v-lora"
-                />
-            </div>
-
-            <div>
-                <div className="label mb-2">LoRA edad / slider (opcional)</div>
-                <ModelPicker
-                    kind="loras"
-                    label="LoRA edad"
-                    icon={UserCircle}
-                    value={ageLoraName}
-                    onChange={(v) => {
-                        setAgeLoraName(v);
-                        saveLoraPack({ ageLoraName: v });
-                    }}
-                    testid="t2v-age-lora"
-                />
-                <div className="flex justify-between mt-2 mb-1">
-                    <span className="label">Fuerza edad (con signo)</span>
-                    <span className="font-mono text-xs">{ageLoraStrength}</span>
-                </div>
-                <input
-                    type="range"
-                    min={-5}
-                    max={5}
-                    step={0.5}
-                    value={ageLoraStrength}
-                    onChange={(e) => {
-                        const v = parseFloat(e.target.value);
-                        setAgeLoraStrength(v);
-                        saveLoraPack({ ageLoraStrength: v });
-                    }}
-                    data-testid="t2v-age-strength"
-                />
-            </div>
-
-            <details className="space-y-2" data-testid="t2v-advanced">
-                <summary className="label cursor-pointer select-none">Avanzado · UNet manual</summary>
-                <div className="mt-2 space-y-3">
-                    <div>
-                        <div className="label mb-2">UNet HIGH noise</div>
-                        <ModelPicker kind="diffusion_models" label="modelos" icon={Cpu} value={unetHigh} onChange={setUnetHigh} testid="t2v-unet-high" />
+            {/* ── Advanced ── */}
+            <div className="gs-adv">
+                <button type="button" className="gs-adv__toggle" onClick={() => setShowAdv(v => !v)}>
+                    <Settings2 size={14} />
+                    LoRA e identidad
+                    <ChevronDown size={14} className={showAdv ? "gs-adv__chevron--open" : "gs-adv__chevron"} />
+                </button>
+                {showAdv && (
+                    <div className="gs-adv__body">
+                        <ModelPicker kind="loras" label="LoRAs" icon={Sparkles} value={loraName} strength={loraStrength} onChange={v => { setLoraName(v); saveLoraPack({ loraName: v }); }} onStrengthChange={v => { setLoraStrength(v); saveLoraPack({ identityStrength: v }); }} testid="t2v-lora" />
+                        <ModelPicker kind="loras" label="LoRA edad" icon={UserCircle} value={ageLoraName} onChange={v => { setAgeLoraName(v); saveLoraPack({ ageLoraName: v }); }} testid="t2v-age-lora" />
+                        <div className="gs-range-row">
+                            <SLabel>Fuerza edad: {ageLoraStrength}</SLabel>
+                            <input type="range" min={-5} max={5} step={0.5} value={ageLoraStrength} onChange={e => { const v = parseFloat(e.target.value); setAgeLoraStrength(v); saveLoraPack({ ageLoraStrength: v }); }} data-testid="t2v-age-strength" className="gs-range" />
+                        </div>
+                        <ModelPicker kind="diffusion_models" label="UNet HIGH" icon={Cpu} value={unetHigh} onChange={setUnetHigh} testid="t2v-unet-high" />
+                        <ModelPicker kind="diffusion_models" label="UNet LOW"  icon={Cpu} value={unetLow}  onChange={setUnetLow}  testid="t2v-unet-low" />
                     </div>
-                    <div>
-                        <div className="label mb-2">UNet LOW noise</div>
-                        <ModelPicker kind="diffusion_models" label="modelos" icon={Cpu} value={unetLow} onChange={setUnetLow} testid="t2v-unet-low" />
-                    </div>
-                </div>
-            </details>
+                )}
+            </div>
 
+            {/* ── Generate ── */}
             <button
-                className="btn btn-primary w-full"
-                disabled={!prompts.some((p) => p.trim()) || submitting}
+                type="button"
+                className="gs-generate"
+                disabled={!prompts.some(p => p.trim()) || submitting}
                 onClick={() => {
                     saveLoraPack({ identityStrength: loraStrength, ageLoraName, ageLoraStrength, loraName });
                     onSubmit({
-                        prompts: prompts.filter((p) => p.trim()),
+                        prompts:           prompts.filter(p => p.trim()),
                         resolution,
                         seconds_per_scene: seconds,
-                        scene_count: prompts.length,
-                        aspect_ratio: aspect,
+                        scene_count:       prompts.length,
+                        aspect_ratio:      aspect,
                         model,
-                        lora_name: loraName || undefined,
-                        lora_strength: loraStrength,
-                        age_lora_name: ageLoraName || undefined,
+                        lora_name:         loraName    || undefined,
+                        lora_strength:     loraStrength,
+                        age_lora_name:     ageLoraName || undefined,
                         age_lora_strength: ageLoraStrength,
-                        unet_high: unetHigh || undefined,
-                        unet_low: unetLow || undefined,
+                        unet_high:         unetHigh    || undefined,
+                        unet_low:          unetLow     || undefined,
                     });
                 }}
                 data-testid="t2v-generate"
             >
-                {submitting ? "Generando..." : "Generar video"}
+                <Sparkles size={18} />
+                {submitting ? "Generando vídeo…" : "Generar vídeo"}
             </button>
         </div>
     );
 }
 
+/* ══════════════════════════════════════════════════════════════════
+   EXTENDER CLIP
+   ══════════════════════════════════════════════════════════════════ */
 export function ExtendPanel({ onSubmit, submitting, onUploadError }) {
-    const [video, setVideo] = useState(null);
+    const [video,     setVideo]     = useState(null);
     const [uploading, setUploading] = useState(false);
-    const [prompt, setPrompt] = useState("");
-    const [seconds, setSeconds] = useState(3);
-    const [model, setModel] = useState("OmniVideo");
+    const [prompt,    setPrompt]    = useState("");
+    const [seconds,   setSeconds]   = useState(3);
+    const [model,     setModel]     = useState("OmniVideo");
     const fileRef = useRef();
 
     async function handleFile(e) {
@@ -595,13 +527,14 @@ export function ExtendPanel({ onSubmit, submitting, onUploadError }) {
     }
 
     return (
-        <div className="space-y-5" data-testid="extend-panel">
-            <div>
-                <div className="label mb-2">Video origen</div>
+        <div className="gs-panel" data-testid="extend-panel">
+
+            {/* ── Video upload ── */}
+            <div className="gs-upload-area">
                 {video ? (
-                    <div className="relative rounded-xl overflow-hidden" style={{ border: "1px solid var(--border)" }}>
-                        <video src={absUrl(video.url)} className="w-full max-h-48" controls />
-                        <button className="absolute top-2 right-2 btn btn-ghost" onClick={() => setVideo(null)} data-testid="extend-video-clear" style={{ padding: "0.3rem", background: "rgba(0,0,0,0.6)" }}>
+                    <div className="gs-video-preview">
+                        <video src={absUrl(video.url)} className="gs-video-preview__vid" controls />
+                        <button type="button" className="gs-video-preview__del" onClick={() => setVideo(null)} data-testid="extend-video-clear">
                             <X size={14} />
                         </button>
                     </div>
@@ -609,47 +542,65 @@ export function ExtendPanel({ onSubmit, submitting, onUploadError }) {
                     <button
                         type="button"
                         onClick={() => fileRef.current?.click()}
-                        className="w-full rounded-xl flex flex-col items-center justify-center gap-2 py-10"
-                        style={{ border: "1px dashed var(--border)", background: "var(--surface-2)" }}
+                        className="gs-dropzone"
                         data-testid="extend-upload-btn"
+                        disabled={uploading}
                     >
-                        <Film size={22} style={{ color: "var(--text-muted)" }} />
-                        <div className="text-xs" style={{ color: "var(--text-muted)" }}>
-                            {uploading ? "Subiendo..." : "Sube un MP4 para continuar"}
+                        <div className="gs-dropzone__icon">
+                            <Film size={32} />
+                        </div>
+                        <div className="gs-dropzone__copy">
+                            <strong>{uploading ? "Subiendo…" : "Sube el vídeo a extender"}</strong>
+                            <span>MP4 · arrastra o selecciona</span>
                         </div>
                     </button>
                 )}
                 <input ref={fileRef} type="file" accept="video/*" className="hidden" onChange={handleFile} data-testid="extend-file-input" />
             </div>
 
-            <div>
-                <div className="label mb-2">Prompt de continuación</div>
-                <textarea className="textarea" placeholder="¿Qué pasa después?" value={prompt} onChange={(e) => setPrompt(e.target.value)} data-testid="extend-prompt" />
-                <PromptHelper />
+            {/* ── Prompt ── */}
+            <div className="gs-field">
+                <SLabel>¿Qué ocurre a continuación?</SLabel>
+                <textarea
+                    className="gs-textarea"
+                    placeholder="Describe la continuación: movimiento, atmósfera, transición…"
+                    value={prompt}
+                    onChange={e => setPrompt(e.target.value)}
+                    data-testid="extend-prompt"
+                />
             </div>
 
-            <div>
-                <div className="label mb-2">Modelo</div>
-                <select className="select" value={model} onChange={(e) => setModel(e.target.value)} data-testid="extend-model">
-                    {MODELS.map((m) => <option key={m}>{m}</option>)}
-                </select>
-            </div>
-
-            <div>
-                <div className="flex justify-between mb-1">
-                    <span className="label">Segundos a extender</span>
-                    <span className="font-mono text-xs">{seconds}s</span>
+            {/* ── Control bar ── */}
+            <div className="gs-ctrl-bar">
+                <div className="gs-ctrl-group">
+                    <SLabel>Duración</SLabel>
+                    <div className="gs-chips">
+                        {HF_SAFE_SECONDS.map(s => (
+                            <CtrlChip key={s} active={seconds === s} onClick={() => setSeconds(s)}>{s}s</CtrlChip>
+                        ))}
+                    </div>
                 </div>
-                <ChipGroup value={seconds} options={HF_SAFE_SECONDS.map((s) => ({ id: s, label: `${s}s` }))} onChange={setSeconds} testid="extend-seconds" />
+
+                <div className="gs-ctrl-sep" />
+
+                <div className="gs-ctrl-group">
+                    <SLabel>Modelo</SLabel>
+                    <select className="gs-select" value={model} onChange={e => setModel(e.target.value)} data-testid="extend-model">
+                        {MODELS.map(m => <option key={m}>{m}</option>)}
+                    </select>
+                </div>
             </div>
 
+            {/* ── Generate ── */}
             <button
-                className="btn btn-primary w-full"
+                type="button"
+                className="gs-generate"
                 disabled={!video || submitting}
                 onClick={() => onSubmit({ video_url: video.url, prompt, seconds_per_scene: seconds, model })}
                 data-testid="extend-generate"
             >
-                {submitting ? "Generando..." : "Extender video"}
+                <Film size={18} />
+                {submitting ? "Extendiendo…" : "Extender vídeo"}
             </button>
         </div>
     );

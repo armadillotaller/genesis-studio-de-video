@@ -1,10 +1,14 @@
 {
-  "_comment": "Genesis T2V workflow using Kijai's WanVideoWrapper. Same base as I2V but uses WanVideoEmptyEmbeds (no input image). Tuned for 8GB VRAM with Wan 2.2 TI2V-5B.",
+  "_comment": "Genesis T2V — mismo stack que i2v.json (CLIP + WanVideoTextEmbedBridge). Sin imagen de entrada: WanVideoEmptyEmbeds puro.",
 
   "1": {
     "class_type": "WanVideoBlockSwap",
     "_meta": {"title": "Block Swap (8GB VRAM)"},
-    "inputs": {"blocks_to_swap": 20, "offload_img_emb": true, "offload_txt_emb": true}
+    "inputs": {
+      "blocks_to_swap": 20,
+      "offload_img_emb": true,
+      "offload_txt_emb": true
+    }
   },
 
   "2": {
@@ -21,10 +25,10 @@
 
   "3": {
     "class_type": "WanVideoModelLoader",
-    "_meta": {"title": "Wan 2.2 Model Loader"},
+    "_meta": {"title": "Wan 2.2 ti2v 5B"},
     "inputs": {
       "model": "wan2.2_ti2v_5B_fp16.safetensors",
-      "base_precision": "bf16",
+      "base_precision": "fp16",
       "quantization": "fp8_e4m3fn",
       "load_device": "offload_device",
       "block_swap_args": ["1", 0],
@@ -35,25 +39,45 @@
   "4": {
     "class_type": "WanVideoVAELoader",
     "_meta": {"title": "Wan VAE"},
-    "inputs": {"model_name": "wan2.2_vae.safetensors"}
+    "inputs": {
+      "model_name": "wan2.2_vae.safetensors",
+      "precision": "fp16"
+    }
   },
 
   "5": {
-    "class_type": "LoadWanVideoT5TextEncoder",
-    "_meta": {"title": "T5 Text Encoder"},
+    "class_type": "CLIPLoader",
+    "_meta": {"title": "T5 UMT5 Encoder"},
     "inputs": {
-      "model_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
-      "precision": "bf16"
+      "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "type": "wan"
     }
   },
 
   "6": {
-    "class_type": "WanVideoTextEncode",
-    "_meta": {"title": "Prompt"},
+    "class_type": "CLIPTextEncode",
+    "_meta": {"title": "Positive Prompt"},
     "inputs": {
-      "positive_prompt": "a serene mountain landscape at sunrise, cinematic, soft lighting, slow camera pan",
-      "negative_prompt": "low quality, blurry, distorted, watermark, text, ugly, deformed, static",
-      "t5": ["5", 0]
+      "text": "ocean waves at sunset, cinematic, smooth motion",
+      "clip": ["5", 0]
+    }
+  },
+
+  "14": {
+    "class_type": "CLIPTextEncode",
+    "_meta": {"title": "Negative Prompt"},
+    "inputs": {
+      "text": "low quality, blurry, distorted, watermark, text, ugly, static, jpeg artifacts",
+      "clip": ["5", 0]
+    }
+  },
+
+  "15": {
+    "class_type": "WanVideoTextEmbedBridge",
+    "_meta": {"title": "Text Embed Bridge"},
+    "inputs": {
+      "positive": ["6", 0],
+      "negative": ["14", 0]
     }
   },
 
@@ -67,14 +91,14 @@
     }
   },
 
-  "8": {
+  "10": {
     "class_type": "WanVideoSampler",
     "_meta": {"title": "Sampler"},
     "inputs": {
       "model": ["3", 0],
       "image_embeds": ["7", 0],
-      "text_embeds": ["6", 0],
-      "steps": 20,
+      "text_embeds": ["15", 0],
+      "steps": 15,
       "cfg": 6.0,
       "shift": 5.0,
       "seed": 0,
@@ -84,12 +108,12 @@
     }
   },
 
-  "9": {
+  "11": {
     "class_type": "WanVideoDecode",
     "_meta": {"title": "VAE Decode"},
     "inputs": {
       "vae": ["4", 0],
-      "samples": ["8", 0],
+      "samples": ["10", 0],
       "enable_vae_tiling": true,
       "tile_x": 272,
       "tile_y": 272,
@@ -98,11 +122,11 @@
     }
   },
 
-  "10": {
+  "12": {
     "class_type": "VHS_VideoCombine",
     "_meta": {"title": "Save MP4"},
     "inputs": {
-      "images": ["9", 0],
+      "images": ["11", 0],
       "frame_rate": 16,
       "loop_count": 0,
       "filename_prefix": "genesis_t2v",

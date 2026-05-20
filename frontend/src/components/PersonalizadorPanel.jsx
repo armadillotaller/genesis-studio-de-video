@@ -177,13 +177,22 @@ export default function PersonalizadorPanel({ onApplyT2v, onApplyI2v, onError })
     return (
         <div className="pz-shell" data-testid="personalizador-panel">
             <div className="pz-side">
-                <div className="pz-side__title">
-                    <SlidersHorizontal size={18} />
-                    Personalizador
+                <div className="pz-side__header">
+                    <div className="pz-side__title">
+                        <SlidersHorizontal size={18} />
+                        Personalizador
+                    </div>
+                    <p className="pz-side__hint">
+                        Arma tu prompt visual eligiendo encuadre, silueta, vestuario, luz y cámara.
+                        El prompt resultante se envía al generador de imagen o vídeo.
+                    </p>
+                    <div className="pz-side__steps">
+                        <div className="pz-step"><span className="pz-step__n">1</span> Elige atributos</div>
+                        <div className="pz-step"><span className="pz-step__n">2</span> Revisa prompt</div>
+                        <div className="pz-step"><span className="pz-step__n">3</span> Envía a imagen / vídeo</div>
+                    </div>
                 </div>
-                <p className="pz-side__hint">
-                    Arma un prompt en positivo (estilo SD / vídeo) y envíalo al generador. La edad y el resto son <strong>texto</strong>: el resultado depende del motor (HF / ComfyUI).
-                </p>
+                {/* ── nav secciones ── */}
                 <nav className="pz-nav">
                     {SECTIONS.map((s) => {
                         const Icon = s.icon;

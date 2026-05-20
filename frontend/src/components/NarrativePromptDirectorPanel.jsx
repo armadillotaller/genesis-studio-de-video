@@ -141,48 +141,45 @@ export default function NarrativePromptDirectorPanel({ onError, onSendToImage, o
 
     return (
         <div className="npd-shell" data-testid="narrative-prompt-director">
-            <div className="npd-head">
-                <div>
-                    <h2 className="npd-title">Director de prompts · fotografía / serie</h2>
-                    <p className="npd-sub">
-                        Director textual con HauhauCS Gemma-4 E4B Aggressive: vía <strong>llama-server</strong> (GGUF
-                        Q5_K_P + mmproj f16 en disco). Ollama no se usa para este modelo. No genera imágenes aquí; el
-                        resultado va al laboratorio de imagen o a vídeo.
-                    </p>
+            {/* ── Hero band ─────────────────────────────────────────── */}
+            <div className="studio-hero-band npd-hero">
+                <div className="studio-hero-band__img">
+                    <img src="/examples/example_director.jpg" alt="Director de prompts" loading="lazy" />
                 </div>
-                {status && (
-                    <div className="npd-badge-wrap">
-                        <div className="npd-badge">
-                            Motor: <strong>{status.engine_mode}</strong>
-                            {status.engine_mode === "mock" ? " · sin red" : ""}
-                            {status.engine_mode === "llama_server" && status.llama_server_url ? (
-                                <>
-                                    {" "}
-                                    · <span title="llama-server OpenAI API">{status.llama_server_url}</span>
-                                </>
-                            ) : null}
-                        </div>
-                        {status.engine_mode === "llama_server" ? (
-                            <div className="npd-llama-strip">
-                                <span className={llamaHealth?.ok ? "npd-llama-ok" : "npd-llama-bad"}>
-                                    {llamaHealthBusy
-                                        ? "Comprobando llama-server…"
-                                        : llamaHealth?.ok
-                                          ? `llama-server OK · HTTP ${llamaHealth.http_status ?? "—"}`
-                                          : `llama-server sin respuesta${llamaHealth?.message ? `: ${String(llamaHealth.message).slice(0, 120)}` : ""}`}
-                                </span>
-                                <button
-                                    type="button"
-                                    className="g2-btn g2-btn--ghost"
-                                    disabled={llamaHealthBusy}
-                                    onClick={refreshLlamaHealth}
-                                >
-                                    Recomprobar
-                                </button>
-                            </div>
-                        ) : null}
+                <div className="studio-hero-band__body">
+                    <span className="studio-hero-band__eyebrow">IA textual · llama-server / Ollama</span>
+                    <h2 className="studio-hero-band__title">Director de prompts</h2>
+                    <p className="studio-hero-band__desc">
+                        Escribe un briefing creativo y el Director genera el texto que alimenta tus imágenes o vídeos:
+                        escenas, shot list, prompt maestro y guión de serie. No genera píxeles aquí — envía el resultado al
+                        laboratorio de imagen o al generador de vídeo.
+                    </p>
+                    <div className="studio-steps studio-steps--row">
+                        <div className="studio-step"><div className="studio-step__n">1</div><div className="studio-step__t">Escribe briefing</div></div>
+                        <div className="studio-step"><div className="studio-step__n">2</div><div className="studio-step__t">Elige tono y escenas</div></div>
+                        <div className="studio-step"><div className="studio-step__n">3</div><div className="studio-step__t">Genera dirección</div></div>
+                        <div className="studio-step"><div className="studio-step__n">4</div><div className="studio-step__t">Envía a imagen / vídeo</div></div>
                     </div>
-                )}
+                    {/* Estado técnico discreto */}
+                    {status && (
+                        <div className="npd-status-pill">
+                            <span className={status.engine_mode === "mock" ? "npd-pill--warn" : "npd-pill--ok"}>
+                                Motor: {status.engine_mode}
+                                {status.engine_mode === "mock" ? " · modo local sin red" : ""}
+                            </span>
+                            {status.engine_mode === "llama_server" && (
+                                <>
+                                    <span className={llamaHealth?.ok ? "npd-pill--ok" : "npd-pill--warn"}>
+                                        {llamaHealthBusy ? "Comprobando…" : llamaHealth?.ok ? "llama-server OK" : "llama-server sin respuesta"}
+                                    </span>
+                                    <button type="button" className="g2-btn g2-btn--ghost g2-btn--xs" disabled={llamaHealthBusy} onClick={refreshLlamaHealth}>
+                                        Recomprobar
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    )}
+                </div>
             </div>
 
             <div className="npd-grid">

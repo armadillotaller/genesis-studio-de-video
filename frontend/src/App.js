@@ -12,6 +12,7 @@ import CrearFotografiaPanel from "./components/CrearFotografiaPanel";
 import NarrativePromptDirectorPanel from "./components/NarrativePromptDirectorPanel";
 import CharactersWorkshop from "./components/CharacterPanel";
 import TrainingPanel from "./components/TrainingPanel";
+import ArtistStylePanel from "./components/ArtistStylePanel";
 import {
     BookOpen, Bot, Brush, Camera, ChevronLeft, ChevronRight, Cloud, Cpu, Download, Film, FolderOpen,
     GraduationCap, History, Home, Image as ImageIcon, Landmark, Layers, Loader2, Maximize2, Moon, Palette,
@@ -25,6 +26,8 @@ import {
     PRESET_THUMBS,
 } from "./stylePresetCatalog";
 import "./App.css";
+import PageNav from "./components/studio/PageNav";
+import { HOME_VIEW, parentViewFor } from "./lib/navigation";
 
 const ILLUSTRATION_ICONS = { Landmark, Scroll, BookOpen, Layers, PenLine };
 
@@ -43,6 +46,7 @@ const TOP_MENU = [
     { id: "training",   label: "Entrenar",   icon: GraduationCap, view: "training" },
     { id: "effects",    label: "Efectos",    icon: Palette,       view: "effects" },
     { id: "upscale",    label: "Upscale",    icon: Maximize2,     view: "upscale" },
+    { id: "artists",    label: "Artistas",   icon: Palette,       view: "artist_styles", highlight: true },
     { id: "history",    label: "Historial",  icon: History,       view: "gallery" },
 ];
 
@@ -60,13 +64,14 @@ const NAV_ITEMS = [
     { id: "personalizador",   label: "Personalizador",   icon: SlidersHorizontal },
     { id: "effects",          label: "Efectos",          icon: Palette },
     { id: "upscale",          label: "Upscale 4K",       icon: Maximize2 },
+    { id: "artist_styles",    label: "Colecciones Artista", icon: Palette },
     { id: "gallery",          label: "Historial",        icon: History },
 ];
 
 const MODE_TABS = [
     { id: "foto",  label: "Fotografía", icon: Camera,    match: ["foto"],                                                                                        target: "foto",  highlight: true },
     { id: "video", label: "Vídeo",      icon: Video,     match: ["i2v", "t2v", "extend"],                                                                        target: "i2v" },
-    { id: "image", label: "Imagen",     icon: ImageIcon, match: ["img_gen", "effects", "upscale", "gallery"],                                                     target: "img_gen" },
+    { id: "image", label: "Imagen",     icon: ImageIcon, match: ["img_gen", "effects", "upscale", "gallery", "artist_styles"],                               target: "img_gen" },
     { id: "agent", label: "Agente",     icon: Bot,       match: ["characters", "personalizador", "sculptor", "camera_ia", "narrative_prompt", "training"],        target: "narrative_prompt" },
 ];
 
@@ -141,6 +146,7 @@ const HERO_COPY = {
     personalizador: { title: "Personalizador de prompts",          sub: "Arma prompts para imagen/vídeo, revisa la carpeta local de referencias y envía al generador." },
     sculptor:      { title: "Escultor de Cuerpo",                  sub: "Pinta la zona, ajusta los sliders y genera: inpaint + LoRA sliders aplicados solo a la máscara." },
     training:      { title: "Entrenamiento LoRA (Kohya)",          sub: "Prepara el dataset, lanza Kohya sd-scripts y ajusta los sliders de LoRA de identidad y edad." },
+    artist_styles: { title: "Colecciones de Artista",              sub: "Genera imágenes en el estilo de artistas seleccionados, convierte fotos a ese estilo o crea series completas." },
 };
 
 /* ══════════════════════════════════════════════════════════
@@ -252,6 +258,9 @@ export default function App() {
             setJobs(list);
         } catch { /* ignore */ }
     }, []);
+
+    const goHome = useCallback(() => setView(HOME_VIEW), []);
+    const goBack = useCallback(() => setView(parentViewFor(view)), [view]);
 
     const openCharacters = useCallback((tab = "char_lib") => {
         setCharactersTab(tab);
@@ -494,7 +503,8 @@ export default function App() {
 
     const recent = jobs.filter(shouldShowJobInHistory).slice(0, 8);
     const isComposerView = ["i2v", "t2v", "extend", "img_gen"].includes(view);
-    const isFullPage     = ["foto", "gallery", "characters", "effects", "upscale", "personalizador", "sculptor", "camera_ia", "narrative_prompt", "training"].includes(view);
+    /** Layout unificado: siempre panel central + preview derecho (estilo Canva/Pixlr). */
+    const isFullPage = false;
     const hero = HERO_COPY[view] || HERO_COPY.i2v;
 
     return (
@@ -513,9 +523,9 @@ export default function App() {
                 <nav className="g2-topbar__nav">
                     {TOP_MENU.map(item => {
                         const Icon = item.icon;
-                        const active = view === item.view ||
-                            (item.id === "home" && view === "i2v") ||
-                            (item.id === "create" && ["i2v", "t2v", "extend", "img_gen", "personalizador", "characters", "camera_ia", "narrative_prompt"].includes(view));
+                        const active =
+                            view === item.view ||
+                            (item.id === "home" && ["i2v", "t2v", "extend"].includes(view));
                         return (
                             <button
                                 key={item.id}
@@ -604,14 +614,14 @@ export default function App() {
 
                         {/* HERO + COMPOSER (vistas creativas) */}
                         {isComposerView && (
-                            <>
-                                <div className="g2-hero">
-                                    <span className="g2-hero__eyebrow">
-                                        <Sparkles size={12} /> Génesis · Studio 2.0
-                                    </span>
-                                    <h1 className="g2-hero__title">{hero.title}</h1>
-                                    <p className="g2-hero__sub">{hero.sub}</p>
-
+                            <div className={`g2-composer-shell${view !== "i2v" ? " g2-composer-shell--no-hub" : ""}`}>
+                                <header className="studio-page__head g2-composer-page-head">
+                                    <div className="studio-page__titles">
+                                        <h1 className="studio-page__title">{hero.title}</h1>
+                                        <p className="studio-page__sub">{hero.sub}</p>
+                                    </div>
+                                </header>
+                                <div className="g2-segmented-wrap">
                                     <div className="g2-segmented" role="tablist">
                                         {MODE_TABS.map(m => {
                                             const Icon = m.icon;
@@ -855,7 +865,7 @@ export default function App() {
                                         })}
                                     </HorizontalCarousel>
                                 )}
-                            </>
+                            </div>
                         )}
 
                         {/* PÁGINAS COMPLETAS */}
@@ -889,15 +899,18 @@ export default function App() {
                                 <header className="g2-page__head">
                                     <div>
                                         <h2 className="g2-page__title">Crear Fotografía</h2>
-                                        <p className="g2-page__sub">Texto + referencias de modelo, pose, lugar y estilo → imagen real</p>
+                                        <p className="g2-page__sub">Texto + referencias de modelo, pose, lugar y estilo → imagen real con FLUX</p>
                                     </div>
+                                    <PageNav onHome={goHome} onBack={goBack} />
                                 </header>
+                                <div className="studio-workspace-card">
                                 <CrearFotografiaPanel
                                     onSubmit={submitPhoto}
                                     submitting={submitting}
                                     engineStatus={engineStatus}
                                     onError={setApiError}
                                 />
+                                </div>
                                 {currentJob && currentJob.type === "flux_image" && (
                                     <div className="mt-6">
                                         <Gallery
@@ -920,7 +933,7 @@ export default function App() {
                                         <p className="g2-page__sub">{HERO_COPY.characters.sub}</p>
                                     </div>
                                     <div className="flex gap-2 flex-wrap">
-                                        <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>← Volver</button>
+                                        <PageNav onHome={goHome} onBack={goBack} />
                                         <button type="button" className="g2-btn g2-btn--primary" onClick={() => openCharacters("char_create")}>
                                             Crear personaje
                                         </button>
@@ -949,13 +962,13 @@ export default function App() {
                         )}
 
                         {view === "effects" && (
-                            <section className="g2-page" data-testid="page-effects">
-                                <header className="g2-page__head">
-                                    <div>
+                            <section className="g2-page g2-page--studio" data-testid="page-effects">
+                                <header className="g2-page__head g2-page__head--studio">
+                                    <div className="min-w-0 flex-1">
                                         <h2 className="g2-page__title">{hero.title}</h2>
                                         <p className="g2-page__sub">{hero.sub}</p>
                                     </div>
-                                    <button className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>← Volver</button>
+                                    <PageNav onHome={goHome} onBack={goBack} />
                                 </header>
                                 <ImageLabPanel
                                     variant="effects"
@@ -967,13 +980,13 @@ export default function App() {
                         )}
 
                         {view === "upscale" && (
-                            <section className="g2-page" data-testid="page-upscale">
-                                <header className="g2-page__head">
-                                    <div>
+                            <section className="g2-page g2-page--studio" data-testid="page-upscale">
+                                <header className="g2-page__head g2-page__head--studio">
+                                    <div className="min-w-0 flex-1">
                                         <h2 className="g2-page__title">{hero.title}</h2>
                                         <p className="g2-page__sub">{hero.sub}</p>
                                     </div>
-                                    <button className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>← Volver</button>
+                                    <PageNav onHome={goHome} onBack={goBack} />
                                 </header>
                                 <ImageLabPanel variant="upscale" engineStatus={engineStatus} onError={setApiError} />
                             </section>
@@ -986,7 +999,7 @@ export default function App() {
                                         <h2 className="g2-page__title">Personalizador</h2>
                                         <p className="g2-page__sub">{HERO_COPY.personalizador.sub}</p>
                                     </div>
-                                    <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>← Volver al creador</button>
+                                    <PageNav onHome={goHome} onBack={goBack} />
                                 </header>
                                 <PersonalizadorPanel
                                     onApplyT2v={applyPersonalizadorT2v}
@@ -1003,7 +1016,7 @@ export default function App() {
                                         <h2 className="g2-page__title">{HERO_COPY.sculptor.title}</h2>
                                         <p className="g2-page__sub">{HERO_COPY.sculptor.sub}</p>
                                     </div>
-                                    <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>← Creador</button>
+                                    <PageNav onHome={goHome} onBack={goBack} />
                                 </header>
                                 <SculptorPanel onError={setApiError} engineStatus={engineStatus} />
                             </section>
@@ -1016,7 +1029,7 @@ export default function App() {
                                         <h2 className="g2-page__title">{HERO_COPY.camera_ia.title}</h2>
                                         <p className="g2-page__sub">{HERO_COPY.camera_ia.sub}</p>
                                     </div>
-                                    <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>← Creador</button>
+                                    <PageNav onHome={goHome} onBack={goBack} />
                                 </header>
                                 <CameraAnglePanel onError={setApiError} engineStatus={engineStatus} />
                             </section>
@@ -1029,12 +1042,10 @@ export default function App() {
                                         <h2 className="g2-page__title">{HERO_COPY.narrative_prompt.title}</h2>
                                         <p className="g2-page__sub">{HERO_COPY.narrative_prompt.sub}</p>
                                     </div>
-                                    <div className="flex gap-2 flex-wrap">
+                                    <div className="flex gap-2 flex-wrap items-center">
+                                        <PageNav onHome={goHome} onBack={goBack} />
                                         <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("img_gen")}>
                                             Laboratorio imagen
-                                        </button>
-                                        <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>
-                                            ← Creador
                                         </button>
                                     </div>
                                 </header>
@@ -1053,9 +1064,22 @@ export default function App() {
                                         <h2 className="g2-page__title">{HERO_COPY.training.title}</h2>
                                         <p className="g2-page__sub">{HERO_COPY.training.sub}</p>
                                     </div>
-                                    <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("characters")}>← Personajes</button>
+                                    <PageNav onHome={goHome} onBack={() => setView("characters")} backLabel="Personajes" />
                                 </header>
                                 <TrainingPanel onError={setApiError} />
+                            </section>
+                        )}
+
+                        {view === "artist_styles" && (
+                            <section className="g2-page g2-page--flush" data-testid="page-artist-styles">
+                                <header className="g2-page__head">
+                                    <div>
+                                        <h2 className="g2-page__title">{HERO_COPY.artist_styles.title}</h2>
+                                        <p className="g2-page__sub">{HERO_COPY.artist_styles.sub}</p>
+                                    </div>
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </header>
+                                <ArtistStylePanel onError={setApiError} engineStatus={engineStatus} />
                             </section>
                         )}
 
@@ -1138,9 +1162,12 @@ export default function App() {
                                             </div>
                                         </div>
                                     ) : (
-                                        <div className="g2-aside__placeholder">
-                                            <Play size={26} strokeWidth={1.5} />
-                                            <span>El resultado aparecerá aquí</span>
+                                        <div className="g2-aside__placeholder g2-aside__placeholder--empty">
+                                            <div className="g2-aside__empty-icon">
+                                                <Sparkles size={22} />
+                                            </div>
+                                            <span className="g2-aside__empty-title">Tu resultado aquí</span>
+                                            <span className="g2-aside__empty-hint">Genera desde cualquier módulo y el resultado aparecerá en este panel</span>
                                         </div>
                                     )}
                                 </div>
@@ -1164,7 +1191,13 @@ export default function App() {
                                     )}
                                 </header>
                                 {jobs.length === 0 ? (
-                                    <p className="g2-aside__empty">Aún no hay generaciones.</p>
+                                    <div className="g2-aside__empty studio-empty" style={{ padding: "1.5rem 1rem" }}>
+                                        <Sparkles size={22} style={{ color: "var(--accent)", marginBottom: "0.5rem" }} />
+                                        <p className="text-sm font-semibold">Sin preview aún</p>
+                                        <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
+                                            Genera desde Imagen → Vídeo o Crear Foto y el resultado aparecerá aquí.
+                                        </p>
+                                    </div>
                                 ) : (
                                     <ul className="g2-mini-list">
                                         {jobs.slice(0, 5).map(j => {
