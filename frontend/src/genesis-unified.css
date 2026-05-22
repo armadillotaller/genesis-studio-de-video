@@ -1,4 +1,111 @@
 /* ═══════════════════════════════════════════════════════════════════
+   LOVABLE UI · Paso 1 — Design tokens (cobre/sepia)
+   Origen: _lovable_ref/src/styles/tokens.css
+   HSL crudo (h s% l%). Prefijo --lov- para NO aplicar aún ni pisar
+   --bg/--text hex de index.css. Uso futuro: hsl(var(--lov-bg)).
+   Temas: activar con data-lov-theme en <html> (Pasos 3+).
+═══════════════════════════════════════════════════════════════════ */
+
+:root,
+html[data-lov-theme="sepia"] {
+    --lov-bg: 36 18% 7%;
+    --lov-panel: 32 17% 10%;
+    --lov-elev: 30 15% 13%;
+    --lov-border: 32 14% 18%;
+    --lov-text: 38 28% 89%;
+    --lov-muted: 36 12% 58%;
+    --lov-accent: 32 56% 54%;
+    --lov-accent-soft: 32 56% 54%;
+    --lov-success: 158 38% 52%;
+    --lov-danger: 8 62% 58%;
+
+    --lov-r-xs: 8px;
+    --lov-r-sm: 10px;
+    --lov-r-md: 14px;
+    --lov-r-lg: 18px;
+    --lov-r-xl: 22px;
+
+    --lov-shadow-soft: 0 1px 0 hsl(0 0% 100% / 0.03) inset,
+                       0 12px 32px -16px hsl(0 0% 0% / 0.55);
+    --lov-glow-strength: 0.35;
+    --lov-shadow-glow: 0 0 0 1px hsl(var(--lov-accent) / 0.18),
+                       0 6px 24px -6px hsl(var(--lov-accent) / var(--lov-glow-strength));
+
+    --lov-ease: cubic-bezier(.2, .7, .2, 1);
+    --lov-t-fast: 140ms;
+    --lov-t-base: 220ms;
+    --lov-motion: 1;
+}
+
+html[data-lov-theme="graphite"] {
+    --lov-bg: 240 6% 7%;
+    --lov-panel: 240 5% 10%;
+    --lov-elev: 240 5% 13%;
+    --lov-border: 240 5% 19%;
+    --lov-text: 40 12% 92%;
+    --lov-muted: 240 5% 60%;
+    --lov-accent: 42 48% 64%;
+    --lov-accent-soft: 42 48% 64%;
+    --lov-success: 158 38% 55%;
+    --lov-danger: 8 62% 60%;
+}
+
+html[data-lov-theme="ivory"] {
+    --lov-bg: 38 40% 94%;
+    --lov-panel: 40 50% 97%;
+    --lov-elev: 40 40% 99%;
+    --lov-border: 36 26% 85%;
+    --lov-text: 30 15% 15%;
+    --lov-muted: 32 10% 40%;
+    --lov-accent: 22 64% 44%;
+    --lov-accent-soft: 22 64% 44%;
+    --lov-success: 158 42% 38%;
+    --lov-danger: 8 60% 48%;
+    --lov-shadow-soft: 0 1px 0 hsl(0 0% 100%) inset,
+                       0 12px 32px -18px hsl(30 30% 30% / 0.18);
+}
+
+html[data-lov-theme="cinema"] {
+    --lov-bg: 350 8% 6%;
+    --lov-panel: 350 7% 9%;
+    --lov-elev: 350 7% 12%;
+    --lov-border: 350 8% 17%;
+    --lov-text: 20 18% 91%;
+    --lov-muted: 350 6% 58%;
+    --lov-accent: 352 48% 42%;
+    --lov-accent-soft: 352 48% 42%;
+    --lov-success: 158 38% 50%;
+    --lov-danger: 8 70% 56%;
+}
+
+html[data-lov-theme="forest"] {
+    --lov-bg: 165 18% 7%;
+    --lov-panel: 165 16% 10%;
+    --lov-elev: 165 14% 13%;
+    --lov-border: 165 14% 18%;
+    --lov-text: 145 18% 91%;
+    --lov-muted: 160 8% 58%;
+    --lov-accent: 152 32% 51%;
+    --lov-accent-soft: 152 32% 51%;
+    --lov-success: 152 38% 52%;
+    --lov-danger: 8 62% 58%;
+}
+
+html[data-lov-glow="0"] { --lov-glow-strength: 0; }
+html[data-lov-glow="1"] { --lov-glow-strength: 0.35; }
+html[data-lov-glow="2"] { --lov-glow-strength: 0.6; }
+
+html[data-lov-radius="12"] { --lov-r-md: 12px; --lov-r-lg: 14px; --lov-r-xl: 18px; }
+html[data-lov-radius="16"] { --lov-r-md: 14px; --lov-r-lg: 18px; --lov-r-xl: 22px; }
+html[data-lov-radius="20"] { --lov-r-md: 18px; --lov-r-lg: 22px; --lov-r-xl: 28px; }
+
+html[data-lov-motion="0"] {
+    --lov-t-fast: 0ms;
+    --lov-t-base: 0ms;
+    --lov-motion: 0;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
    GÉNESIS STUDIO — Design System
    Estética: Firefly / Canva / Lovable.
    Sin admin panels, sin cajas dentro de cajas, sin formularios.
