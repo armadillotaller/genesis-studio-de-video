@@ -13,6 +13,7 @@ import NarrativePromptDirectorPanel from "./components/NarrativePromptDirectorPa
 import CharactersWorkshop from "./components/CharacterPanel";
 import TrainingPanel from "./components/TrainingPanel";
 import ArtistStylePanel from "./components/ArtistStylePanel";
+import AssistantTripleMenu from "./components/assistant/AssistantTripleMenu";
 import {
     BookOpen, Bot, Brush, Camera, ChevronLeft, ChevronRight, Cloud, Cpu, Download, Film, FolderOpen,
     GraduationCap, History, Home, Image as ImageIcon, Landmark, Layers, Loader2, Maximize2, Moon, Palette,
@@ -1288,6 +1289,7 @@ export default function App() {
             </div>
 
             <EngineDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onSaved={s => setEngineStatus(s)} />
+            <AssistantTripleMenu view={view} />
         </div>
     );
 }
