@@ -12,7 +12,19 @@ import {
     RotateCcw,
     Sparkles,
     Trash2,
+    Layers,
+    Eye,
+    Wand2,
 } from "lucide-react";
+import "./sculptor-lovable.css";
+
+const SCULPTOR_HERO_ART = "/assets/characters/characters/example_sculptor.jpg";
+
+const SCULPTOR_INPAINT_PRESETS = [
+    { label: "Identidad alta", denoise: 0.45 },
+    { label: "Suave", denoise: 0.55 },
+    { label: "Quirúrgico", denoise: 0.85 },
+];
 
 const BODY_SLIDERS = [
     { id: "breast_size", label: "Pecho · volumen", defaultFile: "breast_size_slider.safetensors" },
@@ -168,6 +180,10 @@ export default function SculptorPanel({ onError, engineStatus }) {
 
     function updateSlider(idx, val) {
         setSliders((prev) => prev.map((s, i) => (i === idx ? { ...s, value: val, active: val !== 0 } : s)));
+    }
+
+    function resetSliders() {
+        setSliders((prev) => prev.map((s) => ({ ...s, value: 0, active: false })));
     }
 
     async function handleUpload(e) {
@@ -341,28 +357,54 @@ export default function SculptorPanel({ onError, engineStatus }) {
     const activeCount = sliders.filter((s) => s.active).length + (customLora && customStrength !== 0 ? 1 : 0);
     const meta = metaByFilename();
 
+    const activeInpaintPreset = SCULPTOR_INPAINT_PRESETS.find(p => Math.abs(p.denoise - denoise) < 0.03)?.label;
+    const refThumbs = libraryItems
+        .filter(it => it.has_preview && it.preview_rel != null)
+        .slice(0, 5)
+        .map(it => loraPreviewUrl(it.root_index ?? 0, it.preview_rel));
+
     return (
-        <div className="sculptor" data-testid="sculptor-panel">
-            {/* ── Hero band ─────────────────────────────────────────── */}
-            <div className="studio-hero-band sculptor__hero">
-                <div className="studio-hero-band__img">
-                    <img src="/examples/example_sculptor.jpg" alt="Escultor" loading="lazy" />
-                </div>
-                <div className="studio-hero-band__body">
-                    <span className="studio-hero-band__eyebrow">IA · ComfyUI local</span>
-                    <h2 className="studio-hero-band__title">Escultor de Cuerpo</h2>
-                    <p className="studio-hero-band__desc">
-                        Sube una imagen, pinta la zona que quieres modificar y ajusta los sliders LoRA.
-                        El resultado se genera con inpainting dirigido — sin tocar lo que no has marcado.
-                    </p>
-                    <div className="studio-steps studio-steps--row">
-                        <div className="studio-step"><div className="studio-step__n">1</div><div className="studio-step__t">Sube imagen</div></div>
-                        <div className="studio-step"><div className="studio-step__n">2</div><div className="studio-step__t">Pinta la zona</div></div>
-                        <div className="studio-step"><div className="studio-step__n">3</div><div className="studio-step__t">Ajusta sliders</div></div>
-                        <div className="studio-step"><div className="studio-step__n">4</div><div className="studio-step__t">Genera</div></div>
+        <div className="cf-sculptor-lov sculptor" data-testid="sculptor-panel">
+
+            <section className="cf-sculptor-hero">
+                <div className="cf-sculptor-hero__inner">
+                    <div className="cf-sculptor-hero__copy">
+                        <span className="cf-sculptor-hero__eyebrow"><Sparkles size={11} /> Laboratorio · Escultor</span>
+                        <h1 className="cf-sculptor-hero__title">Esculpe el <em>rostro</em>. Conserva el alma.</h1>
+                        <p className="cf-sculptor-hero__sub">
+                            Pinta una máscara y modela rasgos sutiles. La identidad se preserva;
+                            la geometría se reescribe sin perder gesto ni luz.
+                        </p>
+                        <div className="cf-sculptor-hero__actions">
+                            <button
+                                type="button"
+                                className="cf-sculptor-btn-primary"
+                                style={{ width: "auto" }}
+                                disabled={!image || submitting}
+                                onClick={handleGenerate}
+                            >
+                                {submitting
+                                    ? <><Loader2 size={15} className="animate-spin" /> Esculpiendo…</>
+                                    : <><Wand2 size={15} /> Generar inpaint</>
+                                }
+                            </button>
+                            <button
+                                type="button"
+                                className="cf-sculptor-btn-ghost"
+                                style={{ border: "1px solid hsl(var(--lov-border) / 0.65)", borderRadius: "12px", padding: "0.6rem 1rem" }}
+                                onClick={() => fileRef.current?.click()}
+                                disabled={uploading}
+                            >
+                                <ImageIcon size={14} /> {image ? "Cambiar imagen" : "Subir imagen"}
+                            </button>
+                        </div>
+                    </div>
+                    <div className="cf-sculptor-hero__art" aria-hidden="true">
+                        <img src={SCULPTOR_HERO_ART} alt="" />
+                        <span className="cf-sculptor-hero__halo" />
                     </div>
                 </div>
-            </div>
+            </section>
 
             {engineStatus?.mode === "hf_space" && (
                 <p className="g2-training__warn mb-3 text-sm" data-testid="sculptor-engine-warn">
@@ -426,143 +468,137 @@ export default function SculptorPanel({ onError, engineStatus }) {
                 )}
             </div>
 
-            <div className="sculptor__layout">
-                <div className="sculptor__canvas-area">
-                    <div className="sculptor__toolbar">
-                        <button
-                            type="button"
-                            className={`sculptor__tool-btn ${brushMode === "paint" ? "sculptor__tool-btn--active" : ""}`}
-                            onClick={() => setBrushMode("paint")}
-                            title="Pincel"
-                        >
-                            <Brush size={16} />
-                        </button>
-                        <button
-                            type="button"
-                            className={`sculptor__tool-btn ${brushMode === "erase" ? "sculptor__tool-btn--active" : ""}`}
-                            onClick={() => setBrushMode("erase")}
-                            title="Borrar"
-                        >
-                            <Eraser size={16} />
-                        </button>
-                        <div className="sculptor__brush-size">
-                            <button type="button" className="sculptor__tool-btn" onClick={() => setBrushSize((v) => Math.max(5, v - 5))}>
-                                <Minus size={14} />
-                            </button>
-                            <span className="font-mono text-xs">{brushSize}px</span>
-                            <button type="button" className="sculptor__tool-btn" onClick={() => setBrushSize((v) => Math.min(100, v + 5))}>
-                                <Plus size={14} />
-                            </button>
+            <div className="cf-sculptor-grid">
+                <div className="cf-sculptor-canvas-col">
+                    <div className="cf-sculptor-surface">
+                        <div className="cf-sculptor-toolbar">
+                            <div className="cf-sculptor-chip-row">
+                                <button
+                                    type="button"
+                                    className="cf-sculptor-chip"
+                                    data-active={brushMode === "paint" || undefined}
+                                    onClick={() => setBrushMode("paint")}
+                                >
+                                    <Brush size={11} /> Pincel
+                                </button>
+                                <button
+                                    type="button"
+                                    className="cf-sculptor-chip"
+                                    data-active={brushMode === "erase" || undefined}
+                                    onClick={() => setBrushMode("erase")}
+                                >
+                                    <Eraser size={11} /> Borrar
+                                </button>
+                                <button type="button" className="cf-sculptor-chip" disabled title="Próximamente">
+                                    <Layers size={11} /> Capas
+                                </button>
+                                <button type="button" className="cf-sculptor-chip cf-sculptor-chip--icon" onClick={() => setBrushSize((v) => Math.max(5, v - 5))} title="Reducir pincel">
+                                    <Minus size={11} />
+                                </button>
+                                <span className="cf-sculptor-meta">{brushSize}px</span>
+                                <button type="button" className="cf-sculptor-chip cf-sculptor-chip--icon" onClick={() => setBrushSize((v) => Math.min(100, v + 5))} title="Aumentar pincel">
+                                    <Plus size={11} />
+                                </button>
+                                <button type="button" className="cf-sculptor-chip cf-sculptor-chip--icon" onClick={clearMask} title="Limpiar máscara" data-testid="sculptor-clear-mask">
+                                    <RotateCcw size={11} />
+                                </button>
+                                {image && (
+                                    <button type="button" className="cf-sculptor-chip cf-sculptor-chip--icon" onClick={() => { setImage(null); setResultUrl(null); clearMask(); }} title="Quitar imagen">
+                                        <Trash2 size={11} />
+                                    </button>
+                                )}
+                            </div>
+                            <div className="cf-sculptor-meta">
+                                {brushSize}px · suavizado 80 · {canvasW} × {canvasH}
+                            </div>
                         </div>
-                        <button type="button" className="sculptor__tool-btn" onClick={clearMask} title="Limpiar máscara">
-                            <RotateCcw size={14} />
-                        </button>
-                        <button type="button" className="g2-btn g2-btn--ghost text-xs py-1 px-2" onClick={clearMask} data-testid="sculptor-clear-mask">
-                            Limpiar máscara
-                        </button>
-                        {image && (
-                            <button type="button" className="sculptor__tool-btn" onClick={() => { setImage(null); setResultUrl(null); clearMask(); }} title="Quitar imagen">
-                                <Trash2 size={14} />
-                            </button>
-                        )}
-                    </div>
 
-                    <div
-                        className="sculptor__canvas-wrap"
-                        style={{ width: canvasW, maxWidth: "100%" }}
-                    >
-                        {!image ? (
-                            <button
-                                type="button"
-                                className="sculptor__drop"
-                                onClick={() => fileRef.current?.click()}
-                                disabled={uploading}
-                            >
-                                <ImageIcon size={32} style={{ color: "var(--text-muted)" }} />
-                                <span>{uploading ? "Subiendo…" : "Sube una imagen para esculpir"}</span>
-                            </button>
-                        ) : (
-                            <div className="sculptor__canvas-stack" style={{ aspectRatio: `${canvasW}/${canvasH}` }}>
-                                <img
-                                    ref={imgRef}
-                                    src={absUrl(image.url)}
-                                    alt=""
-                                    className="sculptor__img"
-                                    draggable={false}
-                                />
-                                <canvas
-                                    ref={overlayRef}
-                                    width={canvasW}
-                                    height={canvasH}
-                                    className="sculptor__overlay"
-                                    style={{ cursor: brushMode === "erase" ? "crosshair" : `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${brushSize * 2}' height='${brushSize * 2}'><circle cx='${brushSize}' cy='${brushSize}' r='${brushSize - 1}' fill='none' stroke='red' stroke-width='2'/></svg>") ${brushSize} ${brushSize}, crosshair` }}
-                                    onPointerDown={onPointerDown}
-                                    onPointerMove={onPointerMove}
-                                    onPointerUp={onPointerUp}
-                                    onPointerLeave={onPointerUp}
-                                />
+                        <div className="cf-sculptor-canvas-wrap sculptor__canvas-wrap" style={{ width: canvasW, maxWidth: "100%" }}>
+                            {!image ? (
+                                <button
+                                    type="button"
+                                    className="sculptor__drop"
+                                    onClick={() => fileRef.current?.click()}
+                                    disabled={uploading}
+                                >
+                                    <ImageIcon size={32} style={{ color: "var(--text-muted)" }} />
+                                    <span>{uploading ? "Subiendo…" : "Sube una imagen para esculpir"}</span>
+                                </button>
+                            ) : (
+                                <>
+                                    <div className="sculptor__canvas-stack" style={{ aspectRatio: `${canvasW}/${canvasH}` }}>
+                                        <img
+                                            ref={imgRef}
+                                            src={absUrl(image.url)}
+                                            alt=""
+                                            className="sculptor__img"
+                                            draggable={false}
+                                        />
+                                        <canvas
+                                            ref={overlayRef}
+                                            width={canvasW}
+                                            height={canvasH}
+                                            className="sculptor__overlay"
+                                            style={{ cursor: brushMode === "erase" ? "crosshair" : `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${brushSize * 2}' height='${brushSize * 2}'><circle cx='${brushSize}' cy='${brushSize}' r='${brushSize - 1}' fill='none' stroke='red' stroke-width='2'/></svg>") ${brushSize} ${brushSize}, crosshair` }}
+                                            onPointerDown={onPointerDown}
+                                            onPointerMove={onPointerMove}
+                                            onPointerUp={onPointerUp}
+                                            onPointerLeave={onPointerUp}
+                                        />
+                                    </div>
+                                    <span className="cf-sculptor-viewfinder__glow" aria-hidden="true" />
+                                    <span className="cf-sculptor-viewfinder__corner cf-sculptor-viewfinder__corner--tl" />
+                                    <span className="cf-sculptor-viewfinder__corner cf-sculptor-viewfinder__corner--tr" />
+                                    <span className="cf-sculptor-viewfinder__corner cf-sculptor-viewfinder__corner--bl" />
+                                    <span className="cf-sculptor-viewfinder__corner cf-sculptor-viewfinder__corner--br" />
+                                    <span className="cf-sculptor-viewfinder__badge">MÁSCARA · {brushSize}px</span>
+                                </>
+                            )}
+                            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleUpload} />
+                        </div>
+
+                        {refThumbs.length > 0 && (
+                            <div className="cf-sculptor-refs">
+                                <span className="cf-sculptor-eyebrow shrink-0">Referencias</span>
+                                {refThumbs.map((src, i) => (
+                                    <div key={i} className="cf-sculptor-ref-thumb">
+                                        <img src={src} alt="" />
+                                    </div>
+                                ))}
                             </div>
                         )}
-                        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleUpload} />
+
+                        {resultUrl && (
+                            <div className="sculptor__result">
+                                <span className="label mb-1">Resultado</span>
+                                {/\.(mp4|webm|mov)(\?|$)/i.test(resultUrl) ? (
+                                    <video src={resultUrl} controls className="sculptor__result-img" />
+                                ) : (
+                                    <img src={resultUrl} alt="Sculptor result" className="sculptor__result-img" />
+                                )}
+                            </div>
+                        )}
+
+                        {jobStatus && submitting && (
+                            <div className="flex items-center gap-2 mt-3 pz-muted">
+                                <Loader2 size={16} className="animate-spin" />
+                                <span>{jobStatus.message || jobStatus.stage || "Procesando…"}</span>
+                                <span className="font-mono text-xs">{jobStatus.progress ?? 0}%</span>
+                            </div>
+                        )}
                     </div>
-
-                    {resultUrl && (
-                        <div className="sculptor__result">
-                            <span className="label mb-1">Resultado</span>
-                            {/\.(mp4|webm|mov)(\?|$)/i.test(resultUrl) ? (
-                                <video src={resultUrl} controls className="sculptor__result-img" />
-                            ) : (
-                                <img src={resultUrl} alt="Sculptor result" className="sculptor__result-img" />
-                            )}
-                        </div>
-                    )}
-
-                    {jobStatus && submitting && (
-                        <div className="flex items-center gap-2 mt-3 pz-muted">
-                            <Loader2 size={16} className="animate-spin" />
-                            <span>{jobStatus.message || jobStatus.stage || "Procesando…"}</span>
-                            <span className="font-mono text-xs">{jobStatus.progress ?? 0}%</span>
-                        </div>
-                    )}
                 </div>
 
-                <div className="sculptor__controls">
-                    <div className="sculptor__card">
-                        <span className="label mb-2">Prompt (describe el resultado deseado)</span>
-                        <textarea
-                            className="textarea"
-                            rows={3}
-                            value={prompt}
-                            onChange={(e) => setPrompt(e.target.value)}
-                            data-testid="sculptor-prompt"
-                        />
-                    </div>
-
-                    <div className="sculptor__card">
-                        <span className="label mb-2">Intensidad del cambio (denoise)</span>
-                        <div className="flex justify-between mb-1">
-                            <span className="text-xs pz-muted">Bajo = sutil · Alto = agresivo</span>
-                            <span className="font-mono text-xs">{denoise.toFixed(2)}</span>
+                <aside className="cf-sculptor-aside">
+                    <div className="cf-sculptor-surface">
+                        <div className="cf-sculptor-surface__head">
+                            <div className="cf-sculptor-eyebrow">Ajustes anatómicos</div>
+                            <button type="button" className="cf-sculptor-reset" onClick={resetSliders}>reset</button>
                         </div>
-                        <input
-                            type="range"
-                            min={0.1}
-                            max={1.0}
-                            step={0.05}
-                            value={denoise}
-                            onChange={(e) => setDenoise(parseFloat(e.target.value))}
-                            data-testid="sculptor-denoise"
-                        />
-                    </div>
-
-                    <div className="sculptor__card">
-                        <span className="label mb-2">
-                            Sliders y LoRA vinculado ({activeCount} sliders activos)
-                        </span>
-                        <p className="text-[11px] pz-muted mb-3">
-                            Elige qué archivo de ComfyUI corresponde a cada zona. Si no eliges, se usa el nombre sugerido si existe en tu lista.
+                        <p className="text-[11px] pz-muted mb-2">
+                            Sliders y LoRA vinculado ({activeCount} activos)
                         </p>
-                        <div className="sculptor__sliders sculptor__sliders--stack">
+                        <div className="cf-sculptor-sliders sculptor__sliders sculptor__sliders--stack">
                             {sliders.map((s, i) => {
                                 const bound = bindings[s.id];
                                 const sel = bound !== undefined && bound !== "" ? bound : "";
@@ -570,6 +606,7 @@ export default function SculptorPanel({ onError, engineStatus }) {
                                 const thumb = metaRow?.has_preview && metaRow.preview_rel != null
                                     ? loraPreviewUrl(metaRow.root_index ?? 0, metaRow.preview_rel)
                                     : "";
+                                const sliderPct = Math.round(((s.value + 5) / 10) * 100);
                                 return (
                                     <div key={s.id} className="sculptor__slider-block">
                                         <div className="flex items-start gap-2 mb-1">
@@ -619,13 +656,55 @@ export default function SculptorPanel({ onError, engineStatus }) {
                                                 data-testid={`sculptor-${s.id}`}
                                             />
                                         </div>
+                                        <div className="cf-sculptor-slider-visual" aria-hidden="true">
+                                            <div className="cf-sculptor-slider-visual__track">
+                                                <div className="cf-sculptor-slider-visual__fill" style={{ width: `${sliderPct}%` }} />
+                                            </div>
+                                        </div>
                                     </div>
                                 );
                             })}
                         </div>
                     </div>
 
-                    <div className="sculptor__card">
+                    <div className="cf-sculptor-surface">
+                        <div className="cf-sculptor-eyebrow">Inpaint dirigido</div>
+                        <textarea
+                            className="cf-sculptor-textarea"
+                            rows={3}
+                            value={prompt}
+                            onChange={(e) => setPrompt(e.target.value)}
+                            data-testid="sculptor-prompt"
+                        />
+                        <div className="cf-sculptor-chip-row" style={{ marginTop: "0.65rem" }}>
+                            {SCULPTOR_INPAINT_PRESETS.map(p => (
+                                <button
+                                    key={p.label}
+                                    type="button"
+                                    className="cf-sculptor-chip"
+                                    data-active={activeInpaintPreset === p.label || undefined}
+                                    onClick={() => setDenoise(p.denoise)}
+                                >
+                                    {p.label}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="flex justify-between mt-3 mb-1">
+                            <span className="text-xs pz-muted">Intensidad (denoise)</span>
+                            <span className="font-mono text-xs">{denoise.toFixed(2)}</span>
+                        </div>
+                        <input
+                            type="range"
+                            min={0.1}
+                            max={1.0}
+                            step={0.05}
+                            value={denoise}
+                            onChange={(e) => setDenoise(parseFloat(e.target.value))}
+                            data-testid="sculptor-denoise"
+                        />
+                    </div>
+
+                    <div className="cf-sculptor-surface">
                         <span className="label mb-2">LoRA personalizado (ComfyUI)</span>
                         <ModelPicker
                             kind="loras"
@@ -639,34 +718,68 @@ export default function SculptorPanel({ onError, engineStatus }) {
                             richMetadata
                         />
                         {customLora && (
-                            <div className="flex justify-between mt-2 mb-1">
-                                <span className="label">Fuerza (con signo)</span>
-                                <span className="font-mono text-xs">{customStrength}</span>
+                            <>
+                                <div className="flex justify-between mt-2 mb-1">
+                                    <span className="label">Fuerza (con signo)</span>
+                                    <span className="font-mono text-xs">{customStrength}</span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min={-5}
+                                    max={5}
+                                    step={0.5}
+                                    value={customStrength}
+                                    onChange={(e) => setCustomStrength(parseFloat(e.target.value))}
+                                    data-testid="sculptor-custom-strength"
+                                />
+                            </>
+                        )}
+                    </div>
+
+                    <div className="cf-sculptor-surface">
+                        <div className="cf-sculptor-surface__head">
+                            <div className="cf-sculptor-eyebrow">Vista previa</div>
+                            <Eye size={13} style={{ color: "hsl(var(--lov-muted))" }} />
+                        </div>
+                        <div className="cf-sculptor-preview-grid">
+                            <div className="cf-sculptor-preview-cell">
+                                {image ? (
+                                    <img src={absUrl(image.url)} alt="Antes" style={{ opacity: resultUrl ? 0.7 : 1 }} />
+                                ) : (
+                                    <div className="w-full h-full flex items-center justify-center text-xs pz-muted">Sin imagen</div>
+                                )}
                             </div>
-                        )}
-                        {customLora && (
-                            <input
-                                type="range"
-                                min={-5}
-                                max={5}
-                                step={0.5}
-                                value={customStrength}
-                                onChange={(e) => setCustomStrength(parseFloat(e.target.value))}
-                                data-testid="sculptor-custom-strength"
-                            />
-                        )}
+                            <div className={`cf-sculptor-preview-cell${resultUrl ? " cf-sculptor-preview-cell--after" : ""}`}>
+                                {resultUrl ? (
+                                    /\.(mp4|webm|mov)(\?|$)/i.test(resultUrl) ? (
+                                        <video src={resultUrl} muted playsInline />
+                                    ) : (
+                                        <img src={resultUrl} alt="Después" />
+                                    )
+                                ) : (
+                                    <div className="w-full h-full flex items-center justify-center text-xs pz-muted">Resultado</div>
+                                )}
+                            </div>
+                        </div>
+                        <div className="cf-sculptor-preview-labels">
+                            <span>Antes</span>
+                            <span>Después</span>
+                        </div>
                     </div>
 
                     <button
                         type="button"
-                        className="g2-btn g2-btn--primary w-full"
+                        className="cf-sculptor-btn-primary"
                         disabled={!image || submitting}
                         onClick={handleGenerate}
                         data-testid="sculptor-generate"
                     >
-                        {submitting ? "Esculpiendo…" : "Generar (Inpaint + Sliders)"}
+                        {submitting
+                            ? <><Loader2 size={16} className="animate-spin" /> Esculpiendo…</>
+                            : <><Wand2 size={16} /> Generar (Inpaint + Sliders)</>
+                        }
                     </button>
-                </div>
+                </aside>
             </div>
         </div>
     );
