@@ -3,9 +3,30 @@ import { api, absUrl, formatAxiosError, formatAxiosDetail } from "../lib/api";
 import { loadLoraPack, saveLoraPack } from "../lib/genesisLoraPack";
 import {
     Upload, X, Plus, Image as ImageIcon, Wand2, Film,
-    Sparkles, Cpu, UserCircle, ChevronDown, Settings2
+    Sparkles, Cpu, UserCircle, ChevronDown, Settings2,
+    Loader2, RotateCw,
 } from "lucide-react";
 import ModelPicker from "./ModelPicker";
+import "./i2v-lovable.css";
+
+const I2V_HERO_ART = "/assets/characters/characters/10e676c4652d4776b870df769795d92d.jpeg";
+
+const I2V_MOTION_CHIPS = [
+    { label: "Giro suave", prompt: "Giro suave de cabeza, luz dorada lateral, cámara estática, parpadeo natural" },
+    { label: "Push-in lento", prompt: "Push-in lento hacia el sujeto, profundidad de campo suave, luz natural" },
+    { label: "Pan lateral", prompt: "Pan lateral suave, encuadre estable, atmósfera cinematográfica" },
+    { label: "Crash zoom", prompt: "Crash zoom dramático hacia el sujeto, tensión visual, cámara dinámica" },
+    { label: "Parallax", prompt: "Parallax sutil entre primer plano y fondo, sensación de profundidad" },
+    { label: "Estático", prompt: "Cámara estática, micro-movimientos naturales, luz constante" },
+];
+
+const I2V_ENGINE_META = {
+    OmniVideo:      { tag: "Calidad",         meta: "Multi-escena" },
+    "WanX 2.2":     { tag: "Cinematográfico", meta: "Alta fidelidad" },
+    "LTX-Video":    { tag: "Rápido",          meta: "Baja latencia" },
+    "SVD-XT":       { tag: "Estable",         meta: "Img2Vid clásico" },
+    "AnimateDiff v3": { tag: "Animación",     meta: "Motion LoRA" },
+};
 
 const ASPECT_RATIOS = [
     { id: "auto", label: "Auto" },
@@ -130,186 +151,326 @@ export function Img2VidPanel({ onSubmit, submitting, onUploadError, initialPromp
         });
     }
 
+    const primaryImage = images[0] || null;
+    const activeMotion = I2V_MOTION_CHIPS.find(m => m.prompt === prompt)?.label;
+
     return (
-        <div className="gs-panel" data-testid="i2v-panel">
+        <div className="cf-i2v-lov gs-panel" data-testid="i2v-panel">
 
-            {/* ── Upload zone ── */}
-            <div className="gs-upload-area">
-                <button
-                    type="button"
-                    onClick={() => fileRef.current?.click()}
-                    className={`gs-dropzone${images.length > 0 ? " gs-dropzone--has-files" : ""}`}
-                    data-testid="i2v-upload-btn"
-                    disabled={uploading || images.length >= 3}
-                >
-                    <div className="gs-dropzone__icon">
-                        <ImageIcon size={32} />
+            <section className="cf-i2v-hero">
+                <div className="cf-i2v-hero__inner">
+                    <div className="cf-i2v-hero__copy">
+                        <span className="cf-i2v-hero__eyebrow"><Sparkles size={11} /> Crear · Imagen → Vídeo</span>
+                        <h1 className="cf-i2v-hero__title">Dale <em>aliento</em> a una imagen.</h1>
+                        <p className="cf-i2v-hero__sub">
+                            Sube una fotografía, describe el movimiento y elige el motor.
+                            Génesis genera la secuencia respetando luz, encuadre y personaje.
+                        </p>
+                        <div className="cf-i2v-hero__actions">
+                            <button
+                                type="button"
+                                className="cf-i2v-btn-primary"
+                                style={{ width: "auto" }}
+                                disabled={images.length < 1 || submitting}
+                                onClick={submit}
+                            >
+                                {submitting
+                                    ? <><Loader2 size={15} className="animate-spin" /> Generando…</>
+                                    : <><Wand2 size={15} /> Animar imagen</>
+                                }
+                            </button>
+                            <button
+                                type="button"
+                                className="cf-i2v-btn-ghost"
+                                onClick={() => fileRef.current?.click()}
+                                disabled={uploading || images.length >= 3}
+                                data-testid="i2v-upload-btn"
+                            >
+                                <Upload size={14} /> {images.length > 0 ? "Cambiar imagen" : "Subir imagen"}
+                            </button>
+                        </div>
                     </div>
-                    <div className="gs-dropzone__copy">
-                        <strong>{uploading ? "Subiendo…" : images.length > 0 ? "Añadir más imágenes" : "Arrastra o selecciona imágenes"}</strong>
-                        <span>JPG, PNG, WEBP · hasta 3 fotos</span>
+                    <div className="cf-i2v-hero__art" aria-hidden="true">
+                        <img src={I2V_HERO_ART} alt="" />
+                        <span className="cf-i2v-hero__halo" />
                     </div>
-                    <div className="gs-dropzone__badge">{images.length}/3</div>
-                </button>
+                </div>
+            </section>
 
-                {images.length > 0 && (
-                    <div className="gs-thumbs" data-testid="i2v-thumbs">
-                        {images.map((img, i) => (
-                            <div className="gs-thumb" key={`${img.url}-${i}`}>
-                                <img src={absUrl(img.url)} alt={img.name} />
+            <div className="cf-i2v-grid">
+                {/* ── Imagen origen + viewfinder ── */}
+                <div className="cf-i2v-surface">
+                    <div className="cf-i2v-surface__head">
+                        <div className="cf-i2v-eyebrow">Imagen origen</div>
+                        <div className="cf-i2v-chip-row">
+                            <button
+                                type="button"
+                                className="cf-i2v-chip"
+                                onClick={() => fileRef.current?.click()}
+                                disabled={uploading || images.length >= 3}
+                            >
+                                <Upload size={11} /> {images.length > 0 ? "Cambiar" : "Subir"}
+                            </button>
+                            <button type="button" className="cf-i2v-chip" disabled title="Próximamente">
+                                <RotateCw size={11} /> Rotar
+                            </button>
+                        </div>
+                    </div>
+
+                    {primaryImage ? (
+                        <div className="cf-i2v-viewfinder">
+                            <img src={absUrl(primaryImage.url)} alt={primaryImage.name} />
+                            <span className="cf-i2v-viewfinder__corner cf-i2v-viewfinder__corner--tl" />
+                            <span className="cf-i2v-viewfinder__corner cf-i2v-viewfinder__corner--tr" />
+                            <span className="cf-i2v-viewfinder__corner cf-i2v-viewfinder__corner--bl" />
+                            <span className="cf-i2v-viewfinder__corner cf-i2v-viewfinder__corner--br" />
+                            <span className="cf-i2v-viewfinder__meta">
+                                {resolution}p · {aspect} · {images.length}/3
+                            </span>
+                        </div>
+                    ) : (
+                        <button
+                            type="button"
+                            className="cf-i2v-viewfinder cf-i2v-viewfinder--empty"
+                            onClick={() => fileRef.current?.click()}
+                            disabled={uploading}
+                        >
+                            <ImageIcon size={28} />
+                            <strong>{uploading ? "Subiendo…" : "Arrastra o selecciona imágenes"}</strong>
+                            <span>JPG, PNG, WEBP · hasta 3 fotos</span>
+                        </button>
+                    )}
+
+                    {images.length > 0 && (
+                        <div className="cf-i2v-thumbs gs-thumbs" data-testid="i2v-thumbs">
+                            {images.map((img, i) => (
+                                <div className="gs-thumb" key={`${img.url}-${i}`}>
+                                    <img src={absUrl(img.url)} alt={img.name} />
+                                    <button
+                                        type="button"
+                                        className="gs-thumb__del"
+                                        onClick={() => setImages(prev => prev.filter((_, k) => k !== i))}
+                                        aria-label={`Quitar imagen ${i + 1}`}
+                                    >
+                                        <X size={12} />
+                                    </button>
+                                </div>
+                            ))}
+                            {images.length < 3 && (
                                 <button
                                     type="button"
-                                    className="gs-thumb__del"
-                                    onClick={() => setImages(prev => prev.filter((_, k) => k !== i))}
-                                    aria-label={`Quitar imagen ${i + 1}`}
+                                    className="cf-i2v-chip"
+                                    onClick={() => fileRef.current?.click()}
+                                    disabled={uploading}
                                 >
-                                    <X size={12} />
+                                    <Plus size={11} /> Añadir
                                 </button>
-                            </div>
-                        ))}
-                        <button type="button" className="gs-clear" onClick={() => setImages([])}>
-                            Limpiar todo
-                        </button>
+                            )}
+                            <button type="button" className="gs-clear" onClick={() => setImages([])}>
+                                Limpiar todo
+                            </button>
+                        </div>
+                    )}
+
+                    <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={handleFile} data-testid="i2v-file-input" />
+                </div>
+
+                {/* ── Columna derecha: movimiento + parámetros ── */}
+                <div className="cf-i2v-sidebar">
+                    <div className="cf-i2v-glow">
+                        <div className="cf-i2v-glow__head">
+                            <div className="cf-i2v-eyebrow">Movimiento</div>
+                            <button
+                                type="button"
+                                className={`cf-i2v-chip${autoPrompt ? " gs-badge-btn--on" : ""}`}
+                                onClick={() => setAutoPrompt(!autoPrompt)}
+                                data-testid="i2v-auto-prompt"
+                            >
+                                <Wand2 size={11} /> Auto
+                            </button>
+                        </div>
+                        <textarea
+                            className="cf-i2v-textarea"
+                            rows={4}
+                            placeholder={autoPrompt ? "El motor describirá la imagen automáticamente" : "Describe el movimiento, la atmósfera, el encuadre de cámara…"}
+                            value={prompt}
+                            onChange={e => setPrompt(e.target.value)}
+                            disabled={autoPrompt}
+                            data-testid="i2v-prompt"
+                        />
+                        <div className="cf-i2v-chip-row" style={{ marginTop: "0.75rem" }}>
+                            {I2V_MOTION_CHIPS.map(chip => (
+                                <button
+                                    key={chip.label}
+                                    type="button"
+                                    className="cf-i2v-chip"
+                                    data-active={activeMotion === chip.label || undefined}
+                                    disabled={autoPrompt}
+                                    onClick={() => setPrompt(chip.prompt)}
+                                >
+                                    {chip.label}
+                                </button>
+                            ))}
+                        </div>
                     </div>
-                )}
 
-                <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={handleFile} data-testid="i2v-file-input" />
-            </div>
+                    <div className="cf-i2v-surface">
+                        <div className="cf-i2v-surface__head">
+                            <div className="cf-i2v-eyebrow">Duración</div>
+                            <div className="cf-i2v-chip-row">
+                                {HF_SAFE_SECONDS.map(s => (
+                                    <button
+                                        key={s}
+                                        type="button"
+                                        className="cf-i2v-chip"
+                                        data-active={seconds === s || undefined}
+                                        onClick={() => setSeconds(s)}
+                                    >
+                                        {s}s
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
 
-            {/* ── Prompt ── */}
-            <div className="gs-field">
-                <div className="gs-field__head">
-                    <SLabel>Descripción del movimiento</SLabel>
+                        <div className="cf-i2v-engines">
+                            {MODELS.map(m => {
+                                const meta = I2V_ENGINE_META[m] || { tag: "Motor", meta: "Vídeo" };
+                                const active = model === m;
+                                return (
+                                    <button
+                                        key={m}
+                                        type="button"
+                                        className="cf-i2v-engine"
+                                        data-active={active || undefined}
+                                        onClick={() => setModel(m)}
+                                    >
+                                        <div className="cf-i2v-engine__name">
+                                            <span>{m}</span>
+                                            {active && <span className="cf-i2v-engine__dot" />}
+                                        </div>
+                                        <div className="cf-i2v-engine__tag">{meta.tag}</div>
+                                        <div className="cf-i2v-engine__meta">{meta.meta}</div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        <select
+                            className="gs-select hidden"
+                            value={model}
+                            onChange={e => setModel(e.target.value)}
+                            data-testid="i2v-model"
+                            aria-hidden="true"
+                            tabIndex={-1}
+                        >
+                            {MODELS.map(m => <option key={m}>{m}</option>)}
+                        </select>
+
+                        <div className="cf-i2v-param-block">
+                            <div className="cf-i2v-param-block__label">Aspecto</div>
+                            <div className="cf-i2v-chip-row">
+                                {ASPECT_RATIOS.map(o => (
+                                    <button
+                                        key={o.id}
+                                        type="button"
+                                        className="cf-i2v-chip"
+                                        data-active={aspect === o.id || undefined}
+                                        onClick={() => setAspect(o.id)}
+                                    >
+                                        {o.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="cf-i2v-param-block">
+                            <div className="cf-i2v-param-block__label">Resolución</div>
+                            <div className="cf-i2v-chip-row">
+                                {RESOLUTIONS.map(r => (
+                                    <button
+                                        key={r}
+                                        type="button"
+                                        className="cf-i2v-chip"
+                                        data-active={resolution === r || undefined}
+                                        onClick={() => setResolution(r)}
+                                    >
+                                        {r}p
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="gs-adv">
+                        <button
+                            type="button"
+                            className="gs-adv__toggle"
+                            onClick={() => setShowAdv(v => !v)}
+                        >
+                            <Settings2 size={14} />
+                            Opciones avanzadas · LoRA, escenas, UNet
+                            <ChevronDown size={14} className={showAdv ? "gs-adv__chevron--open" : "gs-adv__chevron"} />
+                        </button>
+
+                        {showAdv && (
+                            <div className="gs-adv__body">
+                                <div className="gs-field">
+                                    <div className="gs-field__head">
+                                        <SLabel>Escenas: {scenes}</SLabel>
+                                    </div>
+                                    <input type="range" min={1} max={4} value={scenes} onChange={e => setScenes(+e.target.value)} data-testid="i2v-scenes" className="gs-range" />
+                                </div>
+
+                                <div className="gs-ctrl-sep gs-ctrl-sep--h" />
+
+                                <div className="gs-field">
+                                    <SLabel>LoRA identidad (opcional)</SLabel>
+                                    <ModelPicker
+                                        kind="loras" label="LoRAs" icon={Sparkles}
+                                        value={loraName} strength={loraStrength}
+                                        onChange={v => { setLoraName(v); saveLoraPack({ loraName: v }); }}
+                                        onStrengthChange={v => { setLoraStrength(v); saveLoraPack({ identityStrength: v }); }}
+                                        testid="i2v-lora"
+                                    />
+                                </div>
+
+                                <div className="gs-field">
+                                    <SLabel>LoRA edad (opcional)</SLabel>
+                                    <ModelPicker
+                                        kind="loras" label="LoRA edad" icon={UserCircle}
+                                        value={ageLoraName}
+                                        onChange={v => { setAgeLoraName(v); saveLoraPack({ ageLoraName: v }); }}
+                                        testid="i2v-age-lora"
+                                    />
+                                    <div className="gs-range-row">
+                                        <SLabel>Fuerza edad: {ageLoraStrength}</SLabel>
+                                        <input type="range" min={-5} max={5} step={0.5} value={ageLoraStrength} onChange={e => { const v = parseFloat(e.target.value); setAgeLoraStrength(v); saveLoraPack({ ageLoraStrength: v }); }} data-testid="i2v-age-strength" className="gs-range" />
+                                    </div>
+                                </div>
+
+                                <div className="gs-field">
+                                    <SLabel>UNet manual (avanzado)</SLabel>
+                                    <ModelPicker kind="diffusion_models" label="UNet HIGH" icon={Cpu} value={unetHigh} onChange={setUnetHigh} testid="i2v-unet-high" />
+                                    <ModelPicker kind="diffusion_models" label="UNet LOW" icon={Cpu} value={unetLow} onChange={setUnetLow} testid="i2v-unet-low" />
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
                     <button
                         type="button"
-                        className={`gs-badge-btn${autoPrompt ? " gs-badge-btn--on" : ""}`}
-                        onClick={() => setAutoPrompt(!autoPrompt)}
-                        data-testid="i2v-auto-prompt"
+                        className="cf-i2v-btn-primary"
+                        disabled={images.length < 1 || submitting}
+                        onClick={submit}
+                        data-testid="i2v-generate"
                     >
-                        <Wand2 size={12} /> Auto
+                        {submitting
+                            ? <><Loader2 size={16} className="animate-spin" /> Generando vídeo…</>
+                            : <><Film size={16} /> Generar vídeo</>
+                        }
                     </button>
                 </div>
-                <textarea
-                    className="gs-textarea"
-                    placeholder={autoPrompt ? "El motor describirá la imagen automáticamente" : "Describe el movimiento, la atmósfera, el encuadre de cámara…"}
-                    value={prompt}
-                    onChange={e => setPrompt(e.target.value)}
-                    disabled={autoPrompt}
-                    data-testid="i2v-prompt"
-                />
             </div>
-
-            {/* ── Control bar ── */}
-            <div className="gs-ctrl-bar">
-                <div className="gs-ctrl-group">
-                    <SLabel>Aspecto</SLabel>
-                    <div className="gs-chips">
-                        {ASPECT_RATIOS.map(o => (
-                            <CtrlChip key={o.id} active={aspect === o.id} onClick={() => setAspect(o.id)}>{o.label}</CtrlChip>
-                        ))}
-                    </div>
-                </div>
-
-                <div className="gs-ctrl-sep" />
-
-                <div className="gs-ctrl-group">
-                    <SLabel>Resolución</SLabel>
-                    <div className="gs-chips">
-                        {RESOLUTIONS.map(r => (
-                            <CtrlChip key={r} active={resolution === r} onClick={() => setResolution(r)}>{r}p</CtrlChip>
-                        ))}
-                    </div>
-                </div>
-
-                <div className="gs-ctrl-sep" />
-
-                <div className="gs-ctrl-group">
-                    <SLabel>Duración</SLabel>
-                    <div className="gs-chips">
-                        {HF_SAFE_SECONDS.map(s => (
-                            <CtrlChip key={s} active={seconds === s} onClick={() => setSeconds(s)}>{s}s</CtrlChip>
-                        ))}
-                    </div>
-                </div>
-
-                <div className="gs-ctrl-sep" />
-
-                <div className="gs-ctrl-group">
-                    <SLabel>Modelo</SLabel>
-                    <select className="gs-select" value={model} onChange={e => setModel(e.target.value)} data-testid="i2v-model">
-                        {MODELS.map(m => <option key={m}>{m}</option>)}
-                    </select>
-                </div>
-            </div>
-
-            {/* ── Advanced (collapsed) ── */}
-            <div className="gs-adv">
-                <button
-                    type="button"
-                    className="gs-adv__toggle"
-                    onClick={() => setShowAdv(v => !v)}
-                >
-                    <Settings2 size={14} />
-                    Opciones avanzadas · LoRA, escenas, UNet
-                    <ChevronDown size={14} className={showAdv ? "gs-adv__chevron--open" : "gs-adv__chevron"} />
-                </button>
-
-                {showAdv && (
-                    <div className="gs-adv__body">
-                        <div className="gs-field">
-                            <div className="gs-field__head">
-                                <SLabel>Escenas: {scenes}</SLabel>
-                            </div>
-                            <input type="range" min={1} max={4} value={scenes} onChange={e => setScenes(+e.target.value)} data-testid="i2v-scenes" className="gs-range" />
-                        </div>
-
-                        <div className="gs-ctrl-sep gs-ctrl-sep--h" />
-
-                        <div className="gs-field">
-                            <SLabel>LoRA identidad (opcional)</SLabel>
-                            <ModelPicker
-                                kind="loras" label="LoRAs" icon={Sparkles}
-                                value={loraName} strength={loraStrength}
-                                onChange={v => { setLoraName(v); saveLoraPack({ loraName: v }); }}
-                                onStrengthChange={v => { setLoraStrength(v); saveLoraPack({ identityStrength: v }); }}
-                                testid="i2v-lora"
-                            />
-                        </div>
-
-                        <div className="gs-field">
-                            <SLabel>LoRA edad (opcional)</SLabel>
-                            <ModelPicker
-                                kind="loras" label="LoRA edad" icon={UserCircle}
-                                value={ageLoraName}
-                                onChange={v => { setAgeLoraName(v); saveLoraPack({ ageLoraName: v }); }}
-                                testid="i2v-age-lora"
-                            />
-                            <div className="gs-range-row">
-                                <SLabel>Fuerza edad: {ageLoraStrength}</SLabel>
-                                <input type="range" min={-5} max={5} step={0.5} value={ageLoraStrength} onChange={e => { const v = parseFloat(e.target.value); setAgeLoraStrength(v); saveLoraPack({ ageLoraStrength: v }); }} data-testid="i2v-age-strength" className="gs-range" />
-                            </div>
-                        </div>
-
-                        <div className="gs-field">
-                            <SLabel>UNet manual (avanzado)</SLabel>
-                            <ModelPicker kind="diffusion_models" label="UNet HIGH" icon={Cpu} value={unetHigh} onChange={setUnetHigh} testid="i2v-unet-high" />
-                            <ModelPicker kind="diffusion_models" label="UNet LOW" icon={Cpu} value={unetLow} onChange={setUnetLow} testid="i2v-unet-low" />
-                        </div>
-                    </div>
-                )}
-            </div>
-
-            {/* ── Generate ── */}
-            <button
-                type="button"
-                className="gs-generate"
-                disabled={images.length < 1 || submitting}
-                onClick={submit}
-                data-testid="i2v-generate"
-            >
-                <Film size={18} />
-                {submitting ? "Generando vídeo…" : "Generar vídeo"}
-            </button>
         </div>
     );
 }
