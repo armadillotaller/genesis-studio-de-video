@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-    Camera, ChevronDown, ChevronUp, Image as ImageIcon,
-    Loader2, MapPin, Palette, Sparkles, User, X, Zap,
+    Camera, ChevronDown, ChevronUp, Image as ImageIcon, ImagePlus,
+    Loader2, MapPin, Palette, Sparkles, User, X, Zap, Wand2, RefreshCw,
     CheckCircle2, AlertCircle, Wifi, WifiOff, Brush,
     ArrowUpToLine, Download, ExternalLink, Layers,
 } from "lucide-react";
+import "./foto-lovable.css";
 import { ILLUSTRATION_PROMPTS } from "../stylePresetCatalog";
 import { api, absUrl, formatAxiosDetail } from "../lib/api";
 import ModelPicker from "./ModelPicker";
@@ -106,6 +107,27 @@ const ASPECT_OPTIONS = [
 ];
 
 const OUTPUT_COUNTS = [1, 2, 3, 4, 6, 9, 12];
+
+/** Chips visuales Lovable → presets productivos (sin tocar submit). */
+const FOTO_STYLE_TABS = [
+    { label: "Editorial",        preset: "",                      colorMode: "color" },
+    { label: "Cinematográfico",  preset: "cinematic",             colorMode: "color" },
+    { label: "Documental",       preset: "color",                 colorMode: "color" },
+    { label: "Pintura",          preset: "paint_oil_impressionism", colorMode: "color" },
+    { label: "Ilustración",      preset: "engraving",             colorMode: "color" },
+    { label: "Estudio",          preset: "fine_art",              colorMode: "color" },
+];
+
+const FOTO_HERO_ART = "/assets/photo/photo/example_foto.jpg";
+
+function FotoParamRow({ label, value }) {
+    return (
+        <div className="cf-foto-param-row">
+            <span className="cf-foto-param-row__label">{label}</span>
+            <span className="cf-foto-param-row__value">{value}</span>
+        </div>
+    );
+}
 
 /* ─── Grupo de referencias ──────────────────────────────────── */
 function RefGroup({ icon: Icon, label, color, images, onAdd, onRemove, maxImages = 10 }) {
@@ -394,27 +416,50 @@ export default function CrearFotografiaPanel({ onSubmit, submitting = false, eng
 
     const totalRefs = subjectRefs.length + poseRefs.length + locationRefs.length + styleRefs.length;
 
-    return (
-        <div className="space-y-5 cf-panel cf-panel--studio" data-testid="crear-foto-panel">
+    const checkpointLabel = checkpoint
+        ? checkpoint.replace(/\.safetensors$/i, "").slice(0, 28)
+        : qualityMode === "fast" ? "DreamShaper Lightning" : "Juggernaut XL v9";
+    const loraLabel = loraName ? loraName.replace(/\.safetensors$/i, "").slice(0, 22) : "Sin LoRA";
 
-            {/* Cabecera */}
-            <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                    <div
-                        className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                        style={{ background: "color-mix(in srgb, var(--accent) 15%, var(--surface-2))" }}
-                    >
-                        <Camera size={20} style={{ color: "var(--accent)" }} />
-                    </div>
-                    <div>
-                        <h2 className="font-heading font-semibold text-base" style={{ color: "var(--text)" }}>
-                            Crear Fotografía
-                        </h2>
-                        <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                            Texto + referencias → imagen · FLUX + ComfyUI
+    return (
+        <div className="cf-foto-lov cf-panel cf-panel--studio" data-testid="crear-foto-panel">
+
+            <section className="cf-foto-hero">
+                <div className="cf-foto-hero__inner">
+                    <div className="cf-foto-hero__copy">
+                        <span className="cf-foto-hero__eyebrow"><Sparkles size={11} /> Crear · Fotografía</span>
+                        <h1 className="cf-foto-hero__title">Una <em>imagen</em><br />que respira.</h1>
+                        <p className="cf-foto-hero__sub">
+                            Compón con FLUX. Mezcla un estilo curado, referencias visuales y un personaje entrenado.
+                            Genera variantes editoriales en segundos.
                         </p>
+                        <div className="cf-foto-hero__actions">
+                            <button
+                                type="button"
+                                className="cf-foto-btn-primary"
+                                onClick={handleGenerate}
+                                disabled={submitting}
+                            >
+                                {submitting ? <Loader2 size={15} className="animate-spin" /> : <Wand2 size={15} />}
+                                Generar foto
+                            </button>
+                            <button
+                                type="button"
+                                className="cf-foto-btn-ghost"
+                                onClick={() => document.getElementById("cf-foto-refs")?.scrollIntoView({ behavior: "smooth" })}
+                            >
+                                <ImagePlus size={14} /> Subir referencia
+                            </button>
+                        </div>
+                    </div>
+                    <div className="cf-foto-hero__art" aria-hidden="true">
+                        <img src={FOTO_HERO_ART} alt="" />
+                        <span className="cf-foto-hero__halo" />
                     </div>
                 </div>
+            </section>
+
+            <div className="flex items-center justify-end">
                 <button
                     type="button"
                     className="text-[11px] flex items-center gap-1 px-2 py-1 rounded-lg"
@@ -422,7 +467,7 @@ export default function CrearFotografiaPanel({ onSubmit, submitting = false, eng
                     onClick={() => setShowStatus(s => !s)}
                 >
                     {(engineStatus?.connected) ? <Wifi size={11} style={{ color: "var(--ok)" }} /> : <WifiOff size={11} style={{ color: "var(--err)" }} />}
-                    Estado
+                    Estado motor
                 </button>
             </div>
 
@@ -430,23 +475,15 @@ export default function CrearFotografiaPanel({ onSubmit, submitting = false, eng
                 <StatusPanel engineStatus={{ ...engineStatus, lora_count: loraCount }} />
             )}
 
-            {/* Toggle Single / Batch Series */}
-            <div
-                className="flex rounded-xl p-1 gap-1"
-                style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
-            >
+            <div className="cf-foto-mode-toggle">
                 {[
-                    { id: "single",  label: "Imagen única",   Icon: Camera },
-                    { id: "batch",   label: "Batch Series",   Icon: Layers },
+                    { id: "single", label: "Imagen única", Icon: Camera },
+                    { id: "batch", label: "Batch Series", Icon: Layers },
                 ].map(({ id, label, Icon }) => (
                     <button
                         key={id}
                         type="button"
-                        className="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-medium transition-all"
-                        style={{
-                            background: genMode === id ? "var(--accent)" : "transparent",
-                            color: genMode === id ? "#fff" : "var(--text-muted)",
-                        }}
+                        data-active={genMode === id || undefined}
                         onClick={() => setGenMode(id)}
                     >
                         <Icon size={14} />
@@ -479,27 +516,61 @@ export default function CrearFotografiaPanel({ onSubmit, submitting = false, eng
                 />
             )}
 
-            {/* ── MODO SINGLE (original) ── */}
-            {genMode === "single" && (<>
+            {genMode === "single" && (
+            <div className="cf-foto-grid">
+            <div className="cf-foto-main">
 
-            {/* Prompt / relato */}
-            <div>
-                <label className="label mb-1 block">Prompt o relato</label>
+            <div className="cf-foto-composer">
+                <div className="cf-foto-composer__top">
+                    <div className="cf-foto-composer__label"><Sparkles size={13} /> Prompt</div>
+                    <button type="button" className="cf-foto-chip" title="Próximamente" disabled>
+                        <RefreshCw size={11} /> Mejorar
+                    </button>
+                </div>
                 <textarea
-                    className="input cf-prompt-hero"
+                    className="cf-foto-composer__textarea cf-prompt-hero"
                     rows={5}
                     placeholder="Describe la escena, el personaje, el ambiente, la luz… Cuanto más detalle, mejor el resultado."
                     value={narrative}
                     onChange={e => setNarrative(e.target.value)}
                     data-testid="foto-narrative"
-                    style={{ resize: "vertical", minHeight: 80 }}
                 />
+                <div className="cf-foto-composer__bottom">
+                    <div className="cf-foto-composer__chips">
+                        {FOTO_STYLE_TABS.map(tab => (
+                            <button
+                                key={tab.label}
+                                type="button"
+                                className="cf-foto-chip"
+                                data-active={stylePreset === tab.preset || undefined}
+                                onClick={() => {
+                                    setStylePreset(tab.preset);
+                                    setColorMode(tab.colorMode);
+                                    if (tab.preset === "bw") setColorMode("bw");
+                                }}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
+                    </div>
+                    <button
+                        type="button"
+                        className="cf-foto-btn-primary"
+                        onClick={handleGenerate}
+                        disabled={submitting}
+                        data-testid="foto-generate"
+                    >
+                        {submitting
+                            ? <><Loader2 size={14} className="animate-spin" /> Generando…</>
+                            : <><Wand2 size={14} /> Generar {outputCount > 1 ? `${outputCount} fotos` : "foto"}</>
+                        }
+                    </button>
+                </div>
             </div>
 
-            {/* Grupos de referencias */}
-            <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                    <span className="label">Referencias ({totalRefs} imágenes)</span>
+            <div className="cf-foto-surface" id="cf-foto-refs">
+                <div className="cf-foto-surface__head">
+                    <div className="cf-foto-eyebrow">Referencias visuales</div>
                     {totalRefs > 0 && (
                         <button
                             type="button"
@@ -507,11 +578,11 @@ export default function CrearFotografiaPanel({ onSubmit, submitting = false, eng
                             style={{ color: "var(--text-muted)" }}
                             onClick={() => { setSubjectRefs([]); setPoseRefs([]); setLocationRefs([]); setStyleRefs([]); }}
                         >
-                            Limpiar todo
+                            Limpiar
                         </button>
                     )}
                 </div>
-
+                <div className="space-y-2">
                 <RefGroup
                     icon={User}
                     label="Modelo / Sujeto"
@@ -544,10 +615,16 @@ export default function CrearFotografiaPanel({ onSubmit, submitting = false, eng
                     onAdd={addRef(setStyleRefs)}
                     onRemove={removeRef(setStyleRefs)}
                 />
+                </div>
             </div>
 
             {/* Presets de estilo — tabs Presets / Fooocus */}
             <div>
+                <div className="cf-foto-section-rule">
+                    <div className="cf-foto-section-rule__title">Estilo artístico</div>
+                    <div className="cf-foto-section-rule__count">{String(STYLE_PRESETS.length).padStart(2, "0")} PRESETS</div>
+                    <div className="cf-foto-section-rule__line" />
+                </div>
                 <div className="flex items-center gap-2 mb-2">
                     <label className="label flex-1">Estilo artístico</label>
                     {/* tabs */}
@@ -666,50 +743,6 @@ export default function CrearFotografiaPanel({ onSubmit, submitting = false, eng
                         {m === "color" ? "Color" : "Blanco y Negro"}
                     </button>
                 ))}
-            </div>
-
-            {/* Aspect ratio + cantidad */}
-            <div className="grid grid-cols-2 gap-3">
-                <div>
-                    <label className="label mb-1 block">Proporción</label>
-                    <div className="flex flex-wrap gap-1">
-                        {ASPECT_OPTIONS.map(a => (
-                            <button
-                                key={a.id}
-                                type="button"
-                                className="px-2 py-1 rounded text-xs font-mono transition-all"
-                                style={{
-                                    border: `1px solid ${aspect === a.id ? "var(--accent)" : "var(--border)"}`,
-                                    background: aspect === a.id ? "color-mix(in srgb, var(--accent) 15%, var(--surface-2))" : "var(--surface-2)",
-                                    color: aspect === a.id ? "var(--accent)" : "var(--text-muted)",
-                                }}
-                                onClick={() => setAspect(a.id)}
-                            >
-                                {a.label}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-                <div>
-                    <label className="label mb-1 block">Número de imágenes</label>
-                    <div className="flex flex-wrap gap-1">
-                        {OUTPUT_COUNTS.map(n => (
-                            <button
-                                key={n}
-                                type="button"
-                                className="w-9 py-1 rounded text-xs font-mono transition-all"
-                                style={{
-                                    border: `1px solid ${outputCount === n ? "var(--accent)" : "var(--border)"}`,
-                                    background: outputCount === n ? "color-mix(in srgb, var(--accent) 15%, var(--surface-2))" : "var(--surface-2)",
-                                    color: outputCount === n ? "var(--accent)" : "var(--text-muted)",
-                                }}
-                                onClick={() => setOutputCount(n)}
-                            >
-                                {n}
-                            </button>
-                        ))}
-                    </div>
-                </div>
             </div>
 
             {/* ── Pipeline fotográfico ─────────────────────────── */}
@@ -831,26 +864,6 @@ export default function CrearFotografiaPanel({ onSubmit, submitting = false, eng
                 </div>
             )}
 
-            {/* Botón generar */}
-            <button
-                type="button"
-                className="w-full py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all"
-                style={{
-                    background: submitting ? "var(--surface-3)" : "var(--accent)",
-                    color: submitting ? "var(--text-muted)" : "#fff",
-                    opacity: submitting ? 0.7 : 1,
-                }}
-                onClick={handleGenerate}
-                disabled={submitting}
-                data-testid="foto-generate"
-            >
-                {submitting
-                    ? <><Loader2 size={15} className="animate-spin" /> Generando...</>
-                    : <><Zap size={15} /> Generar {outputCount > 1 ? `${outputCount} imágenes` : "imagen"}</>
-                }
-            </button>
-
-            {/* ── Resultado ──────────────────────────────────────── */}
             {resultImages.length > 0 && (
                 <div className="space-y-3 pt-1">
                     <div className="flex items-center gap-2">
@@ -868,7 +881,6 @@ export default function CrearFotografiaPanel({ onSubmit, submitting = false, eng
                                     className="w-full object-contain"
                                     style={{ display: "block", maxHeight: resultImages.length === 1 ? "640px" : "280px" }}
                                 />
-                                {/* Acciones hover */}
                                 <div className="absolute inset-0 flex items-end justify-center gap-2 p-2 opacity-0 group-hover:opacity-100 transition-opacity"
                                     style={{ background: "linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 50%)" }}>
                                     <a
@@ -903,7 +915,6 @@ export default function CrearFotografiaPanel({ onSubmit, submitting = false, eng
                         ))}
                     </div>
 
-                    {/* Resultado upscale */}
                     {upscaleResult && (
                         <div className="space-y-2">
                             <div className="flex items-center gap-2">
@@ -928,7 +939,87 @@ export default function CrearFotografiaPanel({ onSubmit, submitting = false, eng
                 </div>
             )}
 
-            </>)} {/* fin genMode === "single" */}
+            </div>{/* cf-foto-main */}
+
+            <aside className="cf-foto-aside">
+                <div className="cf-foto-surface">
+                    <div className="cf-foto-surface__head">
+                        <div className="cf-foto-eyebrow">Parámetros</div>
+                        <button
+                            type="button"
+                            className="text-[11px] inline-flex items-center gap-0.5"
+                            style={{ color: "var(--text-muted)" }}
+                            onClick={() => setShowPipelineDiag(v => !v)}
+                        >
+                            Avanzado <ChevronDown size={11} />
+                        </button>
+                    </div>
+                    <div className="space-y-1">
+                        <FotoParamRow label="Modelo" value={checkpointLabel} />
+                        <FotoParamRow label="Formato" value={`${aspect} · ${aspectObj.w}×${aspectObj.h}`} />
+                        <FotoParamRow label="Calidad" value={qualityMode === "fast" ? "Rápido" : qualityMode === "ultra" ? "Ultra" : "Calidad"} />
+                        <FotoParamRow label="Variantes" value={String(outputCount)} />
+                        <FotoParamRow label="Seed" value="aleatorio" />
+                        <FotoParamRow label="Personaje" value={loraLabel} />
+                    </div>
+                    <div className="mt-4 space-y-3">
+                        <div>
+                            <label className="label mb-1 block text-[11px]">Proporción</label>
+                            <div className="flex flex-wrap gap-1">
+                                {ASPECT_OPTIONS.map(a => (
+                                    <button
+                                        key={a.id}
+                                        type="button"
+                                        className="px-2 py-1 rounded text-xs font-mono transition-all"
+                                        style={{
+                                            border: `1px solid ${aspect === a.id ? "var(--accent)" : "var(--border)"}`,
+                                            background: aspect === a.id ? "color-mix(in srgb, var(--accent) 15%, var(--surface-2))" : "var(--surface-2)",
+                                            color: aspect === a.id ? "var(--accent)" : "var(--text-muted)",
+                                        }}
+                                        onClick={() => setAspect(a.id)}
+                                    >
+                                        {a.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <div>
+                            <label className="label mb-1 block text-[11px]">Número de imágenes</label>
+                            <div className="flex flex-wrap gap-1">
+                                {OUTPUT_COUNTS.map(n => (
+                                    <button
+                                        key={n}
+                                        type="button"
+                                        className="w-9 py-1 rounded text-xs font-mono transition-all"
+                                        style={{
+                                            border: `1px solid ${outputCount === n ? "var(--accent)" : "var(--border)"}`,
+                                            background: outputCount === n ? "color-mix(in srgb, var(--accent) 15%, var(--surface-2))" : "var(--surface-2)",
+                                            color: outputCount === n ? "var(--accent)" : "var(--text-muted)",
+                                        }}
+                                        onClick={() => setOutputCount(n)}
+                                    >
+                                        {n}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {resultImages.length > 0 && (
+                    <div className="cf-foto-surface">
+                        <div className="cf-foto-surface__head">
+                            <div className="cf-foto-eyebrow">Último resultado</div>
+                        </div>
+                        <div className="cf-foto-aside__preview">
+                            <img src={absUrl(resultImages[0])} alt="" />
+                        </div>
+                    </div>
+                )}
+            </aside>
+
+            </div>
+            )}
 
         </div>
     );

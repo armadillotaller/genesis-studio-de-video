@@ -385,8 +385,8 @@ html.dark .g2-creator__body {
    CREAR FOTOGRAFÍA — panel inner
    ════════════════════════════════════════════════════════ */
 
-/* Header (Camera icon + title) → hidden */
-.cf-panel--studio > div:first-child { display: none !important; }
+/* Header legacy (Camera icon) → hidden; cf-foto-lov usa hero Lovable */
+.cf-panel--studio:not(.cf-foto-lov) > div:first-child { display: none !important; }
 
 .cf-panel--studio {
     display: flex !important;
