@@ -1,0 +1,108 @@
+/* ====== Génesis Studio · Design Tokens ======
+   Todos los colores van en HSL crudo (h s% l%) para que Tailwind
+   los componga con alpha. Cambiar tema = cambiar data-theme en <html>.
+*/
+
+:root,
+[data-theme="sepia"] {
+  /* Sepia Studio · dark cálido + cobre/ámbar (DEFAULT) */
+  --bg: 36 18% 7%;
+  --panel: 32 17% 10%;
+  --elev: 30 15% 13%;
+  --border: 32 14% 18%;
+  --text: 38 28% 89%;
+  --muted: 36 12% 58%;
+  --accent: 32 56% 54%;
+  --accent-soft: 32 56% 54%;
+  --success: 158 38% 52%;
+  --danger: 8 62% 58%;
+
+  /* Radios */
+  --r-xs: 8px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 18px;
+  --r-xl: 22px;
+
+  /* Sombras */
+  --shadow-soft: 0 1px 0 hsl(0 0% 100% / 0.03) inset,
+                 0 12px 32px -16px hsl(0 0% 0% / 0.55);
+  --glow-strength: 0.35;
+  --shadow-glow: 0 0 0 1px hsl(var(--accent) / 0.18),
+                 0 6px 24px -6px hsl(var(--accent) / var(--glow-strength));
+
+  /* Motion */
+  --ease: cubic-bezier(.2,.7,.2,1);
+  --t-fast: 140ms;
+  --t-base: 220ms;
+  --motion: 1;
+}
+
+[data-theme="graphite"] {
+  --bg: 240 6% 7%;
+  --panel: 240 5% 10%;
+  --elev: 240 5% 13%;
+  --border: 240 5% 19%;
+  --text: 40 12% 92%;
+  --muted: 240 5% 60%;
+  --accent: 42 48% 64%;
+  --accent-soft: 42 48% 64%;
+  --success: 158 38% 55%;
+  --danger: 8 62% 60%;
+}
+
+[data-theme="ivory"] {
+  --bg: 38 40% 94%;
+  --panel: 40 50% 97%;
+  --elev: 40 40% 99%;
+  --border: 36 26% 85%;
+  --text: 30 15% 15%;
+  --muted: 32 10% 40%;
+  --accent: 22 64% 44%;
+  --accent-soft: 22 64% 44%;
+  --success: 158 42% 38%;
+  --danger: 8 60% 48%;
+  --shadow-soft: 0 1px 0 hsl(0 0% 100%) inset,
+                 0 12px 32px -18px hsl(30 30% 30% / 0.18);
+}
+
+[data-theme="cinema"] {
+  --bg: 350 8% 6%;
+  --panel: 350 7% 9%;
+  --elev: 350 7% 12%;
+  --border: 350 8% 17%;
+  --text: 20 18% 91%;
+  --muted: 350 6% 58%;
+  --accent: 352 48% 42%;
+  --accent-soft: 352 48% 42%;
+  --success: 158 38% 50%;
+  --danger: 8 70% 56%;
+}
+
+[data-theme="forest"] {
+  --bg: 165 18% 7%;
+  --panel: 165 16% 10%;
+  --elev: 165 14% 13%;
+  --border: 165 14% 18%;
+  --text: 145 18% 91%;
+  --muted: 160 8% 58%;
+  --accent: 152 32% 51%;
+  --accent-soft: 152 32% 51%;
+  --success: 152 38% 52%;
+  --danger: 8 62% 58%;
+}
+
+/* Glow intensity steps controlled from Apariencia */
+[data-glow="0"] { --glow-strength: 0; }
+[data-glow="1"] { --glow-strength: 0.35; }
+[data-glow="2"] { --glow-strength: 0.6; }
+
+[data-radius="12"] { --r-md: 12px; --r-lg: 14px; --r-xl: 18px; }
+[data-radius="16"] { --r-md: 14px; --r-lg: 18px; --r-xl: 22px; }
+[data-radius="20"] { --r-md: 18px; --r-lg: 22px; --r-xl: 28px; }
+
+[data-motion="0"] {
+  --t-fast: 0ms;
+  --t-base: 0ms;
+  --motion: 0;
+}
