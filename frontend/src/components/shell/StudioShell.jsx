@@ -1,0 +1,15 @@
+/**
+ * Layout visual Lovable — contenedor raíz (Paso 3A).
+ * No contiene lógica de navegación ni routing.
+ */
+export default function StudioShell({ children, showAside = true }) {
+    return (
+        <div
+            className={`studio-shell${showAside ? "" : " studio-shell--no-aside"}`}
+            data-lov-theme="sepia"
+            data-testid="studio-shell"
+        >
+            {children}
+        </div>
+    );
+}
