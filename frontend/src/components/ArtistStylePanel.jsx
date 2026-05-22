@@ -1,11 +1,12 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
     Sparkles, Upload, X, Loader2, Download, RefreshCw,
     ChevronDown, ChevronUp, Image as ImageIcon, Layers,
-    ExternalLink,
+    ExternalLink, ArrowUpRight, Info,
 } from "lucide-react";
 import { ARTIST_STYLES } from "../stylePresetCatalog";
 import { api, absUrl } from "../lib/api";
+import "./artists-lovable.css";
 
 const SERIES_COUNTS = [1, 2, 3, 4];
 const ASPECT_OPTIONS = [
@@ -15,46 +16,60 @@ const ASPECT_OPTIONS = [
     { id: "9:16", label: "9:16 vertical", w: 576,  h: 1024 },
 ];
 
+const ARTISTS_HERO_ART = "/assets/ui-references/ui-references/paint_oil_baroque.jpg";
+
+function buildTagFilters() {
+    const tags = new Set();
+    ARTIST_STYLES.forEach(s => s.tags.slice(0, 2).forEach(t => tags.add(t)));
+    return ["Todos", ...Array.from(tags)];
+}
+
 function StyleCard({ style, selected, onSelect }) {
     return (
         <button
             type="button"
-            className={`artist-style-card ${selected ? "artist-style-card--active" : ""}`}
-            style={{ "--card-accent": style.accent, "--card-bg": style.bg }}
+            className={`cf-artists-card${selected ? " cf-artists-card--active" : ""}`}
             onClick={() => onSelect(style.id)}
+            data-testid={`artist-style-${style.id}`}
         >
-            <div className="artist-style-card__thumb">
+            <div className="cf-artists-card__thumb">
                 <img src={style.thumb} alt={style.name} loading="lazy" />
-                <div className="artist-style-card__overlay">
-                    {style.tags.slice(0, 3).map(t => (
-                        <span key={t} className="artist-style-card__tag">{t}</span>
+                <div className="cf-artists-card__tags">
+                    {style.tags.slice(0, 2).map(t => (
+                        <span key={t} className="cf-artists-chip">{t}</span>
                     ))}
                 </div>
+                {selected && <div className="cf-artists-card__check">✓</div>}
             </div>
-            <div className="artist-style-card__body">
-                <div className="artist-style-card__name">{style.name}</div>
-                <div className="artist-style-card__origin">{style.origin}</div>
-                <div className="artist-style-card__tagline">{style.tagline}</div>
+            <div className="cf-artists-card__body">
+                <div className="cf-artists-card__name">{style.name}</div>
+                <div className="cf-artists-card__origin">{style.origin}</div>
+                <div className="cf-artists-card__tagline">{style.tagline}</div>
+                <div className="cf-artists-card__foot">
+                    <span className="cf-artists-btn-ghost" style={{ padding: "0.25rem 0.5rem", fontSize: "11px", pointerEvents: "none" }}>
+                        Usar referente
+                    </span>
+                    <ArrowUpRight size={13} style={{ color: "hsl(var(--lov-muted))" }} />
+                </div>
             </div>
-            {selected && <div className="artist-style-card__check">✓</div>}
         </button>
     );
 }
 
-function ResultGrid({ images, onDownload }) {
+function ResultGrid({ images }) {
     if (!images.length) return null;
     return (
-        <div className="artist-result-grid">
+        <div className="cf-artists-result-grid">
             {images.map((img, i) => (
-                <div key={img.url || i} className="artist-result-item">
+                <div key={img.url || i} className="cf-artists-result-item">
                     <img src={img.url} alt={`resultado ${i + 1}`} loading="lazy" />
-                    <div className="artist-result-item__actions">
+                    <div className="cf-artists-result-actions">
                         <a href={img.url} download target="_blank" rel="noopener noreferrer"
-                            className="artist-result-btn" title="Descargar">
+                            className="cf-artists-result-btn" title="Descargar">
                             <Download size={14} />
                         </a>
                         <a href={img.url} target="_blank" rel="noopener noreferrer"
-                            className="artist-result-btn" title="Abrir">
+                            className="cf-artists-result-btn" title="Abrir">
                             <ExternalLink size={14} />
                         </a>
                     </div>
@@ -66,7 +81,8 @@ function ResultGrid({ images, onDownload }) {
 
 export default function ArtistStylePanel({ onError, engineStatus }) {
     const [selectedId, setSelectedId] = useState(ARTIST_STYLES[0].id);
-    const [mode, setMode] = useState("prompt"); // "prompt" | "img2style"
+    const [tagFilter, setTagFilter] = useState("Todos");
+    const [mode, setMode] = useState("prompt");
     const [prompt, setPrompt] = useState("");
     const [extraPrompt, setExtraPrompt] = useState("");
     const [aspect, setAspect] = useState(ASPECT_OPTIONS[0]);
@@ -80,7 +96,19 @@ export default function ArtistStylePanel({ onError, engineStatus }) {
     const [showGuide, setShowGuide] = useState(false);
     const fileRef = useRef();
 
+    const tagFilters = useMemo(() => buildTagFilters(), []);
+
     const style = ARTIST_STYLES.find(s => s.id === selectedId) || ARTIST_STYLES[0];
+
+    const filteredStyles = useMemo(() => {
+        if (tagFilter === "Todos") return ARTIST_STYLES;
+        return ARTIST_STYLES.filter(s => s.tags.some(t => t === tagFilter));
+    }, [tagFilter]);
+
+    const miniThumbs = useMemo(
+        () => ARTIST_STYLES.filter(s => s.id !== style.id).slice(0, 4).map(s => s.thumb),
+        [style.id]
+    );
 
     const handleFileSelect = useCallback(async (files) => {
         const file = files[0];
@@ -196,225 +224,302 @@ export default function ArtistStylePanel({ onError, engineStatus }) {
     }, [generating, mode, refImageUrl, count, aspect, buildPrompt, prompt, style, onError]);
 
     return (
-        <div className="artist-panel">
-            {/* ── Selector de artista ── */}
-            <section className="artist-panel__section">
-                <h3 className="artist-panel__section-title">
-                    <Layers size={15} /> Elige el estilo de artista
-                </h3>
-                <div className="artist-style-grid">
-                    {ARTIST_STYLES.map(s => (
-                        <StyleCard key={s.id} style={s} selected={s.id === selectedId} onSelect={setSelectedId} />
-                    ))}
-                </div>
-            </section>
-
-            {/* ── Descripción del artista seleccionado ── */}
-            <section className="artist-panel__hero" style={{ borderLeftColor: style.accent }}>
-                <div className="artist-panel__hero-info">
-                    <span className="artist-panel__hero-name">{style.name}</span>
-                    <span className="artist-panel__hero-origin">{style.origin} · {style.tagline}</span>
-                    <p className="artist-panel__hero-desc">{style.desc}</p>
-                </div>
-                <button
-                    type="button"
-                    className="artist-panel__guide-btn"
-                    onClick={() => setShowGuide(v => !v)}
-                >
-                    {showGuide ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                    {showGuide ? "Ocultar guía" : "Guía de serie"}
-                </button>
-
-                {showGuide && (
-                    <div className="artist-panel__guide">
-                        <p className="artist-panel__guide-hint">{style.prompt_series_hint}</p>
-                        <ul className="artist-panel__guide-list">
-                            {style.series_examples.map((ex, i) => (
-                                <li key={i}>
-                                    <button
-                                        type="button"
-                                        className="artist-panel__guide-ex"
-                                        onClick={() => setPrompt(ex)}
-                                    >
-                                        {ex}
-                                    </button>
-                                </li>
-                            ))}
-                        </ul>
+        <div className="cf-artists-lov" data-testid="artist-styles-panel-lov">
+            <section className="cf-artists-hero">
+                <div className="cf-artists-hero__inner">
+                    <div className="cf-artists-hero__copy">
+                        <span className="cf-artists-hero__eyebrow">Referentes · Artistas</span>
+                        <h1 className="cf-artists-hero__title">
+                            Catálogo de <em>referentes</em> visuales
+                        </h1>
+                        <p className="cf-artists-hero__sub">
+                            Pintores, ilustradores y lenguajes visuales para orientar tu obra. Génesis interpreta — no copia.
+                        </p>
                     </div>
-                )}
-            </section>
-
-            {/* ── Modo: Prompt vs Foto → Estilo ── */}
-            <section className="artist-panel__section">
-                <div className="artist-mode-tabs">
-                    <button
-                        type="button"
-                        className={`artist-mode-tab ${mode === "prompt" ? "artist-mode-tab--active" : ""}`}
-                        onClick={() => setMode("prompt")}
-                    >
-                        <Sparkles size={14} /> Texto → Imagen
-                    </button>
-                    <button
-                        type="button"
-                        className={`artist-mode-tab ${mode === "img2style" ? "artist-mode-tab--active" : ""}`}
-                        onClick={() => setMode("img2style")}
-                    >
-                        <ImageIcon size={14} /> Foto → Estilo
-                    </button>
+                    <div className="cf-artists-hero__art" aria-hidden="true">
+                        <img src={ARTISTS_HERO_ART} alt="" />
+                        <span className="cf-artists-hero__halo" />
+                    </div>
                 </div>
             </section>
 
-            {/* ── Referencia de imagen (modo img2style) ── */}
-            {mode === "img2style" && (
-                <section className="artist-panel__section">
-                    <h3 className="artist-panel__section-title">
-                        <Upload size={15} /> Imagen de referencia
-                    </h3>
-                    {refImageUrl ? (
-                        <div className="artist-ref-preview">
-                            <img src={absUrl(refImageUrl)} alt="referencia" />
-                            <button type="button" className="artist-ref-clear" onClick={clearRef}>
-                                <X size={14} />
-                            </button>
+            <div className="cf-artists-featured">
+                <div className="cf-artists-featured__main">
+                    <img src={style.thumb} alt={style.name} />
+                    <div className="cf-artists-featured__shade" />
+                    <div className="cf-artists-featured__body">
+                        <div className="cf-artists-featured__chips">
+                            <span className="cf-artists-chip">Referente en foco</span>
+                            <span className="cf-artists-chip">{style.origin}</span>
+                            {style.tags.slice(0, 2).map(t => (
+                                <span key={t} className="cf-artists-chip">{t}</span>
+                            ))}
                         </div>
-                    ) : (
-                        <div
-                            className="artist-drop-zone"
-                            onClick={() => fileRef.current?.click()}
-                            onDragOver={e => e.preventDefault()}
-                            onDrop={e => { e.preventDefault(); handleFileSelect(e.dataTransfer.files); }}
-                        >
-                            {uploading ? (
-                                <Loader2 size={22} className="animate-spin" />
-                            ) : (
-                                <>
-                                    <Upload size={22} />
-                                    <span>Arrastra o haz clic para subir la foto</span>
-                                    <span className="artist-drop-zone__hint">JPG, PNG · máx 10 MB</span>
-                                </>
+                        <div>
+                            <div className="cf-artists-hero__eyebrow">Lenguaje visual</div>
+                            <h2 className="cf-artists-featured__name">{style.name}</h2>
+                            <div className="cf-artists-featured__meta">{style.tagline}</div>
+                            <p className="cf-artists-featured__desc">{style.desc}</p>
+                            <div className="cf-artists-featured__actions">
+                                <button
+                                    type="button"
+                                    className="cf-artists-btn-primary"
+                                    onClick={generate}
+                                    disabled={generating}
+                                >
+                                    <Sparkles size={14} />
+                                    {mode === "prompt"
+                                        ? `Generar · ${style.name}`
+                                        : `Convertir foto · ${style.name}`}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="cf-artists-btn-ghost"
+                                    onClick={() => setShowGuide(v => !v)}
+                                >
+                                    {showGuide ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                    {showGuide ? "Ocultar guía" : "Guía de serie"}
+                                </button>
+                            </div>
+                            {showGuide && (
+                                <div className="cf-artists-guide">
+                                    <p className="cf-artists-guide-hint">{style.prompt_series_hint}</p>
+                                    <ul className="cf-artists-guide-list">
+                                        {style.series_examples.map((ex, i) => (
+                                            <li key={i}>
+                                                <button
+                                                    type="button"
+                                                    className="cf-artists-guide-ex"
+                                                    onClick={() => setPrompt(ex)}
+                                                >
+                                                    {ex}
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
                             )}
                         </div>
-                    )}
-                    <input
-                        ref={fileRef}
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={e => handleFileSelect(e.target.files)}
-                    />
-                </section>
-            )}
-
-            {/* ── Prompt personalizado ── */}
-            <section className="artist-panel__section">
-                <h3 className="artist-panel__section-title">
-                    <Sparkles size={15} /> Descripción de la imagen
-                    <span className="artist-panel__section-hint">
-                        {mode === "prompt" ? "Qué quieres ver (el estilo se aplica automáticamente)" : "Añade instrucciones adicionales para la transformación"}
-                    </span>
-                </h3>
-                <textarea
-                    className="artist-textarea"
-                    rows={3}
-                    placeholder={
-                        mode === "prompt"
-                            ? `Ej: "${style.series_examples[0]}"`
-                            : "Ej: añade dramatismo, aumenta el contraste, hazlo más oscuro..."
-                    }
-                    value={prompt}
-                    onChange={e => setPrompt(e.target.value)}
-                />
-                <details className="artist-extra-details">
-                    <summary>Ajuste fino / mezcla de estilos</summary>
-                    <textarea
-                        className="artist-textarea"
-                        rows={2}
-                        placeholder="Ej: añade elementos de Rita Cabellut, más impasto, más dramático, rojo más oscuro..."
-                        value={extraPrompt}
-                        onChange={e => setExtraPrompt(e.target.value)}
-                    />
-                </details>
-            </section>
-
-            {/* ── Opciones ── */}
-            <section className="artist-panel__options">
-                <div className="artist-opt-group">
-                    <label className="artist-opt-label">Aspecto</label>
-                    <div className="artist-opt-chips">
-                        {ASPECT_OPTIONS.map(a => (
-                            <button
-                                key={a.id}
-                                type="button"
-                                className={`artist-opt-chip ${aspect.id === a.id ? "artist-opt-chip--active" : ""}`}
-                                onClick={() => setAspect(a)}
-                            >
-                                {a.label}
-                            </button>
-                        ))}
                     </div>
                 </div>
-                <div className="artist-opt-group">
-                    <label className="artist-opt-label">Variaciones en serie</label>
-                    <div className="artist-opt-chips">
-                        {SERIES_COUNTS.map(n => (
-                            <button
-                                key={n}
-                                type="button"
-                                className={`artist-opt-chip ${count === n ? "artist-opt-chip--active" : ""}`}
-                                onClick={() => setCount(n)}
-                            >
-                                {n}
-                            </button>
-                        ))}
+                <div className="cf-artists-featured__grid">
+                    {miniThumbs.map((src, i) => (
+                        <div key={i} className="cf-artists-mini">
+                            <img src={src} alt="" loading="lazy" />
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            <div className="cf-artists-rule">
+                <div className="cf-artists-rule__title">Artistas</div>
+                <div className="cf-artists-rule__count">
+                    {String(filteredStyles.length).padStart(2, "0")} REFERENTES
+                </div>
+                <div className="cf-artists-rule__line" />
+            </div>
+
+            <div className="cf-artists-filters">
+                {tagFilters.map(f => (
+                    <button
+                        key={f}
+                        type="button"
+                        className={`cf-artists-filter${tagFilter === f ? " cf-artists-filter--active" : ""}`}
+                        onClick={() => setTagFilter(f)}
+                    >
+                        {f}
+                    </button>
+                ))}
+            </div>
+
+            <div className="cf-artists-grid">
+                {filteredStyles.map(s => (
+                    <StyleCard
+                        key={s.id}
+                        style={s}
+                        selected={s.id === selectedId}
+                        onSelect={setSelectedId}
+                    />
+                ))}
+            </div>
+
+            <div className="cf-artists-workspace">
+                <div className="cf-artists-workspace__head">
+                    <h3 className="cf-artists-workspace__title">
+                        <Layers size={15} /> Crear con {style.name}
+                    </h3>
+                    <div className="cf-artists-mode-tabs">
+                        <button
+                            type="button"
+                            className={`cf-artists-mode-tab${mode === "prompt" ? " cf-artists-mode-tab--active" : ""}`}
+                            onClick={() => setMode("prompt")}
+                        >
+                            <Sparkles size={14} /> Texto → Imagen
+                        </button>
+                        <button
+                            type="button"
+                            className={`cf-artists-mode-tab${mode === "img2style" ? " cf-artists-mode-tab--active" : ""}`}
+                            onClick={() => setMode("img2style")}
+                        >
+                            <ImageIcon size={14} /> Foto → Estilo
+                        </button>
                     </div>
                 </div>
-            </section>
 
-            {/* ── Botón generar ── */}
-            <div className="artist-panel__generate">
-                <button
-                    type="button"
-                    className="artist-generate-btn"
-                    style={{ "--btn-accent": style.accent }}
-                    onClick={generate}
-                    disabled={generating}
-                >
-                    {generating ? (
-                        <>
-                            <Loader2 size={18} className="animate-spin" />
-                            Generando {count > 1 ? `serie de ${count}` : "imagen"}… {progress}%
-                        </>
-                    ) : (
-                        <>
-                            <Sparkles size={18} />
+                {mode === "img2style" && (
+                    <div>
+                        <label className="cf-artists-label">
+                            <Upload size={13} style={{ display: "inline", verticalAlign: "-2px", marginRight: 4 }} />
+                            Imagen de referencia
+                        </label>
+                        {refImageUrl ? (
+                            <div className="cf-artists-ref">
+                                <img src={absUrl(refImageUrl)} alt="referencia" />
+                                <button type="button" className="cf-artists-ref-clear" onClick={clearRef}>
+                                    <X size={14} />
+                                </button>
+                            </div>
+                        ) : (
+                            <div
+                                className="cf-artists-drop"
+                                onClick={() => fileRef.current?.click()}
+                                onDragOver={e => e.preventDefault()}
+                                onDrop={e => { e.preventDefault(); handleFileSelect(e.dataTransfer.files); }}
+                            >
+                                {uploading ? (
+                                    <Loader2 size={22} className="animate-spin" />
+                                ) : (
+                                    <>
+                                        <Upload size={22} />
+                                        <span>Arrastra o haz clic para subir la foto</span>
+                                        <span className="cf-artists-drop__hint">JPG, PNG · máx 10 MB</span>
+                                    </>
+                                )}
+                            </div>
+                        )}
+                        <input
+                            ref={fileRef}
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={e => handleFileSelect(e.target.files)}
+                        />
+                    </div>
+                )}
+
+                <div>
+                    <label className="cf-artists-label">
+                        Descripción de la imagen
+                        <span className="cf-artists-label-hint">
                             {mode === "prompt"
-                                ? `Generar ${count > 1 ? `serie de ${count}` : "imagen"} · ${style.name}`
-                                : `Convertir foto a estilo ${style.name}`}
-                        </>
-                    )}
-                </button>
-                {results.length > 0 && (
+                                ? "Qué quieres ver (el estilo se aplica automáticamente)"
+                                : "Instrucciones adicionales para la transformación"}
+                        </span>
+                    </label>
+                    <textarea
+                        className="cf-artists-textarea"
+                        rows={3}
+                        placeholder={
+                            mode === "prompt"
+                                ? `Ej: "${style.series_examples[0]}"`
+                                : "Ej: añade dramatismo, aumenta el contraste, hazlo más oscuro..."
+                        }
+                        value={prompt}
+                        onChange={e => setPrompt(e.target.value)}
+                    />
+                    <details className="cf-artists-extra">
+                        <summary>Ajuste fino / mezcla de estilos</summary>
+                        <textarea
+                            className="cf-artists-textarea"
+                            rows={2}
+                            placeholder="Ej: añade elementos de Rita Cabellut, más impasto, más dramático..."
+                            value={extraPrompt}
+                            onChange={e => setExtraPrompt(e.target.value)}
+                        />
+                    </details>
+                </div>
+
+                <div className="cf-artists-opt-row">
+                    <div className="cf-artists-opt-group">
+                        <label className="cf-artists-label">Aspecto</label>
+                        <div className="cf-artists-opt-chips">
+                            {ASPECT_OPTIONS.map(a => (
+                                <button
+                                    key={a.id}
+                                    type="button"
+                                    className={`cf-artists-opt-chip${aspect.id === a.id ? " cf-artists-opt-chip--active" : ""}`}
+                                    onClick={() => setAspect(a)}
+                                >
+                                    {a.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="cf-artists-opt-group">
+                        <label className="cf-artists-label">Variaciones en serie</label>
+                        <div className="cf-artists-opt-chips">
+                            {SERIES_COUNTS.map(n => (
+                                <button
+                                    key={n}
+                                    type="button"
+                                    className={`cf-artists-opt-chip${count === n ? " cf-artists-opt-chip--active" : ""}`}
+                                    onClick={() => setCount(n)}
+                                >
+                                    {n}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                <div className="cf-artists-generate-row">
                     <button
                         type="button"
-                        className="artist-refresh-btn"
-                        onClick={() => setResults([])}
-                        title="Limpiar resultados"
+                        className="cf-artists-btn-primary"
+                        style={{ "--btn-accent": style.accent }}
+                        onClick={generate}
+                        disabled={generating}
                     >
-                        <RefreshCw size={15} /> Nueva serie
+                        {generating ? (
+                            <>
+                                <Loader2 size={18} className="animate-spin" />
+                                Generando {count > 1 ? `serie de ${count}` : "imagen"}… {progress}%
+                            </>
+                        ) : (
+                            <>
+                                <Sparkles size={18} />
+                                {mode === "prompt"
+                                    ? `Generar ${count > 1 ? `serie de ${count}` : "imagen"} · ${style.name}`
+                                    : `Convertir foto a estilo ${style.name}`}
+                            </>
+                        )}
                     </button>
+                    {results.length > 0 && (
+                        <button
+                            type="button"
+                            className="cf-artists-btn-ghost"
+                            onClick={() => setResults([])}
+                            title="Limpiar resultados"
+                        >
+                            <RefreshCw size={15} /> Nueva serie
+                        </button>
+                    )}
+                </div>
+
+                {results.length > 0 && (
+                    <div>
+                        <label className="cf-artists-label">Resultados · {style.name}</label>
+                        <ResultGrid images={results} />
+                    </div>
                 )}
             </div>
 
-            {/* ── Resultados ── */}
-            {results.length > 0 && (
-                <section className="artist-panel__section">
-                    <h3 className="artist-panel__section-title">
-                        Resultados · {style.name}
-                    </h3>
-                    <ResultGrid images={results} />
-                </section>
-            )}
+            <div className="cf-artists-disclaimer">
+                <Info size={14} style={{ color: "hsl(var(--lov-muted))", flexShrink: 0, marginTop: 2 }} />
+                <p>
+                    Las referencias sirven como orientación creativa y dirección artística. Génesis genera interpretaciones originales y no implica afiliación, autorización ni copia directa de artistas, estudios o fundaciones.
+                </p>
+            </div>
         </div>
     );
 }

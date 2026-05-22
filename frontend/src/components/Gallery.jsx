@@ -1,8 +1,297 @@
+import { useMemo, useState } from "react";
 import { absUrl } from "../lib/api";
-import { Download, Trash2, Copy, Play } from "lucide-react";
+import { Download, Trash2, Copy, Play, Search, Grid3x3, List } from "lucide-react";
+import "./gallery-lovable.css";
+
+const GALLERY_HERO_ART = "/assets/ui-references/ui-references/paint_oil_impressionism.jpg";
+
+const TYPE_FILTERS = [
+    { id: "all", label: "Todos" },
+    { id: "foto", label: "Foto" },
+    { id: "video", label: "Vídeo" },
+];
+
+function jobKindLabel(type) {
+    if (type === "flux_image") return "foto";
+    return type || "job";
+}
+
+function jobTitle(job) {
+    const p = String(job.prompt || "").trim();
+    if (p) return p.length > 48 ? `${p.slice(0, 48)}…` : p;
+    return `${jobKindLabel(job.type)} · ${String(job.id || "").slice(0, 8)}`;
+}
+
+function statusDotClass(status) {
+    if (status === "completed" || status === "done") return "cf-gallery-tile__status-dot--done";
+    if (status === "failed" || status === "error") return "cf-gallery-tile__status-dot--failed";
+    return "cf-gallery-tile__status-dot--running";
+}
+
+function GalleryTile({ job, isActive, previewSrc, isFlux, onSelect, onDelete, onCopyPrompt }) {
+    const handleSelect = typeof onSelect === "function" ? onSelect : () => {};
+    const handleCopy = typeof onCopyPrompt === "function" ? onCopyPrompt : () => {};
+
+    return (
+        <button
+            type="button"
+            className={`cf-gallery-tile${isActive ? " cf-gallery-tile--active" : ""}`}
+            onClick={() => handleSelect(job)}
+            data-testid={`gallery-item-${job.id}`}
+        >
+            <div className="cf-gallery-tile__media">
+                {previewSrc ? (
+                    isFlux ? (
+                        <img src={previewSrc} alt="" />
+                    ) : (
+                        <video src={previewSrc} muted preload="metadata" playsInline />
+                    )
+                ) : (
+                    <div className="cf-gallery-empty" style={{ padding: "2rem 1rem", border: 0, background: "transparent" }}>
+                        {job.status === "running" ? `${job.progress || 0}%` : job.status}
+                    </div>
+                )}
+            </div>
+            <span className="cf-gallery-tile__kind">{jobKindLabel(job.type)}</span>
+            <div className="cf-gallery-tile__overlay">
+                {previewSrc && (
+                    <>
+                        <button
+                            type="button"
+                            className="cf-gallery-tile__overlay-btn"
+                            onClick={(e) => { e.stopPropagation(); handleSelect(job); }}
+                            data-testid={`gallery-play-${job.id}`}
+                            title="Ver"
+                        >
+                            <Play size={13} />
+                        </button>
+                        <a
+                            className="cf-gallery-tile__overlay-btn"
+                            href={previewSrc}
+                            download
+                            onClick={(e) => e.stopPropagation()}
+                            data-testid={`gallery-download-${job.id}`}
+                            title="Descargar"
+                        >
+                            <Download size={13} />
+                        </a>
+                    </>
+                )}
+                {job.prompt && (
+                    <button
+                        type="button"
+                        className="cf-gallery-tile__overlay-btn"
+                        onClick={(e) => { e.stopPropagation(); handleCopy(job); }}
+                        data-testid={`gallery-copy-${job.id}`}
+                        title="Copiar prompt"
+                    >
+                        <Copy size={13} />
+                    </button>
+                )}
+                <button
+                    type="button"
+                    className="cf-gallery-tile__overlay-btn cf-gallery-tile__overlay-btn--danger"
+                    onClick={(e) => { e.stopPropagation(); onDelete(job.id); }}
+                    data-testid={`gallery-delete-${job.id}`}
+                    title="Eliminar"
+                >
+                    <Trash2 size={13} />
+                </button>
+            </div>
+            <div className="cf-gallery-tile__body">
+                <div className="cf-gallery-tile__title">{jobTitle(job)}</div>
+                <div className="cf-gallery-tile__meta">
+                    <span className={`cf-gallery-tile__status-dot ${statusDotClass(job.status)}`} />
+                    {job.type} · {job.status}
+                </div>
+            </div>
+        </button>
+    );
+}
+
+function GalleryRow({ job, isActive, previewSrc, onSelect }) {
+    const handleSelect = typeof onSelect === "function" ? onSelect : () => {};
+
+    return (
+        <button
+            type="button"
+            className={`cf-gallery-row${isActive ? " cf-gallery-row--active" : ""}`}
+            onClick={() => handleSelect(job)}
+            data-testid={`gallery-item-${job.id}`}
+        >
+            <div className="cf-gallery-row__thumb">
+                {previewSrc ? (
+                    isFlux ? (
+                        <img src={previewSrc} alt="" />
+                    ) : (
+                        <video src={previewSrc} muted preload="metadata" playsInline />
+                    )
+                ) : null}
+            </div>
+            <div className="cf-gallery-row__copy">
+                <div className="cf-gallery-row__title">{jobTitle(job)}</div>
+                <div className="cf-gallery-row__meta">{job.type} · {job.status}</div>
+            </div>
+            <span className={`cf-gallery-tile__status-dot ${statusDotClass(job.status)}`} />
+        </button>
+    );
+}
+
+function GalleryGridLovable({ jobs, onDelete, onSelect, onCopyPrompt, selectedId }) {
+    const [search, setSearch] = useState("");
+    const [typeFilter, setTypeFilter] = useState("all");
+    const [layout, setLayout] = useState("grid");
+
+    const filtered = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return jobs.filter(j => {
+            if (typeFilter === "foto" && j.type !== "flux_image") return false;
+            if (typeFilter === "video" && j.type === "flux_image") return false;
+            if (!q) return true;
+            const hay = `${j.prompt || ""} ${j.type || ""} ${j.status || ""}`.toLowerCase();
+            return hay.includes(q);
+        });
+    }, [jobs, search, typeFilter]);
+
+    return (
+        <div className="cf-gallery-lov" data-testid="gallery-panel-lov">
+            <section className="cf-gallery-hero">
+                <div className="cf-gallery-hero__inner">
+                    <div className="cf-gallery-hero__copy">
+                        <span className="cf-gallery-hero__eyebrow">Biblioteca · Historial</span>
+                        <h1 className="cf-gallery-hero__title">
+                            Todo lo que has <em>creado</em>
+                        </h1>
+                        <p className="cf-gallery-hero__sub">
+                            Cada generación queda guardada con su receta. Filtra por tipo, abre cualquier obra y vuelve a su creador para iterar.
+                        </p>
+                    </div>
+                    <div className="cf-gallery-hero__art" aria-hidden="true">
+                        <img src={GALLERY_HERO_ART} alt="" />
+                        <span className="cf-gallery-hero__halo" />
+                    </div>
+                </div>
+            </section>
+
+            <div className="cf-gallery-toolbar">
+                <div className="cf-gallery-search">
+                    <Search size={14} />
+                    <input
+                        type="search"
+                        placeholder="Buscar en historial…"
+                        value={search}
+                        onChange={e => setSearch(e.target.value)}
+                        data-testid="gallery-search"
+                    />
+                </div>
+                <div className="cf-gallery-filters">
+                    {TYPE_FILTERS.map(f => (
+                        <button
+                            key={f.id}
+                            type="button"
+                            className={`cf-gallery-filter${typeFilter === f.id ? " cf-gallery-filter--active" : ""}`}
+                            onClick={() => setTypeFilter(f.id)}
+                        >
+                            {f.label}
+                        </button>
+                    ))}
+                </div>
+                <div className="cf-gallery-view-toggle">
+                    <button
+                        type="button"
+                        className={`cf-gallery-view-btn${layout === "grid" ? " cf-gallery-view-btn--active" : ""}`}
+                        onClick={() => setLayout("grid")}
+                        title="Vista cuadrícula"
+                    >
+                        <Grid3x3 size={13} />
+                    </button>
+                    <button
+                        type="button"
+                        className={`cf-gallery-view-btn${layout === "list" ? " cf-gallery-view-btn--active" : ""}`}
+                        onClick={() => setLayout("list")}
+                        title="Vista lista"
+                    >
+                        <List size={13} />
+                    </button>
+                </div>
+            </div>
+
+            <div className="cf-gallery-rule">
+                <div className="cf-gallery-rule__title">Tu historial</div>
+                <div className="cf-gallery-rule__count">
+                    {String(filtered.length).padStart(2, "0")} OBRAS
+                </div>
+                <div className="cf-gallery-rule__line" />
+            </div>
+
+            {!filtered.length ? (
+                <div className="cf-gallery-empty" data-testid="gallery-empty">
+                    {jobs.length
+                        ? "Ningún resultado coincide con la búsqueda o el filtro."
+                        : "Los vídeos e imágenes (FLUX) aparecerán aquí."}
+                </div>
+            ) : layout === "grid" ? (
+                <div className="cf-gallery-grid" data-testid="gallery-grid">
+                    {filtered.map(j => {
+                        const url = absUrl(j.video_url);
+                        const thumb = absUrl(j.thumbnail_url);
+                        const isFlux = j.type === "flux_image";
+                        const previewSrc = isFlux && thumb ? thumb : url || thumb;
+                        return (
+                            <GalleryTile
+                                key={j.id}
+                                job={j}
+                                isActive={j.id === selectedId}
+                                previewSrc={previewSrc}
+                                isFlux={isFlux}
+                                onSelect={onSelect}
+                                onDelete={onDelete}
+                                onCopyPrompt={onCopyPrompt}
+                            />
+                        );
+                    })}
+                </div>
+            ) : (
+                <div className="cf-gallery-list" data-testid="gallery-list">
+                    {filtered.map(j => {
+                        const url = absUrl(j.video_url);
+                        const thumb = absUrl(j.thumbnail_url);
+                        const isFlux = j.type === "flux_image";
+                        const previewSrc = isFlux && thumb ? thumb : url || thumb;
+                        return (
+                            <GalleryRow
+                                key={j.id}
+                                job={j}
+                                isActive={j.id === selectedId}
+                                previewSrc={previewSrc}
+                                isFlux={isFlux}
+                                onSelect={onSelect}
+                                onDelete={onDelete}
+                                onCopyPrompt={onCopyPrompt}
+                            />
+                        );
+                    })}
+                </div>
+            )}
+        </div>
+    );
+}
 
 export default function Gallery({ jobs, onDelete, onSelect, onCopyPrompt, selectedId, variant = "strip" }) {
     const grid = variant === "grid";
+
+    if (grid) {
+        return (
+            <GalleryGridLovable
+                jobs={jobs}
+                onDelete={onDelete}
+                onSelect={onSelect}
+                onCopyPrompt={onCopyPrompt}
+                selectedId={selectedId}
+            />
+        );
+    }
+
     const handleSelect = typeof onSelect === "function" ? onSelect : () => {};
     const handleCopy = typeof onCopyPrompt === "function" ? onCopyPrompt : () => {};
 
@@ -16,8 +305,8 @@ export default function Gallery({ jobs, onDelete, onSelect, onCopyPrompt, select
 
     return (
         <div
-            className={grid ? "gallery-grid-wrap" : "flex gap-3 px-5 py-4 overflow-x-auto"}
-            data-testid={grid ? "gallery-grid" : "gallery-strip"}
+            className="flex gap-3 px-5 py-4 overflow-x-auto"
+            data-testid="gallery-strip"
         >
             {jobs.map((j) => {
                 const url = absUrl(j.video_url);
@@ -28,14 +317,12 @@ export default function Gallery({ jobs, onDelete, onSelect, onCopyPrompt, select
                 return (
                     <div
                         key={j.id}
-                        className={`relative group overflow-hidden transition-all ${grid ? "" : "flex-shrink-0 rounded-lg"}`}
+                        className="relative group overflow-hidden transition-all flex-shrink-0 rounded-lg"
                         style={{
-                            width: grid ? "100%" : 180,
-                            height: grid ? 200 : 110,
-                            minHeight: grid ? 200 : undefined,
+                            width: 180,
+                            height: 110,
                             background: "var(--surface-2)",
                             border: `1px solid ${isActive ? "var(--text)" : "var(--border)"}`,
-                            borderRadius: grid ? 14 : 8,
                             cursor: "pointer",
                         }}
                         onClick={() => handleSelect(j)}
@@ -85,7 +372,7 @@ export default function Gallery({ jobs, onDelete, onSelect, onCopyPrompt, select
                                 <button
                                     className="btn btn-ghost"
                                     style={{ padding: "0.35rem" }}
-                                        onClick={(e) => { e.stopPropagation(); handleCopy(j); }}
+                                    onClick={(e) => { e.stopPropagation(); handleCopy(j); }}
                                     data-testid={`gallery-copy-${j.id}`}
                                     title="Copiar prompt"
                                 >
