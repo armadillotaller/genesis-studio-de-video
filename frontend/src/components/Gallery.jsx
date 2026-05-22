@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { absUrl } from "../lib/api";
-import { Download, Trash2, Copy, Play, Search, Grid3x3, List } from "lucide-react";
+import { Download, Trash2, Copy, Play, Search, Grid3x3, List, ArrowLeft } from "lucide-react";
 import "./gallery-lovable.css";
 
 const GALLERY_HERO_ART = "/assets/ui-references/ui-references/paint_oil_impressionism.jpg";
@@ -158,6 +158,14 @@ function GalleryGridLovable({ jobs, onDelete, onSelect, onCopyPrompt, selectedId
             <section className="cf-gallery-hero">
                 <div className="cf-gallery-hero__inner">
                     <div className="cf-gallery-hero__copy">
+                        <button
+                            type="button"
+                            className="cf-gallery-back"
+                            onClick={() => { if (window.history.length > 1) window.history.back(); }}
+                            data-testid="gallery-back-visual"
+                        >
+                            <ArrowLeft size={14} /> Volver
+                        </button>
                         <span className="cf-gallery-hero__eyebrow">Biblioteca · Historial</span>
                         <h1 className="cf-gallery-hero__title">
                             Todo lo que has <em>creado</em>
