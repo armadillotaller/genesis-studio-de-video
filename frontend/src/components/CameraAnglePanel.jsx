@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, absUrl, formatAxiosDetail } from "../lib/api";
-import { Camera, Image as ImageIcon, Loader2, RefreshCw, Upload } from "lucide-react";
-import ExampleStrip from "./studio/ExampleStrip";
-import { CAMERA_EXAMPLES, MODULE_HERO } from "../lib/moduleExamples";
+import { Camera, Image as ImageIcon, Loader2, RefreshCw, Upload, Sparkles, Wand2, RotateCw } from "lucide-react";
+import "./camera-ia-lovable.css";
+
+const CAMERA_HERO_ART = "/assets/characters/characters/10e676c4652d4776b870df769795d92d.jpeg";
 
 const ENGINES = [
     { id: "mock", label: "Mock (sin red, salida simulada)" },
@@ -27,6 +28,8 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
     const [busy, setBusy] = useState(false);
     const [activeJob, setActiveJob] = useState(null);
     const [results, setResults] = useState([]);
+
+    const fileRef = useRef(null);
 
     const comfyConnected = engineStatus?.mode === "local_comfyui" && engineStatus?.connected;
 
@@ -166,196 +169,321 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
         return null;
     }, [engineMode, status, comfyConnected]);
 
-    return (
-        <div className="gs-panel" data-testid="camera-angle-panel">
+    function presetDegree(index, total) {
+        if (total <= 1) return 0;
+        return Math.round((index / total) * 360);
+    }
 
-            {/* ── Dropzone / imagen de entrada ──────────────────── */}
-            <div className="gs-upload-area">
-                <label className="gs-dropzone" style={{ cursor: busy ? "wait" : "pointer" }}>
-                    {imageUrl ? (
-                        <div className="gs-thumb" style={{ position: "relative", width: "auto", height: "260px" }}>
-                            <img
-                                src={absUrl(imageUrl)}
-                                alt="Imagen seleccionada"
-                                style={{ width: "auto", maxWidth: "100%", height: "100%", objectFit: "contain", borderRadius: 10 }}
-                            />
+    function thumbForPreset(pid) {
+        const hit = results.find((j) => j.preset_id === pid && j.result_urls?.[0]);
+        if (hit) return absUrl(hit.result_urls[0]);
+        if (activeJob?.preset_id === pid && activeJob.result_urls?.[0]) {
+            return absUrl(activeJob.result_urls[0]);
+        }
+        return imageUrl ? absUrl(imageUrl) : "";
+    }
+
+    return (
+        <div className="cf-camera-lov gs-panel" data-testid="camera-angle-panel">
+
+            <section className="cf-camera-hero">
+                <div className="cf-camera-hero__inner">
+                    <div className="cf-camera-hero__copy">
+                        <span className="cf-camera-hero__eyebrow"><Sparkles size={11} /> Laboratorio · Cámara IA</span>
+                        <h1 className="cf-camera-hero__title">Una cara, <em>ocho</em> miradas.</h1>
+                        <p className="cf-camera-hero__sub">
+                            A partir de una sola fotografía, genera la misma escena desde múltiples ángulos
+                            manteniendo coherencia de identidad y luz.
+                        </p>
+                        <div className="cf-camera-hero__actions">
                             <button
                                 type="button"
-                                onClick={(e) => { e.preventDefault(); setImageUrl(""); setCharacterId(""); }}
-                                style={{ position: "absolute", top: 8, right: 8, background: "rgba(0,0,0,.5)", border: "none", borderRadius: 6, color: "#fff", padding: "4px 8px", cursor: "pointer", fontSize: "0.75rem" }}
+                                className="cf-camera-btn-primary"
+                                style={{ width: "auto", marginTop: 0 }}
+                                disabled={busy || !imageUrl}
+                                onClick={runGenerate}
+                                data-testid="camera-angle-generate"
                             >
-                                Quitar
+                                {busy
+                                    ? <><Loader2 size={15} className="animate-spin" /> Generando…</>
+                                    : <><Wand2 size={15} /> Generar vista</>
+                                }
+                            </button>
+                            <button
+                                type="button"
+                                className="cf-camera-btn-ghost"
+                                style={{ width: "auto", marginTop: 0 }}
+                                onClick={() => fileRef.current?.click()}
+                                disabled={busy}
+                            >
+                                <Upload size={14} /> {imageUrl ? "Cambiar foto" : "Subir foto"}
                             </button>
                         </div>
-                    ) : (
-                        <>
-                            <Camera size={36} style={{ color: "#94a3b8" }} />
-                            <span style={{ fontWeight: 700, fontSize: "1.0625rem" }}>
-                                {busy ? "Subiendo…" : "Sube una imagen"}
-                            </span>
-                            <span style={{ fontSize: "0.875rem", color: "#94a3b8" }}>
-                                Arrastra o haz clic · JPG, PNG, WebP
-                            </span>
-                        </>
-                    )}
-                    <input type="file" accept="image/*" className="hidden" disabled={busy} onChange={handleUpload} />
-                </label>
-
-                {/* Recientes como chips */}
-                {recentJobs.length > 0 && (
-                    <div className="gs-chips" style={{ marginTop: "0.5rem" }}>
-                        <span className="gs-label" style={{ marginBottom: 0, fontSize: "0.8rem" }}>Recientes:</span>
-                        {recentJobs.slice(0, 8).map((j) => (
-                            <button
-                                key={j.id}
-                                type="button"
-                                className={`gs-chip${imageUrl === j.thumbnail_url ? " gs-chip--on" : ""}`}
-                                onClick={() => setImageUrl(j.thumbnail_url)}
-                            >
-                                <ImageIcon size={11} /> {(j.prompt || j.id).slice(0, 18)}
-                            </button>
-                        ))}
                     </div>
-                )}
-            </div>
-
-            {/* ── Aviso de motor ──────────────────────────────────── */}
-            {warnBanner && (
-                <div style={{ fontSize: "0.875rem", padding: "0.75rem 1rem", borderRadius: 10, borderLeft: "3px solid #b45309", background: "rgba(180,83,9,0.08)", color: "#92400e" }}>
-                    {warnBanner}
+                    <div className="cf-camera-hero__art" aria-hidden="true">
+                        <img src={CAMERA_HERO_ART} alt="" />
+                        <span className="cf-camera-hero__halo" />
+                    </div>
                 </div>
+            </section>
+
+            {warnBanner && (
+                <div className="cf-camera-warn">{warnBanner}</div>
             )}
 
-            {/* ── Control bar ─────────────────────────────────────── */}
-            <div className="gs-ctrl-bar">
-                <div className="gs-ctrl-group">
-                    <span className="gs-label">Ángulo</span>
-                    <select className="gs-select" value={presetId} onChange={(e) => setPresetId(e.target.value)}>
-                        {presets.map((p) => (
-                            <option key={p.id} value={p.id}>{p.label}</option>
-                        ))}
-                    </select>
-                </div>
-
-                <div className="gs-ctrl-sep" />
-
-                <div className="gs-ctrl-group">
-                    <span className="gs-label">Encuadre</span>
-                    <div className="gs-chips">
-                        {framingOpts.map((f) => (
+            <div className="cf-camera-grid">
+                <aside className="cf-camera-aside">
+                    <div className="cf-camera-surface">
+                        <div className="cf-camera-surface__head">
+                            <div className="cf-camera-eyebrow">Foto origen</div>
+                            <span className="cf-camera-meta">640 × 480</span>
+                        </div>
+                        {imageUrl ? (
+                            <div className="cf-camera-origin">
+                                <img src={absUrl(imageUrl)} alt="Imagen seleccionada" />
+                                <button
+                                    type="button"
+                                    className="cf-camera-origin__clear"
+                                    onClick={() => { setImageUrl(""); setCharacterId(""); }}
+                                >
+                                    Quitar
+                                </button>
+                            </div>
+                        ) : (
                             <button
-                                key={f}
                                 type="button"
-                                className={`gs-chip${framing === f ? " gs-chip--on" : ""}`}
-                                onClick={() => setFraming(f)}
+                                className="cf-camera-origin cf-camera-origin--empty"
+                                onClick={() => fileRef.current?.click()}
+                                disabled={busy}
                             >
-                                {f}
+                                <Camera size={28} />
+                                <strong>{busy ? "Subiendo…" : "Sube una imagen"}</strong>
+                                <span>JPG, PNG, WebP</span>
                             </button>
-                        ))}
+                        )}
+                        <input ref={fileRef} type="file" accept="image/*" className="hidden" disabled={busy} onChange={handleUpload} />
+                        <button
+                            type="button"
+                            className="cf-camera-btn-ghost"
+                            onClick={() => fileRef.current?.click()}
+                            disabled={busy}
+                        >
+                            <Upload size={13} /> Cambiar foto
+                        </button>
                     </div>
-                </div>
 
-                <div className="gs-ctrl-sep" />
+                    <div className="cf-camera-surface">
+                        <div className="cf-camera-surface__head">
+                            <div className="cf-camera-eyebrow">Turntable</div>
+                            <RotateCw size={12} style={{ color: "hsl(var(--lov-accent))" }} />
+                        </div>
+                        <div className="cf-camera-turntable">
+                            <span className="cf-camera-turntable__ring" aria-hidden="true" />
+                            <span className="cf-camera-turntable__hub" aria-hidden="true" />
+                            {presets.map((p, i) => {
+                                const deg = presetDegree(i, presets.length);
+                                return (
+                                    <button
+                                        key={p.id}
+                                        type="button"
+                                        className="cf-camera-turntable__dot"
+                                        data-active={presetId === p.id || undefined}
+                                        style={{ transform: `translate(-50%, -50%) rotate(${deg}deg) translateY(-46%)` }}
+                                        title={p.label}
+                                        onClick={() => setPresetId(p.id)}
+                                    />
+                                );
+                            })}
+                        </div>
+                        <div className="cf-camera-turntable__caption">
+                            {presets.length} ángulos · 1 sujeto
+                        </div>
+                    </div>
 
-                <div className="gs-ctrl-group">
-                    <span className="gs-label">Personaje</span>
-                    <select
-                        className="gs-select"
-                        value={characterId}
-                        onChange={(e) => {
-                            const id = e.target.value;
-                            setCharacterId(id);
-                            const c = characters.find((x) => x.id === id);
-                            if (c?.image_urls?.[0]) setImageUrl(c.image_urls[0]);
-                        }}
-                    >
-                        <option value="">— Ninguno —</option>
-                        {characters.map((c) => (
-                            <option key={c.id} value={c.id}>{c.name}</option>
-                        ))}
-                    </select>
-                </div>
-            </div>
-
-            {/* ── Avanzado colapsado ──────────────────────────────── */}
-            <details className="gs-adv">
-                <summary className="gs-adv__toggle">Motor avanzado</summary>
-                <div className="gs-adv__body">
-                    <div className="gs-ctrl-group">
-                        <span className="gs-label">Motor</span>
-                        <select className="gs-select" value={engineMode} onChange={(e) => setEngineMode(e.target.value)}>
-                            <option value="">(predeterminado del servidor)</option>
-                            {ENGINES.map((m) => (
-                                <option key={m.id} value={m.id}>{m.label}</option>
+                    <div className="cf-camera-surface">
+                        <div className="cf-camera-eyebrow">Personaje</div>
+                        <select
+                            className="cf-camera-select"
+                            value={characterId}
+                            onChange={(e) => {
+                                const id = e.target.value;
+                                setCharacterId(id);
+                                const c = characters.find((x) => x.id === id);
+                                if (c?.image_urls?.[0]) setImageUrl(c.image_urls[0]);
+                            }}
+                        >
+                            <option value="">— Ninguno —</option>
+                            {characters.map((c) => (
+                                <option key={c.id} value={c.id}>{c.name}</option>
                             ))}
                         </select>
                     </div>
-                    <p style={{ fontSize: "0.75rem", color: "#64748b", marginTop: "0.5rem" }}>
-                        Variables: <code>CAMERA_ENGINE_MODE</code>, <code>CAMERA_PROVIDER_URL</code>, <code>CAMERA_PROVIDER_TOKEN</code>
-                    </p>
-                </div>
-            </details>
 
-            {/* ── Generar ─────────────────────────────────────────── */}
-            <button
-                type="button"
-                className="gs-generate"
-                disabled={busy || !imageUrl}
-                onClick={runGenerate}
-            >
-                {busy ? <Loader2 size={20} className="animate-spin" /> : <Camera size={20} />}
-                {busy ? "Generando nueva vista…" : "Generar vista de cámara"}
-            </button>
-
-            {/* ── Resultado activo ────────────────────────────────── */}
-            {activeJob && (
-                <div style={{ padding: "1rem", borderRadius: 12, background: "#f8fafc", border: "1px solid #e8eaf0" }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "0.75rem" }}>
-                        <span style={{ fontWeight: 700, fontSize: "0.875rem" }}>Job · {activeJob.status}</span>
-                        {activeJob.status === "completed" && characterId && (
-                            <button type="button" className="g2-btn g2-btn--ghost" style={{ fontSize: "0.8rem" }} disabled={busy} onClick={attachToCharacter}>
-                                Asociar a ficha
-                            </button>
-                        )}
-                    </div>
-                    {activeJob.error_message && (
-                        <p style={{ color: "#dc2626", fontSize: "0.875rem" }}>{activeJob.error_message}</p>
+                    {recentJobs.length > 0 && (
+                        <div className="cf-camera-surface">
+                            <div className="cf-camera-eyebrow" style={{ marginBottom: "0.5rem" }}>Recientes</div>
+                            <div className="cf-camera-chip-row">
+                                {recentJobs.slice(0, 8).map((j) => (
+                                    <button
+                                        key={j.id}
+                                        type="button"
+                                        className="cf-camera-chip"
+                                        data-active={imageUrl === j.thumbnail_url || undefined}
+                                        onClick={() => setImageUrl(j.thumbnail_url)}
+                                    >
+                                        <ImageIcon size={11} /> {(j.prompt || j.id).slice(0, 16)}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
                     )}
-                    {activeJob.result_urls?.length > 0 && (
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
-                            {activeJob.result_urls.map((u) => (
-                                <a key={u} href={absUrl(u)} target="_blank" rel="noreferrer">
-                                    <img src={absUrl(u)} alt="" style={{ height: 200, borderRadius: 10, objectFit: "cover" }} />
-                                </a>
+
+                    <details className="gs-adv">
+                        <summary className="gs-adv__toggle">Motor avanzado</summary>
+                        <div className="gs-adv__body">
+                            <div className="cf-camera-eyebrow">Motor</div>
+                            <select className="cf-camera-select" value={engineMode} onChange={(e) => setEngineMode(e.target.value)}>
+                                <option value="">(predeterminado del servidor)</option>
+                                {ENGINES.map((m) => (
+                                    <option key={m.id} value={m.id}>{m.label}</option>
+                                ))}
+                            </select>
+                            <p style={{ fontSize: "0.75rem", color: "hsl(var(--lov-muted))", marginTop: "0.5rem" }}>
+                                Variables: <code>CAMERA_ENGINE_MODE</code>, <code>CAMERA_PROVIDER_URL</code>, <code>CAMERA_PROVIDER_TOKEN</code>
+                            </p>
+                        </div>
+                    </details>
+                </aside>
+
+                <div className="cf-camera-main">
+                    <div className="cf-camera-angles-head">
+                        <div className="cf-camera-eyebrow">Ángulos generados</div>
+                        <div className="cf-camera-chip-row">
+                            <span className="cf-camera-chip" data-active="true" style={{ cursor: "default" }}>Todos</span>
+                            <span className="cf-camera-chip" style={{ opacity: 0.45, cursor: "not-allowed" }} title="Próximamente">Aprobados</span>
+                            <span className="cf-camera-chip" style={{ opacity: 0.45, cursor: "not-allowed" }} title="Próximamente">Descartados</span>
+                        </div>
+                    </div>
+
+                    <div className="cf-camera-surface" style={{ marginBottom: "0.75rem" }}>
+                        <div className="cf-camera-eyebrow" style={{ marginBottom: "0.5rem" }}>Encuadre</div>
+                        <div className="cf-camera-chip-row">
+                            {framingOpts.map((f) => (
+                                <button
+                                    key={f}
+                                    type="button"
+                                    className="cf-camera-chip"
+                                    data-active={framing === f || undefined}
+                                    onClick={() => setFraming(f)}
+                                >
+                                    {f}
+                                </button>
                             ))}
+                        </div>
+                        <div className="cf-camera-eyebrow" style={{ margin: "0.75rem 0 0.5rem" }}>Ángulo</div>
+                        <select className="cf-camera-select" value={presetId} onChange={(e) => setPresetId(e.target.value)}>
+                            {presets.map((p) => (
+                                <option key={p.id} value={p.id}>{p.label}</option>
+                            ))}
+                        </select>
+                    </div>
+
+                    <div className="cf-camera-angles-grid">
+                        {presets.map((p, i) => {
+                            const thumb = thumbForPreset(p.id);
+                            const hasResult = results.some((j) => j.preset_id === p.id && j.status === "completed");
+                            return (
+                                <button
+                                    key={p.id}
+                                    type="button"
+                                    className="cf-camera-angle-card"
+                                    data-active={presetId === p.id || undefined}
+                                    onClick={() => setPresetId(p.id)}
+                                >
+                                    <div className="cf-camera-angle-card__img">
+                                        {thumb ? (
+                                            <img src={thumb} alt="" />
+                                        ) : (
+                                            <div className="w-full h-full flex items-center justify-center text-xs pz-muted">Sin vista</div>
+                                        )}
+                                        <span className="cf-camera-angle-card__badge">
+                                            {presetDegree(i, presets.length)}°
+                                        </span>
+                                        {hasResult && <span className="cf-camera-angle-card__status" />}
+                                    </div>
+                                    <div className="cf-camera-angle-card__foot">
+                                        <span>{p.label}</span>
+                                        <Camera size={12} style={{ color: "hsl(var(--lov-muted))" }} />
+                                    </div>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <button
+                        type="button"
+                        className="cf-camera-btn-primary"
+                        disabled={busy || !imageUrl}
+                        onClick={runGenerate}
+                        data-testid="camera-angle-generate"
+                    >
+                        {busy ? <Loader2 size={18} className="animate-spin" /> : <Camera size={18} />}
+                        {busy ? "Generando nueva vista…" : "Generar vista de cámara"}
+                    </button>
+
+                    {activeJob && (
+                        <div className="cf-camera-job">
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "0.75rem" }}>
+                                <span style={{ fontWeight: 700, fontSize: "0.875rem" }}>Job · {activeJob.status}</span>
+                                {activeJob.status === "completed" && characterId && (
+                                    <button type="button" className="g2-btn g2-btn--ghost" style={{ fontSize: "0.8rem" }} disabled={busy} onClick={attachToCharacter}>
+                                        Asociar a ficha
+                                    </button>
+                                )}
+                            </div>
+                            {activeJob.error_message && (
+                                <p style={{ color: "#dc2626", fontSize: "0.875rem" }}>{activeJob.error_message}</p>
+                            )}
+                            {activeJob.result_urls?.length > 0 && (
+                                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
+                                    {activeJob.result_urls.map((u) => (
+                                        <a key={u} href={absUrl(u)} target="_blank" rel="noreferrer">
+                                            <img src={absUrl(u)} alt="" style={{ height: 200, borderRadius: 10, objectFit: "cover" }} />
+                                        </a>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {results.length > 0 && (
+                        <div style={{ marginTop: "1rem" }}>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "0.75rem" }}>
+                                <span className="cf-camera-eyebrow" style={{ letterSpacing: "0.12em" }}>Resultados recientes</span>
+                                <button type="button" className="cf-camera-btn-ghost" style={{ width: "auto", marginTop: 0, padding: "0.4rem 0.75rem" }} onClick={() => { refreshMeta(); refreshResults(); }}>
+                                    <RefreshCw size={13} /> Refrescar
+                                </button>
+                            </div>
+                            <div className="cf-camera-angles-grid">
+                                {results.map((j) => (
+                                    <div key={j.id} className="cf-camera-angle-card" style={{ cursor: "default" }}>
+                                        <div className="cf-camera-angle-card__img">
+                                            {(j.result_urls || []).slice(0, 1).map((u) => (
+                                                <img key={u} src={absUrl(u)} alt="" />
+                                            ))}
+                                            <span className="cf-camera-angle-card__badge">{j.preset_id}</span>
+                                        </div>
+                                        <div className="cf-camera-angle-card__foot">
+                                            <span>{j.status}</span>
+                                            <Camera size={12} style={{ color: "hsl(var(--lov-muted))" }} />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
                         </div>
                     )}
                 </div>
-            )}
-
-            {/* ── Resultados recientes ────────────────────────────── */}
-            {results.length > 0 && (
-                <div>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "0.75rem" }}>
-                        <span style={{ fontWeight: 700, fontSize: "0.9375rem" }}>Resultados recientes</span>
-                        <button type="button" className="g2-btn g2-btn--ghost" style={{ fontSize: "0.8rem" }} onClick={() => { refreshMeta(); refreshResults(); }}>
-                            <RefreshCw size={13} /> Refrescar
-                        </button>
-                    </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: "0.75rem" }}>
-                        {results.map((j) => (
-                            <div key={j.id} style={{ borderRadius: 12, overflow: "hidden", border: "1px solid #e8eaf0", background: "#fff" }}>
-                                {(j.result_urls || []).slice(0, 1).map((u) => (
-                                    <img key={u} src={absUrl(u)} alt="" style={{ width: "100%", aspectRatio: "4/3", objectFit: "cover" }} />
-                                ))}
-                                <div style={{ padding: "0.5rem 0.75rem", fontSize: "0.75rem", color: "#64748b" }}>
-                                    {j.preset_id} · {j.status}
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
+            </div>
         </div>
     );
 }
