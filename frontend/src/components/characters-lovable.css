@@ -4,6 +4,11 @@
     display: none !important;
 }
 
+/* Post-QA: barra App duplica acciones del hero Lovable */
+.g2-page[data-testid="page-characters"] > .g2-assets-bar {
+    display: none !important;
+}
+
 .cf-characters-lov {
     display: flex;
     flex-direction: column;
@@ -395,6 +400,56 @@
 .cf-char-btn-primary:disabled {
     opacity: 0.55;
     cursor: not-allowed;
+}
+
+/* Post-QA: armonizar botones legacy (handlers intactos) */
+.cf-characters-lov .btn.btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.55rem 0.95rem;
+    border-radius: 999px;
+    border: 1px solid hsl(var(--lov-accent) / 0.55);
+    background: linear-gradient(180deg, hsl(var(--lov-accent)), hsl(var(--lov-accent) / 0.88));
+    color: hsl(36 30% 8%);
+    font-size: 12.5px;
+    font-weight: 600;
+    font-family: inherit;
+    box-shadow: none;
+}
+
+.cf-characters-lov .btn.btn-primary:hover:not(:disabled) {
+    filter: brightness(1.05);
+}
+
+.cf-characters-lov .btn.btn-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.cf-characters-lov .btn.btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.45rem 0.85rem;
+    border-radius: 999px;
+    border: 1px solid hsl(var(--lov-border) / 0.55);
+    background: hsl(var(--lov-elev) / 0.35);
+    color: hsl(var(--lov-muted));
+    font-size: 12px;
+    font-family: inherit;
+}
+
+.cf-characters-lov .btn.btn-ghost:hover:not(:disabled) {
+    color: hsl(var(--lov-text));
+    border-color: hsl(var(--lov-accent) / 0.35);
+}
+
+.cf-characters-lov .btn.btn-ghost.text-red-600 {
+    color: hsl(0 72% 58%);
+    border-color: hsl(0 72% 58% / 0.35);
 }
 
 @media (max-width: 960px) {

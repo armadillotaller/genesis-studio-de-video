@@ -33,6 +33,27 @@
     z-index: 2;
 }
 
+.cf-gallery-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.85rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: 999px;
+    border: 1px solid hsl(var(--lov-border) / 0.55);
+    background: hsl(var(--lov-elev) / 0.35);
+    color: hsl(var(--lov-muted));
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+}
+
+.cf-gallery-back:hover {
+    color: hsl(var(--lov-text));
+    border-color: hsl(var(--lov-accent) / 0.35);
+}
+
 .cf-gallery-hero__eyebrow {
     display: inline-flex;
     align-items: center;
