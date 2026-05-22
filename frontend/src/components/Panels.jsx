@@ -4,12 +4,21 @@ import { loadLoraPack, saveLoraPack } from "../lib/genesisLoraPack";
 import {
     Upload, X, Plus, Image as ImageIcon, Wand2, Film,
     Sparkles, Cpu, UserCircle, ChevronDown, Settings2,
-    Loader2, RotateCw,
+    Loader2, RotateCw, Type, ChevronRight,
 } from "lucide-react";
 import ModelPicker from "./ModelPicker";
 import "./i2v-lovable.css";
+import "./t2v-lovable.css";
 
 const I2V_HERO_ART = "/assets/characters/characters/10e676c4652d4776b870df769795d92d.jpeg";
+const T2V_HERO_ART = "/assets/video/video/paint_oil_romanticism.jpg";
+
+const T2V_SCENE_SUGGESTIONS = [
+    "Cámara aérea sobre bosque otoñal al amanecer",
+    "Plano cenital de mesa de taller con cerámica giratoria",
+    "Travelling lateral por callejón húmedo, neones reflejados",
+    "Macro de gota de agua cayendo en cuenco de cobre",
+];
 
 const I2V_MOTION_CHIPS = [
     { label: "Giro suave", prompt: "Giro suave de cabeza, luz dorada lateral, cámara estática, parpadeo natural" },
@@ -522,140 +531,303 @@ export function Text2VidPanel({ onSubmit, submitting, initialPrompt = "", initia
     function addScene()      { if (prompts.length < 4) setPrompts([...prompts, ""]); }
     function removeScene(i)  { setPrompts(prompts.filter((_, k) => k !== i)); }
 
-    return (
-        <div className="gs-panel" data-testid="t2v-panel">
+    function submitT2v() {
+        saveLoraPack({ identityStrength: loraStrength, ageLoraName, ageLoraStrength, loraName });
+        onSubmit({
+            prompts:           prompts.filter(p => p.trim()),
+            resolution,
+            seconds_per_scene: seconds,
+            scene_count:       prompts.length,
+            aspect_ratio:      aspect,
+            model,
+            lora_name:         loraName    || undefined,
+            lora_strength:     loraStrength,
+            age_lora_name:     ageLoraName || undefined,
+            age_lora_strength: ageLoraStrength,
+            unet_high:         unetHigh    || undefined,
+            unet_low:          unetLow     || undefined,
+        });
+    }
 
-            {/* ── Scene prompts ── */}
-            <div className="gs-field">
-                <div className="gs-field__head">
-                    <SLabel>Escenas · {prompts.length}/4</SLabel>
+    const canSubmit = prompts.some(p => p.trim());
+    const primaryPrompt = prompts[0] || "";
+    const promptPreview = primaryPrompt.trim().length > 52
+        ? `${primaryPrompt.trim().slice(0, 52)}…`
+        : primaryPrompt.trim() || "—";
+    const formatLabel = aspect === "9:16" ? "Vertical" : aspect === "16:9" ? "Cinemascope" : aspect;
+    const engineMeta = I2V_ENGINE_META[model] || { tag: "motor", meta: "Vídeo" };
+
+    const directionBlocks = [
+        { label: "Encuadre", value: aspect },
+        { label: "Resolución", value: `${resolution}p` },
+        { label: "Duración", value: `${seconds}s · ${prompts.length} escena${prompts.length > 1 ? "s" : ""}` },
+        { label: "Motor", value: model },
+        { label: "Escena", value: promptPreview },
+        { label: "Color", value: formatLabel },
+    ];
+
+    return (
+        <div className="cf-t2v-lov gs-panel" data-testid="t2v-panel">
+
+            <section className="cf-t2v-hero">
+                <div className="cf-t2v-hero__inner">
+                    <div className="cf-t2v-hero__copy">
+                        <span className="cf-t2v-hero__eyebrow"><Sparkles size={11} /> Crear · Texto → Vídeo</span>
+                        <h1 className="cf-t2v-hero__title">Escribe una <em>escena</em>. Ruédala.</h1>
+                        <p className="cf-t2v-hero__sub">
+                            Sin imagen de partida. Describe encuadre, luz y movimiento;
+                            Génesis estructura el prompt y lo entrega al motor.
+                        </p>
+                        <div className="cf-t2v-hero__actions">
+                            <button
+                                type="button"
+                                className="cf-t2v-btn-primary"
+                                disabled={!canSubmit || submitting}
+                                onClick={submitT2v}
+                            >
+                                {submitting
+                                    ? <><Loader2 size={15} className="animate-spin" /> Generando…</>
+                                    : <><Wand2 size={15} /> Generar vídeo</>
+                                }
+                            </button>
+                            <button
+                                type="button"
+                                className="cf-t2v-btn-ghost"
+                                onClick={addScene}
+                                disabled={prompts.length >= 4}
+                                data-testid="t2v-add-scene"
+                            >
+                                <Plus size={14} /> Añadir escena
+                            </button>
+                        </div>
+                    </div>
+                    <div className="cf-t2v-hero__art" aria-hidden="true">
+                        <img src={T2V_HERO_ART} alt="" />
+                        <span className="cf-t2v-hero__halo" />
+                    </div>
+                </div>
+            </section>
+
+            <div className="cf-t2v-grid">
+                <div className="cf-t2v-main">
+                    <div className="cf-t2v-glow">
+                        <div className="cf-t2v-glow__head">
+                            <Type size={13} style={{ color: "hsl(var(--lov-accent))" }} />
+                            <span className="cf-t2v-eyebrow cf-t2v-eyebrow--accent">Escena · {prompts.length}/4</span>
+                            <span className="cf-t2v-glow__head-spacer" />
+                            <button type="button" className="cf-t2v-chip" disabled title="Próximamente">
+                                <Sparkles size={11} /> Estructurar
+                            </button>
+                        </div>
+
+                        <div className="cf-t2v-scenes">
+                            {prompts.map((p, i) => (
+                                <div key={i} className="cf-t2v-scene">
+                                    <div className="cf-t2v-scene__num">{String(i + 1).padStart(2, "0")}</div>
+                                    <textarea
+                                        className={`cf-t2v-textarea${i > 0 ? " cf-t2v-textarea--compact" : ""}`}
+                                        rows={i === 0 ? 5 : 3}
+                                        placeholder={`Escena ${i + 1}: describe la acción, la cámara, la luz…`}
+                                        value={p}
+                                        onChange={e => update(i, e.target.value)}
+                                        data-testid={`t2v-prompt-${i}`}
+                                    />
+                                    {prompts.length > 1 && (
+                                        <button
+                                            type="button"
+                                            className="cf-t2v-scene__del"
+                                            onClick={() => removeScene(i)}
+                                            data-testid={`t2v-remove-${i}`}
+                                            aria-label={`Quitar escena ${i + 1}`}
+                                        >
+                                            <X size={13} />
+                                        </button>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+
+                        <div className="cf-t2v-chip-row" style={{ marginTop: "0.75rem" }}>
+                            {HF_SAFE_SECONDS.map(s => (
+                                <button
+                                    key={s}
+                                    type="button"
+                                    className="cf-t2v-chip"
+                                    data-active={seconds === s || undefined}
+                                    onClick={() => setSeconds(s)}
+                                >
+                                    {s}s
+                                </button>
+                            ))}
+                            {ASPECT_RATIOS.filter(a => a.id !== "auto").map(o => (
+                                <button
+                                    key={o.id}
+                                    type="button"
+                                    className="cf-t2v-chip"
+                                    data-active={aspect === o.id || undefined}
+                                    onClick={() => setAspect(o.id)}
+                                >
+                                    {o.label}
+                                </button>
+                            ))}
+                            <span className="cf-t2v-chip" data-active="true" style={{ cursor: "default" }}>
+                                {model}
+                            </span>
+                        </div>
+
+                        <div className="cf-t2v-composer-foot">
+                            <span className="cf-t2v-meta">{resolution}p · {engineMeta.meta}</span>
+                            <button
+                                type="button"
+                                className="cf-t2v-btn-primary"
+                                disabled={!canSubmit || submitting}
+                                onClick={submitT2v}
+                                data-testid="t2v-generate"
+                            >
+                                {submitting
+                                    ? <><Loader2 size={14} className="animate-spin" /> Generando vídeo…</>
+                                    : <><Wand2 size={14} /> Generar vídeo</>
+                                }
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="cf-t2v-surface">
+                        <div className="cf-t2v-surface__head">
+                            <div className="cf-t2v-eyebrow">Bloques de dirección</div>
+                            <span className="cf-t2v-meta">desde parámetros</span>
+                        </div>
+                        <div className="cf-t2v-blocks">
+                            {directionBlocks.map(block => (
+                                <div key={block.label} className="cf-t2v-block">
+                                    <div className="cf-t2v-block__label">{block.label}</div>
+                                    <div className="cf-t2v-block__value">{block.value}</div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="cf-t2v-surface">
+                        <div className="cf-t2v-surface__head">
+                            <div className="cf-t2v-eyebrow">Escenas sugeridas</div>
+                        </div>
+                        <div className="cf-t2v-suggest">
+                            {T2V_SCENE_SUGGESTIONS.map((scene, i) => (
+                                <button
+                                    key={scene}
+                                    type="button"
+                                    className="cf-t2v-suggest__item"
+                                    onClick={() => update(0, scene)}
+                                >
+                                    <span className="cf-t2v-suggest__num">{String(i + 1).padStart(2, "0")}</span>
+                                    <span className="cf-t2v-suggest__text">{scene}</span>
+                                    <ChevronRight size={14} className="cf-t2v-suggest__chev" />
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                <aside className="cf-t2v-aside">
+                    <div className="cf-t2v-surface">
+                        <div className="cf-t2v-eyebrow" style={{ marginBottom: "0.65rem" }}>Motor</div>
+                        <div className="cf-t2v-motors">
+                            {MODELS.map(m => {
+                                const meta = I2V_ENGINE_META[m] || { tag: "motor", meta: "Vídeo" };
+                                return (
+                                    <button
+                                        key={m}
+                                        type="button"
+                                        className="cf-t2v-motor"
+                                        data-active={model === m || undefined}
+                                        onClick={() => setModel(m)}
+                                    >
+                                        <span className="cf-t2v-motor__name">{m}</span>
+                                        <span className="cf-t2v-motor__tag">{meta.tag}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <select
+                            className="gs-select hidden"
+                            value={model}
+                            onChange={e => setModel(e.target.value)}
+                            data-testid="t2v-model"
+                            aria-hidden="true"
+                            tabIndex={-1}
+                        >
+                            {MODELS.map(m => <option key={m}>{m}</option>)}
+                        </select>
+                    </div>
+
+                    <div className="cf-t2v-surface">
+                        <div className="cf-t2v-param-block">
+                            <div className="cf-t2v-param-block__label">Resolución</div>
+                            <div className="cf-t2v-chip-row">
+                                {RESOLUTIONS.map(r => (
+                                    <button
+                                        key={r}
+                                        type="button"
+                                        className="cf-t2v-chip"
+                                        data-active={resolution === r || undefined}
+                                        onClick={() => setResolution(r)}
+                                    >
+                                        {r}p
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <div className="cf-t2v-param-block">
+                            <div className="cf-t2v-param-block__label">Duración / escena</div>
+                            <div className="cf-t2v-chip-row">
+                                {HF_SAFE_SECONDS.map(s => (
+                                    <button
+                                        key={s}
+                                        type="button"
+                                        className="cf-t2v-chip"
+                                        data-active={seconds === s || undefined}
+                                        onClick={() => setSeconds(s)}
+                                    >
+                                        {s}s
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="gs-adv">
+                        <button type="button" className="gs-adv__toggle" onClick={() => setShowAdv(v => !v)}>
+                            <Settings2 size={14} />
+                            LoRA e identidad
+                            <ChevronDown size={14} className={showAdv ? "gs-adv__chevron--open" : "gs-adv__chevron"} />
+                        </button>
+                        {showAdv && (
+                            <div className="gs-adv__body">
+                                <ModelPicker kind="loras" label="LoRAs" icon={Sparkles} value={loraName} strength={loraStrength} onChange={v => { setLoraName(v); saveLoraPack({ loraName: v }); }} onStrengthChange={v => { setLoraStrength(v); saveLoraPack({ identityStrength: v }); }} testid="t2v-lora" />
+                                <ModelPicker kind="loras" label="LoRA edad" icon={UserCircle} value={ageLoraName} onChange={v => { setAgeLoraName(v); saveLoraPack({ ageLoraName: v }); }} testid="t2v-age-lora" />
+                                <div className="gs-range-row">
+                                    <SLabel>Fuerza edad: {ageLoraStrength}</SLabel>
+                                    <input type="range" min={-5} max={5} step={0.5} value={ageLoraStrength} onChange={e => { const v = parseFloat(e.target.value); setAgeLoraStrength(v); saveLoraPack({ ageLoraStrength: v }); }} data-testid="t2v-age-strength" className="gs-range" />
+                                </div>
+                                <ModelPicker kind="diffusion_models" label="UNet HIGH" icon={Cpu} value={unetHigh} onChange={setUnetHigh} testid="t2v-unet-high" />
+                                <ModelPicker kind="diffusion_models" label="UNet LOW"  icon={Cpu} value={unetLow}  onChange={setUnetLow}  testid="t2v-unet-low" />
+                            </div>
+                        )}
+                    </div>
+
                     <button
                         type="button"
-                        className="gs-badge-btn"
-                        onClick={addScene}
-                        disabled={prompts.length >= 4}
-                        data-testid="t2v-add-scene"
+                        className="cf-t2v-btn-primary cf-t2v-btn-primary--wide"
+                        disabled={!canSubmit || submitting}
+                        onClick={submitT2v}
                     >
-                        <Plus size={12} /> Añadir escena
+                        {submitting
+                            ? <><Loader2 size={16} className="animate-spin" /> Generando vídeo…</>
+                            : <><Sparkles size={16} /> Generar vídeo</>
+                        }
                     </button>
-                </div>
-                <div className="gs-scenes">
-                    {prompts.map((p, i) => (
-                        <div key={i} className="gs-scene">
-                            <div className="gs-scene__num">{i + 1}</div>
-                            <textarea
-                                className="gs-textarea gs-textarea--scene"
-                                placeholder={`Escena ${i + 1}: describe la acción, la cámara, la luz…`}
-                                value={p}
-                                onChange={e => update(i, e.target.value)}
-                                data-testid={`t2v-prompt-${i}`}
-                            />
-                            {prompts.length > 1 && (
-                                <button
-                                    type="button"
-                                    className="gs-scene__del"
-                                    onClick={() => removeScene(i)}
-                                    data-testid={`t2v-remove-${i}`}
-                                >
-                                    <X size={13} />
-                                </button>
-                            )}
-                        </div>
-                    ))}
-                </div>
+                </aside>
             </div>
-
-            {/* ── Control bar ── */}
-            <div className="gs-ctrl-bar">
-                <div className="gs-ctrl-group">
-                    <SLabel>Aspecto</SLabel>
-                    <div className="gs-chips">
-                        {ASPECT_RATIOS.filter(a => a.id !== "auto").map(o => (
-                            <CtrlChip key={o.id} active={aspect === o.id} onClick={() => setAspect(o.id)}>{o.label}</CtrlChip>
-                        ))}
-                    </div>
-                </div>
-
-                <div className="gs-ctrl-sep" />
-
-                <div className="gs-ctrl-group">
-                    <SLabel>Resolución</SLabel>
-                    <div className="gs-chips">
-                        {RESOLUTIONS.map(r => (
-                            <CtrlChip key={r} active={resolution === r} onClick={() => setResolution(r)}>{r}p</CtrlChip>
-                        ))}
-                    </div>
-                </div>
-
-                <div className="gs-ctrl-sep" />
-
-                <div className="gs-ctrl-group">
-                    <SLabel>Duración/escena</SLabel>
-                    <div className="gs-chips">
-                        {HF_SAFE_SECONDS.map(s => (
-                            <CtrlChip key={s} active={seconds === s} onClick={() => setSeconds(s)}>{s}s</CtrlChip>
-                        ))}
-                    </div>
-                </div>
-
-                <div className="gs-ctrl-sep" />
-
-                <div className="gs-ctrl-group">
-                    <SLabel>Modelo</SLabel>
-                    <select className="gs-select" value={model} onChange={e => setModel(e.target.value)} data-testid="t2v-model">
-                        {MODELS.map(m => <option key={m}>{m}</option>)}
-                    </select>
-                </div>
-            </div>
-
-            {/* ── Advanced ── */}
-            <div className="gs-adv">
-                <button type="button" className="gs-adv__toggle" onClick={() => setShowAdv(v => !v)}>
-                    <Settings2 size={14} />
-                    LoRA e identidad
-                    <ChevronDown size={14} className={showAdv ? "gs-adv__chevron--open" : "gs-adv__chevron"} />
-                </button>
-                {showAdv && (
-                    <div className="gs-adv__body">
-                        <ModelPicker kind="loras" label="LoRAs" icon={Sparkles} value={loraName} strength={loraStrength} onChange={v => { setLoraName(v); saveLoraPack({ loraName: v }); }} onStrengthChange={v => { setLoraStrength(v); saveLoraPack({ identityStrength: v }); }} testid="t2v-lora" />
-                        <ModelPicker kind="loras" label="LoRA edad" icon={UserCircle} value={ageLoraName} onChange={v => { setAgeLoraName(v); saveLoraPack({ ageLoraName: v }); }} testid="t2v-age-lora" />
-                        <div className="gs-range-row">
-                            <SLabel>Fuerza edad: {ageLoraStrength}</SLabel>
-                            <input type="range" min={-5} max={5} step={0.5} value={ageLoraStrength} onChange={e => { const v = parseFloat(e.target.value); setAgeLoraStrength(v); saveLoraPack({ ageLoraStrength: v }); }} data-testid="t2v-age-strength" className="gs-range" />
-                        </div>
-                        <ModelPicker kind="diffusion_models" label="UNet HIGH" icon={Cpu} value={unetHigh} onChange={setUnetHigh} testid="t2v-unet-high" />
-                        <ModelPicker kind="diffusion_models" label="UNet LOW"  icon={Cpu} value={unetLow}  onChange={setUnetLow}  testid="t2v-unet-low" />
-                    </div>
-                )}
-            </div>
-
-            {/* ── Generate ── */}
-            <button
-                type="button"
-                className="gs-generate"
-                disabled={!prompts.some(p => p.trim()) || submitting}
-                onClick={() => {
-                    saveLoraPack({ identityStrength: loraStrength, ageLoraName, ageLoraStrength, loraName });
-                    onSubmit({
-                        prompts:           prompts.filter(p => p.trim()),
-                        resolution,
-                        seconds_per_scene: seconds,
-                        scene_count:       prompts.length,
-                        aspect_ratio:      aspect,
-                        model,
-                        lora_name:         loraName    || undefined,
-                        lora_strength:     loraStrength,
-                        age_lora_name:     ageLoraName || undefined,
-                        age_lora_strength: ageLoraStrength,
-                        unet_high:         unetHigh    || undefined,
-                        unet_low:          unetLow     || undefined,
-                    });
-                }}
-                data-testid="t2v-generate"
-            >
-                <Sparkles size={18} />
-                {submitting ? "Generando vídeo…" : "Generar vídeo"}
-            </button>
         </div>
     );
 }
