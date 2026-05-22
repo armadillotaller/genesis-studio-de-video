@@ -9,9 +9,11 @@ import {
 import ModelPicker from "./ModelPicker";
 import "./i2v-lovable.css";
 import "./t2v-lovable.css";
+import "./extend-lovable.css";
 
 const I2V_HERO_ART = "/assets/characters/characters/10e676c4652d4776b870df769795d92d.jpeg";
 const T2V_HERO_ART = "/assets/video/video/paint_oil_romanticism.jpg";
+const EXTEND_HERO_ART = "/assets/video/video/449b204200074f31b79b501bb6bd7552.jpeg";
 
 const T2V_SCENE_SUGGESTIONS = [
     "Cámara aérea sobre bosque otoñal al amanecer",
@@ -856,85 +858,227 @@ export function ExtendPanel({ onSubmit, submitting, onUploadError }) {
         } catch (e) {
             console.error(e);
             onUploadError?.(formatAxiosDetail(e));
-        } finally { setUploading(false); }
+        } finally {
+            setUploading(false);
+            if (fileRef.current) fileRef.current.value = "";
+        }
     }
 
-    return (
-        <div className="gs-panel" data-testid="extend-panel">
+    function submitExtend() {
+        if (!video) return;
+        onSubmit({ video_url: video.url, prompt, seconds_per_scene: seconds, model });
+    }
 
-            {/* ── Video upload ── */}
-            <div className="gs-upload-area">
-                {video ? (
-                    <div className="gs-video-preview">
-                        <video src={absUrl(video.url)} className="gs-video-preview__vid" controls />
-                        <button type="button" className="gs-video-preview__del" onClick={() => setVideo(null)} data-testid="extend-video-clear">
-                            <X size={14} />
-                        </button>
-                    </div>
-                ) : (
-                    <button
-                        type="button"
-                        onClick={() => fileRef.current?.click()}
-                        className="gs-dropzone"
-                        data-testid="extend-upload-btn"
-                        disabled={uploading}
-                    >
-                        <div className="gs-dropzone__icon">
-                            <Film size={32} />
+    const originSeconds = 8;
+    const totalSeconds = originSeconds + seconds;
+    const originPct = (originSeconds / totalSeconds) * 100;
+    const extendPct = 100 - originPct;
+    const fileLabel = video?.name || "Sin clip";
+    const engineMeta = I2V_ENGINE_META[model] || { tag: "motor", meta: "Vídeo" };
+
+    return (
+        <div className="cf-extend-lov gs-panel" data-testid="extend-panel">
+
+            <section className="cf-extend-hero">
+                <div className="cf-extend-hero__inner">
+                    <div className="cf-extend-hero__copy">
+                        <span className="cf-extend-hero__eyebrow"><Sparkles size={11} /> Crear · Extender clip</span>
+                        <h1 className="cf-extend-hero__title">Continúa el <em>movimiento</em>.</h1>
+                        <p className="cf-extend-hero__sub">
+                            Prolonga un clip existente manteniendo coherencia de cámara, color y atmósfera.
+                            La continuación nace del último frame, no se nota el corte.
+                        </p>
+                        <div className="cf-extend-hero__actions">
+                            <button
+                                type="button"
+                                className="cf-extend-btn-primary"
+                                disabled={!video || submitting}
+                                onClick={submitExtend}
+                            >
+                                {submitting
+                                    ? <><Loader2 size={15} className="animate-spin" /> Extendiendo…</>
+                                    : <><Wand2 size={15} /> Extender clip</>
+                                }
+                            </button>
+                            <button
+                                type="button"
+                                className="cf-extend-btn-ghost"
+                                onClick={() => fileRef.current?.click()}
+                                disabled={uploading}
+                                data-testid="extend-upload-btn"
+                            >
+                                <Upload size={14} /> {video ? "Subir otro clip" : "Subir clip"}
+                            </button>
                         </div>
-                        <div className="gs-dropzone__copy">
+                    </div>
+                    <div className="cf-extend-hero__art" aria-hidden="true">
+                        <img src={EXTEND_HERO_ART} alt="" />
+                        <span className="cf-extend-hero__halo" />
+                    </div>
+                </div>
+            </section>
+
+            <div className="cf-extend-grid">
+                <div className="cf-extend-surface">
+                    <div className="cf-extend-surface__head">
+                        <div className="cf-extend-eyebrow">Clip origen</div>
+                        <div className="cf-extend-meta">{fileLabel}</div>
+                    </div>
+
+                    {video ? (
+                        <div className="cf-extend-viewfinder">
+                            <video src={absUrl(video.url)} className="cf-extend-viewfinder__vid" controls />
+                            <span className="cf-extend-viewfinder__corner cf-extend-viewfinder__corner--tl" />
+                            <span className="cf-extend-viewfinder__corner cf-extend-viewfinder__corner--tr" />
+                            <span className="cf-extend-viewfinder__corner cf-extend-viewfinder__corner--bl" />
+                            <span className="cf-extend-viewfinder__corner cf-extend-viewfinder__corner--br" />
+                            <span className="cf-extend-viewfinder__badge">
+                                <Film size={10} style={{ color: "hsl(var(--lov-accent))" }} />
+                                00:{String(originSeconds).padStart(2, "0")} · ORIGEN
+                            </span>
+                            <button
+                                type="button"
+                                className="cf-extend-viewfinder__del"
+                                onClick={() => setVideo(null)}
+                                data-testid="extend-video-clear"
+                                aria-label="Quitar vídeo"
+                            >
+                                <X size={14} />
+                            </button>
+                        </div>
+                    ) : (
+                        <button
+                            type="button"
+                            className="cf-extend-viewfinder--empty"
+                            onClick={() => fileRef.current?.click()}
+                            disabled={uploading}
+                        >
+                            <Film size={28} />
                             <strong>{uploading ? "Subiendo…" : "Sube el vídeo a extender"}</strong>
                             <span>MP4 · arrastra o selecciona</span>
+                        </button>
+                    )}
+
+                    <input ref={fileRef} type="file" accept="video/*" className="hidden" onChange={handleFile} data-testid="extend-file-input" />
+
+                    <div className="cf-extend-timeline">
+                        <div className="cf-extend-timeline__labels">
+                            <span>00:00</span>
+                            <span>+ 00:{String(seconds).padStart(2, "0")} nuevos</span>
+                            <span>00:{String(totalSeconds).padStart(2, "0")}</span>
                         </div>
-                    </button>
-                )}
-                <input ref={fileRef} type="file" accept="video/*" className="hidden" onChange={handleFile} data-testid="extend-file-input" />
-            </div>
+                        <div className="cf-extend-timeline__track">
+                            <div className="cf-extend-timeline__origin" style={{ width: `${originPct}%` }} />
+                            <div className="cf-extend-timeline__extend" style={{ width: `${extendPct}%` }} />
+                        </div>
+                    </div>
 
-            {/* ── Prompt ── */}
-            <div className="gs-field">
-                <SLabel>¿Qué ocurre a continuación?</SLabel>
-                <textarea
-                    className="gs-textarea"
-                    placeholder="Describe la continuación: movimiento, atmósfera, transición…"
-                    value={prompt}
-                    onChange={e => setPrompt(e.target.value)}
-                    data-testid="extend-prompt"
-                />
-            </div>
-
-            {/* ── Control bar ── */}
-            <div className="gs-ctrl-bar">
-                <div className="gs-ctrl-group">
-                    <SLabel>Duración</SLabel>
-                    <div className="gs-chips">
-                        {HF_SAFE_SECONDS.map(s => (
-                            <CtrlChip key={s} active={seconds === s} onClick={() => setSeconds(s)}>{s}s</CtrlChip>
-                        ))}
+                    <div className="cf-extend-actions">
+                        <button
+                            type="button"
+                            className="cf-extend-btn-ghost"
+                            onClick={() => fileRef.current?.click()}
+                            disabled={uploading}
+                        >
+                            <Upload size={13} /> Subir otro clip
+                        </button>
+                        <button type="button" className="cf-extend-btn-ghost" disabled title="Próximamente">
+                            <Plus size={13} /> Frame final como ref
+                        </button>
                     </div>
                 </div>
 
-                <div className="gs-ctrl-sep" />
+                <aside className="cf-extend-aside">
+                    <div className="cf-extend-surface">
+                        <div className="cf-extend-eyebrow">Continuación</div>
+                        <textarea
+                            className="cf-extend-textarea"
+                            rows={4}
+                            placeholder="Describe la continuación: movimiento, atmósfera, transición…"
+                            value={prompt}
+                            onChange={e => setPrompt(e.target.value)}
+                            data-testid="extend-prompt"
+                        />
+                        <div className="cf-extend-chip-row" style={{ marginTop: "0.75rem" }}>
+                            {HF_SAFE_SECONDS.map(s => (
+                                <button
+                                    key={s}
+                                    type="button"
+                                    className="cf-extend-chip"
+                                    data-active={seconds === s || undefined}
+                                    onClick={() => setSeconds(s)}
+                                >
+                                    +{s}s
+                                </button>
+                            ))}
+                        </div>
+                    </div>
 
-                <div className="gs-ctrl-group">
-                    <SLabel>Modelo</SLabel>
-                    <select className="gs-select" value={model} onChange={e => setModel(e.target.value)} data-testid="extend-model">
-                        {MODELS.map(m => <option key={m}>{m}</option>)}
-                    </select>
-                </div>
+                    <div className="cf-extend-surface">
+                        <div className="cf-extend-eyebrow" style={{ marginBottom: "0.65rem" }}>Coherencia</div>
+                        <div className="cf-extend-rows">
+                            <div className="cf-extend-row">
+                                <span className="cf-extend-row__label">Motion match</span>
+                                <span className="cf-extend-row__value">Alto</span>
+                            </div>
+                            <div className="cf-extend-row">
+                                <span className="cf-extend-row__label">Color match</span>
+                                <span className="cf-extend-row__value">Auto</span>
+                            </div>
+                            <div className="cf-extend-row">
+                                <span className="cf-extend-row__label">Extensión</span>
+                                <span className="cf-extend-row__value">+{seconds}s</span>
+                            </div>
+                            <div className="cf-extend-row">
+                                <span className="cf-extend-row__label">Modelo</span>
+                                <span className="cf-extend-row__value">{model}</span>
+                            </div>
+                        </div>
+
+                        <div className="cf-extend-motors">
+                            {MODELS.map(m => {
+                                const meta = I2V_ENGINE_META[m] || { tag: "motor", meta: "Vídeo" };
+                                return (
+                                    <button
+                                        key={m}
+                                        type="button"
+                                        className="cf-extend-motor"
+                                        data-active={model === m || undefined}
+                                        onClick={() => setModel(m)}
+                                    >
+                                        <span className="cf-extend-motor__name">{m}</span>
+                                        <span className="cf-extend-motor__tag">{meta.tag}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <select
+                            className="gs-select hidden"
+                            value={model}
+                            onChange={e => setModel(e.target.value)}
+                            data-testid="extend-model"
+                            aria-hidden="true"
+                            tabIndex={-1}
+                        >
+                            {MODELS.map(m => <option key={m}>{m}</option>)}
+                        </select>
+                    </div>
+
+                    <button
+                        type="button"
+                        className="cf-extend-btn-primary cf-extend-btn-primary--wide"
+                        disabled={!video || submitting}
+                        onClick={submitExtend}
+                        data-testid="extend-generate"
+                    >
+                        {submitting
+                            ? <><Loader2 size={16} className="animate-spin" /> Extendiendo…</>
+                            : <><Film size={16} /> Extender vídeo</>
+                        }
+                    </button>
+                    <span className="cf-extend-meta" style={{ textAlign: "center" }}>{engineMeta.meta} · +{seconds}s</span>
+                </aside>
             </div>
-
-            {/* ── Generate ── */}
-            <button
-                type="button"
-                className="gs-generate"
-                disabled={!video || submitting}
-                onClick={() => onSubmit({ video_url: video.url, prompt, seconds_per_scene: seconds, model })}
-                data-testid="extend-generate"
-            >
-                <Film size={18} />
-                {submitting ? "Extendiendo…" : "Extender vídeo"}
-            </button>
         </div>
     );
 }
