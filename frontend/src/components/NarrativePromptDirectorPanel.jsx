@@ -12,6 +12,24 @@ import {
     Video,
     Wand2,
 } from "lucide-react";
+import "./director-lovable.css";
+
+const DIRECTOR_HERO_ART = "/examples/example_director.jpg";
+
+const DIRECTOR_STRUCTURE = [
+    { n: "01", t: "Brief narrativo", d: "instrucción + objetivo" },
+    { n: "02", t: "Lista de planos", d: "escena(s) · tono" },
+    { n: "03", t: "Prompts imagen", d: "briefing foto / serie" },
+    { n: "04", t: "Continuidad", d: "referencias · personaje" },
+];
+
+const DIRECTOR_RECENT_MOCK = [
+    { t: "Perfume otoñal · 3 escenas", ts: "ahora", cover: "/assets/photo/photo/example_foto.jpg" },
+    { t: "Reel editorial · 6 takes", ts: "ayer", cover: "/examples/example_director.jpg" },
+    { t: "Cover moda · 12 props", ts: "hace 3 d", cover: "/assets/photo/photo/example_foto.jpg" },
+];
+
+const DIRECTOR_TEMPLATES_MOCK = ["Anuncio 3 escenas", "Storyboard 8 viñetas", "Editorial moda", "Trailer narrativo"];
 
 const LS_MODEL_KEY = "genesis_narrative_prompt_model";
 
@@ -140,276 +158,367 @@ export default function NarrativePromptDirectorPanel({ onError, onSendToImage, o
     });
 
     return (
-        <div className="npd-shell" data-testid="narrative-prompt-director">
-            {/* ── Hero band ─────────────────────────────────────────── */}
-            <div className="studio-hero-band npd-hero">
-                <div className="studio-hero-band__img">
-                    <img src="/examples/example_director.jpg" alt="Director de prompts" loading="lazy" />
-                </div>
-                <div className="studio-hero-band__body">
-                    <span className="studio-hero-band__eyebrow">IA textual · llama-server / Ollama</span>
-                    <h2 className="studio-hero-band__title">Director de prompts</h2>
-                    <p className="studio-hero-band__desc">
-                        Escribe un briefing creativo y el Director genera el texto que alimenta tus imágenes o vídeos:
-                        escenas, shot list, prompt maestro y guión de serie. No genera píxeles aquí — envía el resultado al
-                        laboratorio de imagen o al generador de vídeo.
-                    </p>
-                    <div className="studio-steps studio-steps--row">
-                        <div className="studio-step"><div className="studio-step__n">1</div><div className="studio-step__t">Escribe briefing</div></div>
-                        <div className="studio-step"><div className="studio-step__n">2</div><div className="studio-step__t">Elige tono y escenas</div></div>
-                        <div className="studio-step"><div className="studio-step__n">3</div><div className="studio-step__t">Genera dirección</div></div>
-                        <div className="studio-step"><div className="studio-step__n">4</div><div className="studio-step__t">Envía a imagen / vídeo</div></div>
-                    </div>
-                    {/* Estado técnico discreto */}
-                    {status && (
-                        <div className="npd-status-pill">
-                            <span className={status.engine_mode === "mock" ? "npd-pill--warn" : "npd-pill--ok"}>
-                                Motor: {status.engine_mode}
-                                {status.engine_mode === "mock" ? " · modo local sin red" : ""}
-                            </span>
-                            {status.engine_mode === "llama_server" && (
-                                <>
-                                    <span className={llamaHealth?.ok ? "npd-pill--ok" : "npd-pill--warn"}>
-                                        {llamaHealthBusy ? "Comprobando…" : llamaHealth?.ok ? "llama-server OK" : "llama-server sin respuesta"}
-                                    </span>
-                                    <button type="button" className="g2-btn g2-btn--ghost g2-btn--xs" disabled={llamaHealthBusy} onClick={refreshLlamaHealth}>
-                                        Recomprobar
-                                    </button>
-                                </>
-                            )}
+        <div className="cf-director-lov" data-testid="narrative-prompt-director">
+            <section className="cf-director-hero">
+                <div className="cf-director-hero__inner">
+                    <div className="cf-director-hero__copy">
+                        <span className="cf-director-hero__eyebrow">
+                            <Sparkles size={11} /> Crear · Director de prompts
+                        </span>
+                        <h1 className="cf-director-hero__title">
+                            De la idea al <em>guion visual</em>.
+                        </h1>
+                        <p className="cf-director-hero__sub">
+                            Conversación dirigida que convierte intuiciones en briefings, planos y prompts listos
+                            para generar. Memoria de proyecto, tono editorial, continuidad cuidada.
+                        </p>
+                        <div className="cf-director-hero__actions">
+                            <button
+                                type="button"
+                                className="cf-director-btn-primary"
+                                disabled={busy || !instruction.trim()}
+                                onClick={() => run("image-prompt", { ...payloadCommon(), goal: goal.trim() })}
+                                data-testid="director-generate-brief"
+                            >
+                                {busy ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
+                                Generar briefing
+                            </button>
+                            <button
+                                type="button"
+                                className="cf-director-btn-ghost"
+                                disabled={!output.trim()}
+                                onClick={() => onSendToImage?.(output)}
+                            >
+                                <ImageIcon size={14} /> Enviar al generador
+                            </button>
                         </div>
+                    </div>
+                    <div className="cf-director-hero__art" aria-hidden="true">
+                        <img src={DIRECTOR_HERO_ART} alt="" />
+                        <span className="cf-director-hero__halo" />
+                    </div>
+                </div>
+            </section>
+
+            {status && (
+                <div className="cf-director-status">
+                    <span className={status.engine_mode === "mock" ? "cf-director-pill--warn" : "cf-director-pill--ok"}>
+                        Motor: {status.engine_mode}
+                        {status.engine_mode === "mock" ? " · modo local sin red" : ""}
+                    </span>
+                    {status.engine_mode === "llama_server" && (
+                        <>
+                            <span className={llamaHealth?.ok ? "cf-director-pill--ok" : "cf-director-pill--warn"}>
+                                {llamaHealthBusy ? "Comprobando…" : llamaHealth?.ok ? "llama-server OK" : "llama-server sin respuesta"}
+                            </span>
+                            <button type="button" className="cf-director-btn-ghost" disabled={llamaHealthBusy} onClick={refreshLlamaHealth}>
+                                Recomprobar
+                            </button>
+                        </>
                     )}
                 </div>
+            )}
+
+            <div className="cf-director-layout">
+                <div className="cf-director-main">
+                    <div className="cf-director-paper">
+                        <div className="cf-director-paper__head">
+                            <div className="cf-director-paper__avatar">
+                                <img src={DIRECTOR_HERO_ART} alt="" />
+                            </div>
+                            <div>
+                                <div className="cf-director-paper__title">Director · sesión activa</div>
+                                <div className="cf-director-paper__meta">
+                                    {model || "sin modelo"} · {instruction.trim() ? "briefing en curso" : "esperando instrucción"}
+                                </div>
+                            </div>
+                            <span className="cf-director-paper__chip">
+                                <Sparkles size={11} style={{ color: "hsl(var(--lov-accent))" }} /> {tone || "editorial"}
+                            </span>
+                        </div>
+                        <div className="cf-director-paper__body">
+                            <div className="cf-director-quick">
+                                <button type="button" disabled title="Próximamente">+ contexto</button>
+                                <button type="button" disabled title="Próximamente">+ referencia</button>
+                                <button type="button" disabled title="Próximamente">+ LoRA</button>
+                            </div>
+
+                            <div className="npd-grid">
+                                <section className="npd-card">
+                                    <h3 className="npd-card__title">
+                                        <Sparkles size={16} /> Modelo textual
+                                    </h3>
+                                    <label className="npd-label">Perfil rápido</label>
+                                    <select
+                                        className="npd-input"
+                                        value={modelList.some((x) => x.model === model) ? model : ""}
+                                        onChange={(e) => {
+                                            const v = e.target.value;
+                                            if (!v) return;
+                                            setModel(v);
+                                        }}
+                                    >
+                                        <option value="">— Elegir —</option>
+                                        {modelList.map((p) => (
+                                            <option key={p.id} value={p.model}>
+                                                {p.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <label className="npd-label">
+                                        {status?.engine_mode === "llama_server"
+                                            ? "Modelo en API (llama-server; suele ser gpt-4)"
+                                            : "Modelo Ollama (texto libre)"}
+                                    </label>
+                                    <input
+                                        className="npd-input"
+                                        placeholder={
+                                            status?.engine_mode === "llama_server"
+                                                ? "gpt-4 (o el id que arranques en llama-server)"
+                                                : "hf.co/… o gemma4:e4b"
+                                        }
+                                        value={model}
+                                        onChange={(e) => setModel(e.target.value)}
+                                    />
+                                    <label className="npd-label">Personaje (opcional · FASE 3)</label>
+                                    <select className="npd-input" value={characterId} onChange={(e) => setCharacterId(e.target.value)}>
+                                        <option value="">— Sin ficha —</option>
+                                        {characters.map((c) => (
+                                            <option key={c.id} value={c.id}>
+                                                {c.name || c.id}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </section>
+
+                                <section className="npd-card">
+                                    <h3 className="npd-card__title">
+                                        <User size={16} /> Sujeto / modelo
+                                    </h3>
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        multiple
+                                        className="npd-file"
+                                        onChange={(e) => uploadMany(Array.from(e.target.files || []), setSubjectUrls)}
+                                    />
+                                    <ul className="npd-thumbs">
+                                        {subjectUrls.map((u) => (
+                                            <li key={u}>
+                                                <img src={absUrl(u)} alt="" />
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </section>
+
+                                <section className="npd-card">
+                                    <h3 className="npd-card__title">
+                                        <Palette size={16} /> Referencia estética
+                                    </h3>
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        multiple
+                                        className="npd-file"
+                                        onChange={(e) => uploadMany(Array.from(e.target.files || []), setStyleUrls)}
+                                    />
+                                    <ul className="npd-thumbs">
+                                        {styleUrls.map((u) => (
+                                            <li key={u}>
+                                                <img src={absUrl(u)} alt="" />
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </section>
+
+                                <section className="npd-card">
+                                    <h3 className="npd-card__title">
+                                        <MapPin size={16} /> Localización / contexto
+                                    </h3>
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        multiple
+                                        className="npd-file"
+                                        onChange={(e) => uploadMany(Array.from(e.target.files || []), setLocUrls)}
+                                    />
+                                    <ul className="npd-thumbs">
+                                        {locUrls.map((u) => (
+                                            <li key={u}>
+                                                <img src={absUrl(u)} alt="" />
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </section>
+                            </div>
+                        </div>
+                    </div>
+
+                    <section className="npd-card npd-card--wide">
+                        <h3 className="npd-card__title">
+                            <FileText size={16} /> Briefing
+                        </h3>
+                        <textarea
+                            className="npd-textarea"
+                            rows={5}
+                            placeholder="Describe la serie, escenas deseadas (puente, canal, góndola…), tono editorial, etc."
+                            value={instruction}
+                            onChange={(e) => setInstruction(e.target.value)}
+                        />
+                        <label className="npd-label">Objetivo creativo adicional (image-prompt)</label>
+                        <textarea className="npd-textarea" rows={3} placeholder="Opcional" value={goal} onChange={(e) => setGoal(e.target.value)} />
+
+                        <div className="npd-row">
+                            <div>
+                                <label className="npd-label">Tono (escena)</label>
+                                <input className="npd-input" value={tone} onChange={(e) => setTone(e.target.value)} />
+                            </div>
+                            <div>
+                                <label className="npd-label">Nº planos orientativo</label>
+                                <input
+                                    type="number"
+                                    className="npd-input"
+                                    min={1}
+                                    max={32}
+                                    value={sceneCount}
+                                    onChange={(e) => setSceneCount(Number(e.target.value))}
+                                />
+                            </div>
+                            <div>
+                                <label className="npd-label">Título serie</label>
+                                <input className="npd-input" value={seriesTitle} onChange={(e) => setSeriesTitle(e.target.value)} />
+                            </div>
+                            <div>
+                                <label className="npd-label">Entregas serie</label>
+                                <input
+                                    type="number"
+                                    className="npd-input"
+                                    min={1}
+                                    max={80}
+                                    value={episodesHint}
+                                    onChange={(e) => setEpisodesHint(Number(e.target.value))}
+                                />
+                            </div>
+                            <div>
+                                <label className="npd-label">Duración vídeo (s)</label>
+                                <input
+                                    type="number"
+                                    className="npd-input"
+                                    min={3}
+                                    max={900}
+                                    value={durationSec}
+                                    onChange={(e) => setDurationSec(Number(e.target.value))}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="npd-actions">
+                            <button type="button" className="cf-director-btn-primary" disabled={busy} onClick={() => run("image-prompt", { ...payloadCommon(), goal: goal.trim() })}>
+                                {busy ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
+                                Generar briefing foto / serie
+                            </button>
+                            <button type="button" className="cf-director-btn-ghost" disabled={busy} onClick={() => run("scene", { ...payloadCommon(), tone, scene_count: sceneCount })}>
+                                Escena(s)
+                            </button>
+                            <button
+                                type="button"
+                                className="cf-director-btn-ghost"
+                                disabled={busy}
+                                onClick={() => run("series", { ...payloadCommon(), series_title: seriesTitle, episodes_hint: episodesHint })}
+                            >
+                                Serie
+                            </button>
+                            <button
+                                type="button"
+                                className="cf-director-btn-ghost"
+                                disabled={busy}
+                                onClick={() => run("video-prompt", { ...payloadCommon(), duration_seconds_hint: durationSec })}
+                            >
+                                <Video size={16} /> Brief vídeo
+                            </button>
+                            <button
+                                type="button"
+                                className="cf-director-btn-ghost"
+                                disabled={busy}
+                                onClick={() =>
+                                    run("generate", {
+                                        messages: [{ role: "user", content: instruction.trim() || "Brief creativo" }],
+                                        subject_image_urls: subjectUrls,
+                                        style_reference_urls: styleUrls,
+                                        location_context_urls: locUrls,
+                                        model: model.trim(),
+                                        character_id: characterId || undefined,
+                                    })
+                                }
+                            >
+                                Chat libre
+                            </button>
+                        </div>
+                    </section>
+
+                    <section className="npd-card npd-card--wide">
+                        <h3 className="npd-card__title">Salida (editable)</h3>
+                        <textarea className="npd-textarea npd-textarea--out" rows={18} value={output} onChange={(e) => setOutput(e.target.value)} />
+                        {lastMeta?.output_file && (
+                            <p className="npd-meta">
+                                Guardado: <code>{lastMeta.output_file}</code> · modelo usado: {lastMeta.model_used || "—"}
+                            </p>
+                        )}
+                        <div className="npd-actions">
+                            <button type="button" className="cf-director-btn-primary" disabled={!output.trim()} onClick={() => onSendToImage?.(output)}>
+                                <ImageIcon size={16} /> Enviar texto a laboratorio de imagen
+                            </button>
+                            <button type="button" className="cf-director-btn-ghost" disabled={!output.trim()} onClick={() => onSendToVideo?.(output)}>
+                                <Send size={16} /> Enviar texto a Texto → Vídeo
+                            </button>
+                        </div>
+                    </section>
+                </div>
+
+                <aside className="cf-director-aside">
+                    <div className="cf-director-aside-surface">
+                        <div className="cf-director-eyebrow">Estructura</div>
+                        <ol className="cf-director-structure">
+                            {DIRECTOR_STRUCTURE.map((s) => (
+                                <li key={s.n}>
+                                    <span className="cf-director-structure__n">{s.n}</span>
+                                    <div>
+                                        <div>{s.t}</div>
+                                        <div className="cf-director-structure__d">{s.d}</div>
+                                    </div>
+                                </li>
+                            ))}
+                        </ol>
+                    </div>
+
+                    <div className="cf-director-aside-surface">
+                        <div className="cf-director-eyebrow">Briefings recientes</div>
+                        <div className="cf-director-recent">
+                            {DIRECTOR_RECENT_MOCK.map((b) => (
+                                <div key={b.t} className="cf-director-recent__item">
+                                    <img src={b.cover} alt="" />
+                                    <div>
+                                        <strong>{b.t}</strong>
+                                        <span>{b.ts}</span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="cf-director-aside-surface">
+                        <div className="cf-director-eyebrow">
+                            <FileText size={13} style={{ display: "inline", marginRight: "0.35rem", verticalAlign: "-2px", color: "hsl(var(--lov-accent))" }} />
+                            Plantillas
+                        </div>
+                        <div className="cf-director-templates">
+                            {DIRECTOR_TEMPLATES_MOCK.map((t) => (
+                                <button key={t} type="button" disabled title="Próximamente">{t}</button>
+                            ))}
+                        </div>
+                    </div>
+                </aside>
             </div>
-
-            <div className="npd-grid">
-                <section className="npd-card">
-                    <h3 className="npd-card__title">
-                        <Sparkles size={16} /> Modelo textual
-                    </h3>
-                    <label className="npd-label">Perfil rápido</label>
-                    <select
-                        className="npd-input"
-                        value={modelList.some((x) => x.model === model) ? model : ""}
-                        onChange={(e) => {
-                            const v = e.target.value;
-                            if (!v) return;
-                            setModel(v);
-                        }}
-                    >
-                        <option value="">— Elegir —</option>
-                        {modelList.map((p) => (
-                            <option key={p.id} value={p.model}>
-                                {p.label}
-                            </option>
-                        ))}
-                    </select>
-                    <label className="npd-label">
-                        {status?.engine_mode === "llama_server"
-                            ? "Modelo en API (llama-server; suele ser gpt-4)"
-                            : "Modelo Ollama (texto libre)"}
-                    </label>
-                    <input
-                        className="npd-input"
-                        placeholder={
-                            status?.engine_mode === "llama_server"
-                                ? "gpt-4 (o el id que arranques en llama-server)"
-                                : "hf.co/… o gemma4:e4b"
-                        }
-                        value={model}
-                        onChange={(e) => setModel(e.target.value)}
-                    />
-                    <label className="npd-label">Personaje (opcional · FASE 3)</label>
-                    <select className="npd-input" value={characterId} onChange={(e) => setCharacterId(e.target.value)}>
-                        <option value="">— Sin ficha —</option>
-                        {characters.map((c) => (
-                            <option key={c.id} value={c.id}>
-                                {c.name || c.id}
-                            </option>
-                        ))}
-                    </select>
-                </section>
-
-                <section className="npd-card">
-                    <h3 className="npd-card__title">
-                        <User size={16} /> Sujeto / modelo
-                    </h3>
-                    <input
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        className="npd-file"
-                        onChange={(e) => uploadMany(Array.from(e.target.files || []), setSubjectUrls)}
-                    />
-                    <ul className="npd-thumbs">
-                        {subjectUrls.map((u) => (
-                            <li key={u}>
-                                <img src={absUrl(u)} alt="" />
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-
-                <section className="npd-card">
-                    <h3 className="npd-card__title">
-                        <Palette size={16} /> Referencia estética
-                    </h3>
-                    <input
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        className="npd-file"
-                        onChange={(e) => uploadMany(Array.from(e.target.files || []), setStyleUrls)}
-                    />
-                    <ul className="npd-thumbs">
-                        {styleUrls.map((u) => (
-                            <li key={u}>
-                                <img src={absUrl(u)} alt="" />
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-
-                <section className="npd-card">
-                    <h3 className="npd-card__title">
-                        <MapPin size={16} /> Localización / contexto
-                    </h3>
-                    <input
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        className="npd-file"
-                        onChange={(e) => uploadMany(Array.from(e.target.files || []), setLocUrls)}
-                    />
-                    <ul className="npd-thumbs">
-                        {locUrls.map((u) => (
-                            <li key={u}>
-                                <img src={absUrl(u)} alt="" />
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-            </div>
-
-            <section className="npd-card npd-card--wide">
-                <h3 className="npd-card__title">
-                    <FileText size={16} /> Briefing
-                </h3>
-                <textarea
-                    className="npd-textarea"
-                    rows={5}
-                    placeholder="Describe la serie, escenas deseadas (puente, canal, góndola…), tono editorial, etc."
-                    value={instruction}
-                    onChange={(e) => setInstruction(e.target.value)}
-                />
-                <label className="npd-label">Objetivo creativo adicional (image-prompt)</label>
-                <textarea className="npd-textarea" rows={3} placeholder="Opcional" value={goal} onChange={(e) => setGoal(e.target.value)} />
-
-                <div className="npd-row">
-                    <div>
-                        <label className="npd-label">Tono (escena)</label>
-                        <input className="npd-input" value={tone} onChange={(e) => setTone(e.target.value)} />
-                    </div>
-                    <div>
-                        <label className="npd-label">Nº planos orientativo</label>
-                        <input
-                            type="number"
-                            className="npd-input"
-                            min={1}
-                            max={32}
-                            value={sceneCount}
-                            onChange={(e) => setSceneCount(Number(e.target.value))}
-                        />
-                    </div>
-                    <div>
-                        <label className="npd-label">Título serie</label>
-                        <input className="npd-input" value={seriesTitle} onChange={(e) => setSeriesTitle(e.target.value)} />
-                    </div>
-                    <div>
-                        <label className="npd-label">Entregas serie</label>
-                        <input
-                            type="number"
-                            className="npd-input"
-                            min={1}
-                            max={80}
-                            value={episodesHint}
-                            onChange={(e) => setEpisodesHint(Number(e.target.value))}
-                        />
-                    </div>
-                    <div>
-                        <label className="npd-label">Duración vídeo (s)</label>
-                        <input
-                            type="number"
-                            className="npd-input"
-                            min={3}
-                            max={900}
-                            value={durationSec}
-                            onChange={(e) => setDurationSec(Number(e.target.value))}
-                        />
-                    </div>
-                </div>
-
-                <div className="npd-actions">
-                    <button type="button" className="g2-btn g2-btn--primary" disabled={busy} onClick={() => run("image-prompt", { ...payloadCommon(), goal: goal.trim() })}>
-                        {busy ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
-                        Generar briefing foto / serie
-                    </button>
-                    <button type="button" className="g2-btn g2-btn--ghost" disabled={busy} onClick={() => run("scene", { ...payloadCommon(), tone, scene_count: sceneCount })}>
-                        Escena(s)
-                    </button>
-                    <button
-                        type="button"
-                        className="g2-btn g2-btn--ghost"
-                        disabled={busy}
-                        onClick={() => run("series", { ...payloadCommon(), series_title: seriesTitle, episodes_hint: episodesHint })}
-                    >
-                        Serie
-                    </button>
-                    <button
-                        type="button"
-                        className="g2-btn g2-btn--ghost"
-                        disabled={busy}
-                        onClick={() => run("video-prompt", { ...payloadCommon(), duration_seconds_hint: durationSec })}
-                    >
-                        <Video size={16} /> Brief vídeo
-                    </button>
-                    <button
-                        type="button"
-                        className="g2-btn g2-btn--ghost"
-                        disabled={busy}
-                        onClick={() =>
-                            run("generate", {
-                                messages: [{ role: "user", content: instruction.trim() || "Brief creativo" }],
-                                subject_image_urls: subjectUrls,
-                                style_reference_urls: styleUrls,
-                                location_context_urls: locUrls,
-                                model: model.trim(),
-                                character_id: characterId || undefined,
-                            })
-                        }
-                    >
-                        Chat libre
-                    </button>
-                </div>
-            </section>
-
-            <section className="npd-card npd-card--wide">
-                <h3 className="npd-card__title">Salida (editable)</h3>
-                <textarea className="npd-textarea npd-textarea--out" rows={18} value={output} onChange={(e) => setOutput(e.target.value)} />
-                {lastMeta?.output_file && (
-                    <p className="npd-meta">
-                        Guardado: <code>{lastMeta.output_file}</code> · modelo usado: {lastMeta.model_used || "—"}
-                    </p>
-                )}
-                <div className="npd-actions">
-                    <button type="button" className="g2-btn g2-btn--primary" disabled={!output.trim()} onClick={() => onSendToImage?.(output)}>
-                        <ImageIcon size={16} /> Enviar texto a laboratorio de imagen
-                    </button>
-                    <button type="button" className="g2-btn g2-btn--ghost" disabled={!output.trim()} onClick={() => onSendToVideo?.(output)}>
-                        <Send size={16} /> Enviar texto a Texto → Vídeo
-                    </button>
-                </div>
-            </section>
         </div>
     );
 }
