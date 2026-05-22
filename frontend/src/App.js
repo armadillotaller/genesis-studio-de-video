@@ -18,6 +18,7 @@ import StudioShell from "./components/shell/StudioShell";
 import StudioTopbar from "./components/shell/StudioTopbar";
 import StudioSidebar from "./components/shell/StudioSidebar";
 import StudioPreviewRail from "./components/shell/StudioPreviewRail";
+import StudioNavRail from "./components/shell/StudioNavRail";
 import {
     BookOpen, Bot, Brush, Camera, ChevronLeft, ChevronRight, Cloud, Cpu, Download, Film, FolderOpen,
     GraduationCap, History, Home, Image as ImageIcon, Landmark, Layers, Loader2, Maximize2, Moon, Palette,
@@ -587,32 +588,10 @@ export default function App() {
             </StudioTopbar>
 
             <StudioSidebar>
-                {/* ═══════════════════ SIDEBAR ═══════════════════ */}
-                <aside className="g2-sidebar" data-testid="sidebar">
-                    <div className="g2-sidebar__section">Crear</div>
-                    <nav className="g2-sidebar__nav">
-                        {NAV_ITEMS.map(item => {
-                            const Icon = item.icon;
-                            const active =
-                                item.id === "characters"
-                                    ? view === "characters"
-                                    : item.id === "narrative_prompt"
-                                      ? view === "narrative_prompt"
-                                      : view === item.id;
-                            return (
-                                <button
-                                    key={item.id}
-                                    className={`g2-nav-item${active ? " g2-nav-item--active" : ""}`}
-                                    onClick={() => (item.id === "characters" ? openCharacters("char_lib") : setView(item.id))}
-                                    data-testid={`nav-${item.id}`}
-                                >
-                                    <Icon size={17} />
-                                    <span>{item.label}</span>
-                                </button>
-                            );
-                        })}
-                    </nav>
-                </aside>
+                <StudioNavRail
+                    view={view}
+                    onNavigate={id => (id === "characters" ? openCharacters("char_lib") : setView(id))}
+                />
             </StudioSidebar>
 
                 {/* ═══════════════════ CONTENT ═══════════════════ */}
