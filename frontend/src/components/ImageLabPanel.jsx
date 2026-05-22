@@ -1,7 +1,60 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Cpu, Download, Image as ImageIcon, Loader2, Maximize2, Palette, Sparkles, Wand2, Cloud } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+    CircleDotDashed,
+    Cloud,
+    Cpu,
+    Download,
+    Image as ImageIcon,
+    Layers3,
+    Loader2,
+    Maximize2,
+    Palette,
+    SlidersHorizontal,
+    Sparkles,
+    SunMedium,
+    Wand2,
+} from "lucide-react";
 import { api, absUrl, formatAxiosDetail } from "../lib/api";
 import { EFFECT_CATALOG } from "../lib/moduleExamples";
+import "./effects-lovable.css";
+import "./upscale-lovable.css";
+
+const EFFECTS_HERO_ART = "/assets/photo/photo/example_foto.jpg";
+const UPSCALE_HERO_ART = "/assets/photo/photo/example_foto.jpg";
+
+const UPSCALE_CROP_MOCK = [
+    { title: "Ojo izq · 1:1", img: EFFECT_CATALOG[0]?.thumb },
+    { title: "Boca · 1:1", img: EFFECT_CATALOG[1]?.thumb },
+    { title: "Cabello · 1:1", img: EFFECT_CATALOG[2]?.thumb },
+    { title: "Tela · 1:1", img: EFFECT_CATALOG[3]?.thumb },
+];
+
+const EFFECT_CAT_EYEBROW = {
+    Film: "Look analógico",
+    "B/N": "Look & color",
+    Vintage: "Look & color",
+    Luz: "Ambiente",
+    Color: "Look & color",
+    Técnica: "Limpieza y mejora",
+};
+
+const EFFECT_MODES = ["Foto", "Vídeo", "Ilustración", "Montaje"];
+
+const EFFECT_QUICK = [
+    { icon: ImageIcon, label: "Referencia" },
+    { icon: SunMedium, label: "Intensidad" },
+    { icon: Layers3, label: "Máscara" },
+    { icon: CircleDotDashed, label: "Variaciones" },
+    { icon: SlidersHorizontal, label: "Parámetros" },
+];
+
+const EFFECT_RECENT_MOCK = [
+    { title: "Film grain editorial", time: "Hoy, 11:42", img: EFFECT_CATALOG[0]?.thumb },
+    { title: "Vintage cálido", time: "Hoy, 10:35", img: EFFECT_CATALOG[2]?.thumb },
+    { title: "Bloom suave", time: "Ayer, 18:22", img: EFFECT_CATALOG[3]?.thumb },
+    { title: "Blanco y negro", time: "Ayer, 15:10", img: EFFECT_CATALOG[1]?.thumb },
+    { title: "Vivid color", time: "Ayer, 12:03", img: EFFECT_CATALOG[5]?.thumb },
+];
 
 const MAX_SIDE_CHOICES = [
     { label: "HD ~1920", value: 1920 },
@@ -45,6 +98,8 @@ export default function ImageLabPanel({
     const [illusStyleId, setIllusStyleId] = useState("");
     const [illusEngine, setIllusEngine] = useState("flux");
     const [illusFooocusOk, setIllusFooocusOk] = useState(false);
+
+    const fileRef = useRef(null);
 
     const comfyReady = engineStatus?.mode === "local_comfyui" && (engineStatus?.comfyui_url || "").length > 0;
 
@@ -201,6 +256,481 @@ export default function ImageLabPanel({
         return [{ id: "upscale", label: "Upscale", icon: Maximize2 }];
     }, [variant, onFluxSubmit]);
 
+    const selectedEffect = useMemo(
+        () => EFFECT_CATALOG.find((fx) => fx.id === effectId) || EFFECT_CATALOG[0],
+        [effectId]
+    );
+
+    const effectGroups = useMemo(() => {
+        const order = [];
+        const map = new Map();
+        for (const fx of EFFECT_CATALOG) {
+            if (!map.has(fx.cat)) {
+                map.set(fx.cat, []);
+                order.push(fx.cat);
+            }
+            map.get(fx.cat).push(fx);
+        }
+        return order.map((cat) => ({ cat, items: map.get(cat) }));
+    }, []);
+
+    const applyEffect = () => postForm("/process/image-effect", { effect: effectId });
+
+    const applyUpscale = () => postForm("/process/image-upscale", { max_side: maxSide });
+
+    const selectedMaxChoice = useMemo(
+        () => MAX_SIDE_CHOICES.find((c) => c.value === maxSide) || MAX_SIDE_CHOICES[2],
+        [maxSide]
+    );
+
+    const handleFileChange = (e) => {
+        setFile(e.target.files?.[0] || null);
+        setResultUrl("");
+        setMeta(null);
+    };
+
+    const previewDisplay = resultUrl ? absUrl(resultUrl) : preview;
+
+    const tabBar = (
+        <div
+            className={`g2-image-lab__tabs${
+                tab === "effects" ? " cf-effects-tabs" : tab === "upscale" ? " cf-upscale-tabs" : ""
+            }`}
+        >
+            {tabs.map((t) => {
+                const I = t.icon;
+                return (
+                    <button
+                        key={t.id}
+                        type="button"
+                        className={`g2-il-tab${tab === t.id ? " g2-il-tab--on" : ""}`}
+                        onClick={() => setTab(t.id)}
+                    >
+                        <I size={14} /> {t.label}
+                    </button>
+                );
+            })}
+        </div>
+    );
+
+    if (tab === "effects") {
+        return (
+            <div className="g2-image-lab" data-testid="image-lab-panel">
+                <div className="cf-effects-lov" data-testid="effects-panel-lov">
+                    {variant === "studio" && tabBar}
+
+                    <section className="cf-effects-hero">
+                        <div className="cf-effects-hero__inner">
+                            <div className="cf-effects-hero__copy">
+                                <span className="cf-effects-hero__eyebrow">
+                                    <Sparkles size={11} /> Laboratorio · Efectos
+                                </span>
+                                <h1 className="cf-effects-hero__title">
+                                    Catálogo
+                                    <br />
+                                    de efectos
+                                </h1>
+                                <p className="cf-effects-hero__sub">
+                                    Looks fotográficos, mejoras técnicas y atmósferas de luz. Aplica un efecto
+                                    sobre tu imagen y compáralo con el original — procesado local con Pillow.
+                                </p>
+                                <button type="button" className="cf-effects-hero__guide" disabled title="Próximamente">
+                                    <CircleDotDashed size={13} /> Ver guía de efectos
+                                </button>
+                            </div>
+                            <div className="cf-effects-hero__art" aria-hidden="true">
+                                <img src={EFFECTS_HERO_ART} alt="" />
+                                <span className="cf-effects-hero__halo" />
+                            </div>
+                        </div>
+                    </section>
+
+                    <div className="cf-effects-layout">
+                        <main className="cf-effects-board">
+                            <section className="cf-effects-composer">
+                                <label className="cf-effects-label">Imagen de entrada</label>
+                                <button
+                                    type="button"
+                                    className="cf-effects-drop"
+                                    onClick={() => fileRef.current?.click()}
+                                    disabled={busy}
+                                >
+                                    <span>
+                                        {file ? (
+                                            <>
+                                                <strong>{file.name}</strong>
+                                                {" · "}
+                                                Aplica <strong>{selectedEffect.title}</strong> sobre la imagen seleccionada.
+                                            </>
+                                        ) : (
+                                            <>
+                                                Arrastra una imagen o selecciona un archivo PNG/JPEG/WebP. Aplica{" "}
+                                                <strong>{selectedEffect.title}</strong> al resultado.
+                                            </>
+                                        )}
+                                    </span>
+                                    <Sparkles size={16} />
+                                </button>
+                                <input
+                                    ref={fileRef}
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    className="hidden"
+                                    onChange={handleFileChange}
+                                />
+
+                                <div className="cf-effects-controls">
+                                    <div className="cf-effects-pills">
+                                        {EFFECT_MODES.map((m, i) => (
+                                            <button
+                                                key={m}
+                                                type="button"
+                                                className="cf-effects-pill"
+                                                data-active={i === 0 || undefined}
+                                                disabled
+                                                title="Próximamente"
+                                            >
+                                                {m}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="cf-effects-btn-primary"
+                                        disabled={busy || !file}
+                                        onClick={applyEffect}
+                                        data-testid="effects-apply"
+                                    >
+                                        {busy ? <Loader2 className="animate-spin" size={14} /> : <Wand2 size={14} />}
+                                        Aplicar {selectedEffect.title}
+                                    </button>
+                                </div>
+
+                                <div className="cf-effects-quick">
+                                    {EFFECT_QUICK.map(({ icon: Icon, label }) => (
+                                        <button key={label} type="button" className="cf-effects-chip" disabled title="Próximamente">
+                                            <Icon size={14} /> {label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </section>
+
+                            {effectGroups.map(({ cat, items }) => (
+                                <div key={cat}>
+                                    <div className="cf-effects-section-head">
+                                        <div>
+                                            <div className="cf-effects-section-eyebrow">
+                                                {EFFECT_CAT_EYEBROW[cat] || cat}
+                                            </div>
+                                            <h2>
+                                                {cat}
+                                                <span> · {items.length}</span>
+                                            </h2>
+                                        </div>
+                                    </div>
+                                    <div className="cf-effects-grid">
+                                        {items.map((fx) => (
+                                            <button
+                                                key={fx.id}
+                                                type="button"
+                                                className="cf-effect-card"
+                                                data-active={effectId === fx.id || undefined}
+                                                onClick={() => setEffectId(fx.id)}
+                                                data-testid={`effect-card-${fx.id}`}
+                                            >
+                                                <div className="cf-effect-card__image">
+                                                    <img src={fx.thumb} alt="" loading="lazy" />
+                                                    <div className="cf-effect-card__shade" />
+                                                    <div className="cf-effect-card__status">
+                                                        <span className="cf-effect-card__status-dot" />
+                                                        Listo
+                                                    </div>
+                                                </div>
+                                                <div className="cf-effect-card__body">
+                                                    <div className="cf-effect-card__title">{fx.title}</div>
+                                                    <div className="cf-effect-card__desc">{fx.desc}</div>
+                                                </div>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            ))}
+
+                            <p className="cf-effects-footnote">
+                                Más efectos ComfyUI en el laboratorio completo próximamente. Procesado local en tu PC
+                                (Pillow).
+                            </p>
+                        </main>
+
+                        <aside className="cf-effects-aside">
+                            <div className="cf-effects-surface">
+                                <div className="cf-effects-surface__head">
+                                    <h2>Vista previa</h2>
+                                    <span>Listo</span>
+                                </div>
+                                <div className="cf-effects-preview-wrap">
+                                    {previewDisplay ? (
+                                        <>
+                                            <img src={previewDisplay} alt={resultUrl ? "Resultado" : "Entrada"} />
+                                            <div className="cf-effects-preview-badge">
+                                                <span className="cf-effect-card__status-dot" />
+                                                {resultUrl ? "Resultado" : selectedEffect.cat}
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <div className="cf-effects-preview-empty">
+                                            <ImageIcon size={28} />
+                                            <span>Selecciona un efecto y sube una imagen</span>
+                                        </div>
+                                    )}
+                                </div>
+                                <h3 className="cf-effects-detail-title">{selectedEffect.title}</h3>
+                                <p className="cf-effects-detail-desc">{selectedEffect.desc}</p>
+                                <button
+                                    type="button"
+                                    className="cf-effects-btn-primary cf-effects-btn-primary--block"
+                                    disabled={busy || !file}
+                                    onClick={applyEffect}
+                                >
+                                    {busy ? <Loader2 className="animate-spin" size={14} /> : <Wand2 size={14} />}
+                                    Aplicar efecto
+                                </button>
+                                {resultUrl && (
+                                    <div className="cf-effects-actions">
+                                        <button type="button" className="cf-effects-btn-ghost" onClick={downloadResult}>
+                                            <Download size={13} /> Descargar
+                                        </button>
+                                        <a
+                                            className="cf-effects-btn-ghost"
+                                            href={absUrl(resultUrl)}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                        >
+                                            Abrir
+                                        </a>
+                                    </div>
+                                )}
+                                {meta && (
+                                    <p className="cf-effects-meta">
+                                        {meta.width}×{meta.height}
+                                        {meta.effect ? ` · ${meta.effect}` : ""}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="cf-effects-surface">
+                                <div className="cf-effects-surface__head">
+                                    <h2>Aplicados recientemente</h2>
+                                </div>
+                                <ul className="cf-effects-recent">
+                                    {EFFECT_RECENT_MOCK.map((item) => (
+                                        <li key={item.title}>
+                                            <img src={item.img} alt="" />
+                                            <div>
+                                                <strong>{item.title}</strong>
+                                                <span>{item.time}</span>
+                                            </div>
+                                            <em>Completado</em>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        </aside>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    if (tab === "upscale") {
+        const compareAfter = resultUrl ? absUrl(resultUrl) : preview;
+        const compareBefore = preview;
+        const hasCompare = Boolean(compareBefore);
+
+        return (
+            <div className="g2-image-lab" data-testid="image-lab-panel">
+                <div className="cf-upscale-lov" data-testid="upscale-panel-lov">
+                    {variant === "studio" && tabBar}
+
+                    <section className="cf-upscale-hero">
+                        <div className="cf-upscale-hero__inner">
+                            <div className="cf-upscale-hero__copy">
+                                <span className="cf-upscale-hero__eyebrow">
+                                    <Maximize2 size={11} /> Laboratorio · Upscale
+                                </span>
+                                <h1 className="cf-upscale-hero__title">
+                                    Hasta el último <em>grano</em>.
+                                </h1>
+                                <p className="cf-upscale-hero__sub">
+                                    Aumenta la resolución de cualquier imagen hasta 4K conservando textura, película
+                                    y carácter. Reescalado LANCZOS local — sin coste por inferencia.
+                                </p>
+                                <div className="cf-upscale-hero__actions">
+                                    <button
+                                        type="button"
+                                        className="cf-upscale-btn-primary"
+                                        disabled={busy || !file}
+                                        onClick={applyUpscale}
+                                        data-testid="upscale-apply"
+                                    >
+                                        {busy ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
+                                        Aumentar resolución
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="cf-upscale-btn-ghost"
+                                        onClick={() => fileRef.current?.click()}
+                                        disabled={busy}
+                                    >
+                                        <ImageIcon size={14} /> {file ? "Cambiar imagen" : "Subir imagen"}
+                                    </button>
+                                </div>
+                            </div>
+                            <div className="cf-upscale-hero__art" aria-hidden="true">
+                                <img src={UPSCALE_HERO_ART} alt="" />
+                                <span className="cf-upscale-hero__halo" />
+                            </div>
+                        </div>
+                    </section>
+
+                    <input
+                        ref={fileRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={handleFileChange}
+                    />
+
+                    <div className="cf-upscale-compare-surface">
+                        {hasCompare ? (
+                            <div className="cf-upscale-compare">
+                                <div className="cf-upscale-compare__base">
+                                    <img src={compareAfter} alt={resultUrl ? "Resultado" : "Entrada"} />
+                                </div>
+                                <div
+                                    className={`cf-upscale-compare__overlay${
+                                        resultUrl ? " cf-upscale-compare__overlay--result" : ""
+                                    }`}
+                                >
+                                    <img src={compareBefore} alt="Original" />
+                                </div>
+                                <span className="cf-upscale-compare__badge cf-upscale-compare__badge--orig">
+                                    ORIGINAL
+                                    {meta?.width && meta?.height && !resultUrl
+                                        ? ` · ${meta.width} × ${meta.height}`
+                                        : ""}
+                                </span>
+                                <span className="cf-upscale-compare__badge cf-upscale-compare__badge--result">
+                                    {resultUrl ? "RESULTADO" : "VISTA PREVIA"}
+                                    {meta?.width && meta?.height && resultUrl
+                                        ? ` · ${meta.width} × ${meta.height}`
+                                        : ` · ${selectedMaxChoice.label}`}
+                                </span>
+                                <div className="cf-upscale-compare__divider">
+                                    <span className="cf-upscale-compare__handle">
+                                        <Maximize2 size={13} style={{ transform: "rotate(45deg)" }} />
+                                    </span>
+                                </div>
+                                <span className="cf-upscale-compare__corner cf-upscale-compare__corner--tl" />
+                                <span className="cf-upscale-compare__corner cf-upscale-compare__corner--br" />
+                            </div>
+                        ) : (
+                            <div className="cf-upscale-compare">
+                                <button
+                                    type="button"
+                                    className="cf-upscale-compare__empty"
+                                    onClick={() => fileRef.current?.click()}
+                                    disabled={busy}
+                                >
+                                    <ImageIcon size={32} />
+                                    <span>Sube PNG, JPEG o WebP para comparar antes y después</span>
+                                </button>
+                            </div>
+                        )}
+                        {resultUrl && (
+                            <div className="cf-upscale-result-bar">
+                                <button type="button" className="cf-upscale-btn-ghost" onClick={downloadResult}>
+                                    <Download size={13} /> Descargar
+                                </button>
+                                <a
+                                    className="cf-upscale-btn-ghost"
+                                    href={absUrl(resultUrl)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+                                    Abrir resultado
+                                </a>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="cf-upscale-params">
+                        <div className="cf-upscale-param cf-upscale-param--active">
+                            <div className="cf-upscale-param__label">Lado largo</div>
+                            <div className="cf-upscale-param__value">{selectedMaxChoice.label.split(" ")[0]}</div>
+                            <div className="cf-upscale-param__hint">{selectedMaxChoice.label}</div>
+                            <div className="cf-upscale-param__chips">
+                                {MAX_SIDE_CHOICES.map((c) => (
+                                    <button
+                                        key={c.value}
+                                        type="button"
+                                        className="cf-upscale-chip"
+                                        data-active={maxSide === c.value || undefined}
+                                        onClick={() => setMaxSide(c.value)}
+                                    >
+                                        {c.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <div className="cf-upscale-param cf-upscale-param--mock">
+                            <div className="cf-upscale-param__label">Conservar grano</div>
+                            <div className="cf-upscale-param__value">Sí</div>
+                            <div className="cf-upscale-param__hint">film 35mm</div>
+                        </div>
+                        <div className="cf-upscale-param cf-upscale-param--mock">
+                            <div className="cf-upscale-param__label">Nitidez</div>
+                            <div className="cf-upscale-param__value">60</div>
+                            <div className="cf-upscale-param__hint">balanceada</div>
+                        </div>
+                        <div className="cf-upscale-param cf-upscale-param--mock">
+                            <div className="cf-upscale-param__label">Modelo</div>
+                            <div className="cf-upscale-param__value">LANCZOS</div>
+                            <div className="cf-upscale-param__hint">Pillow local</div>
+                        </div>
+                    </div>
+
+                    <p className="cf-upscale-note">
+                        Reescalado LANCZOS (claro, no es RealESRGAN). Si usas <strong>ComfyUI local</strong>, monta
+                        ahí RealESRGAN / modelos de restauración para máxima calidad.
+                    </p>
+
+                    <div className="cf-upscale-crops">
+                        {UPSCALE_CROP_MOCK.map((crop) => (
+                            <div key={crop.title} className="cf-upscale-crop">
+                                <div className="cf-upscale-crop__img">
+                                    <img src={crop.img} alt="" />
+                                </div>
+                                <div className="cf-upscale-crop__label">{crop.title}</div>
+                            </div>
+                        ))}
+                    </div>
+
+                    <button
+                        type="button"
+                        className="cf-upscale-btn-primary"
+                        style={{ alignSelf: "flex-start" }}
+                        disabled={busy || !file}
+                        onClick={applyUpscale}
+                    >
+                        {busy ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
+                        Aplicar upscale
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="g2-image-lab" data-testid="image-lab-panel">
             {/* Hero band compacto */}
@@ -215,21 +745,7 @@ export default function ImageLabPanel({
                 </div>
             </div>
 
-            <div className="g2-image-lab__tabs">
-                {tabs.map((t) => {
-                    const I = t.icon;
-                    return (
-                        <button
-                            key={t.id}
-                            type="button"
-                            className={`g2-il-tab${tab === t.id ? " g2-il-tab--on" : ""}`}
-                            onClick={() => setTab(t.id)}
-                        >
-                            <I size={14} /> {t.label}
-                        </button>
-                    );
-                })}
-            </div>
+            {tabBar}
 
             <div className="g2-image-lab__grid">
                 <div className="g2-image-lab__col">
@@ -288,11 +804,7 @@ export default function ImageLabPanel({
                                 type="file"
                                 accept="image/png,image/jpeg,image/webp"
                                 className="g2-file"
-                                onChange={(e) => {
-                                    setFile(e.target.files?.[0] || null);
-                                    setResultUrl("");
-                                    setMeta(null);
-                                }}
+                                onChange={handleFileChange}
                             />
                             {preview && (
                                 <div className="g2-image-lab__preview">
@@ -304,77 +816,6 @@ export default function ImageLabPanel({
                 </div>
 
                 <div className="g2-image-lab__col">
-                    {tab === "upscale" && (
-                        <>
-                            <label className="g2-field-label">Lado largo (px)</label>
-                            <div className="g2-image-lab__chips">
-                                {MAX_SIDE_CHOICES.map((c) => (
-                                    <button
-                                        key={c.value}
-                                        type="button"
-                                        className={`g2-il-chip${maxSide === c.value ? " g2-il-chip--on" : ""}`}
-                                        onClick={() => setMaxSide(c.value)}
-                                    >
-                                        {c.label}
-                                    </button>
-                                ))}
-                            </div>
-                            <p className="g2-muted-sm">
-                                Reescalado LANCZOS (claro, no es RealESRGAN). Si usas{" "}
-                                <strong>ComfyUI local</strong>, monta ahí RealESRGAN / modelos de restauración para
-                                máxima calidad.
-                            </p>
-                            <button
-                                type="button"
-                                className="g2-btn g2-btn--primary mt-2"
-                                disabled={busy || !file}
-                                onClick={() => postForm("/process/image-upscale", { max_side: maxSide })}
-                            >
-                                {busy ? <Loader2 className="animate-spin" size={16} /> : null}
-                                Aplicar upscale
-                            </button>
-                        </>
-                    )}
-
-                    {tab === "effects" && (
-                        <>
-                            <label className="g2-field-label">Efecto fotográfico</label>
-                            <p className="g2-muted-sm mb-2">
-                                Procesado local en tu PC (Pillow). Sube una imagen y elige un look.
-                            </p>
-                            <div className="studio-card-grid mb-3">
-                                {EFFECT_CATALOG.map((fx) => (
-                                    <button
-                                        key={fx.id}
-                                        type="button"
-                                        className={`studio-card studio-card--btn${effectId === fx.id ? " studio-card--active" : ""}`}
-                                        onClick={() => setEffectId(fx.id)}
-                                    >
-                                        <div className="studio-card__thumb">
-                                            <img src={fx.thumb} alt="" loading="lazy" />
-                                        </div>
-                                        <div className="studio-card__body">
-                                            <div className="studio-card__title">{fx.title}</div>
-                                            <div className="studio-card__desc">{fx.cat} · {fx.desc}</div>
-                                        </div>
-                                    </button>
-                                ))}
-                            </div>
-                            <p className="g2-muted-sm text-[11px] mb-2">
-                                Más efectos ComfyUI en el laboratorio completo próximamente.
-                            </p>
-                            <button
-                                type="button"
-                                className="g2-btn g2-btn--primary mt-3"
-                                disabled={busy || !file}
-                                onClick={() => postForm("/process/image-effect", { effect: effectId })}
-                            >
-                                {busy ? <Loader2 className="animate-spin" size={16} /> : null}
-                                Aplicar efecto
-                            </button>
-                        </>
-                    )}
-
                     {tab === "flux" && onFluxSubmit && (
                         <>
                             <label className="g2-field-label">{illusGroup}</label>
