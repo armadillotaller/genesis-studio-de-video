@@ -1,0 +1,403 @@
+/* Paso 5 · Crear Fotografía — capa visual Lovable (tokens --lov-* en shell) */
+
+.g2-page[data-testid="page-foto"] > .g2-page__head {
+    display: none !important;
+}
+
+.cf-foto-lov {
+    --cf-accent: hsl(var(--lov-accent));
+    --cf-text: hsl(var(--lov-text));
+    --cf-muted: hsl(var(--lov-muted));
+    --cf-panel: hsl(var(--lov-panel));
+    --cf-border: hsl(var(--lov-border) / 0.55);
+    --cf-elev: hsl(var(--lov-elev));
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+}
+
+/* ── Hero ── */
+.cf-foto-hero {
+    border-radius: 22px;
+    overflow: hidden;
+    border: 1px solid hsl(var(--lov-accent) / 0.16);
+    background:
+        radial-gradient(120% 90% at 0% 0%, hsl(var(--lov-accent) / 0.12), transparent 55%),
+        linear-gradient(135deg, hsl(var(--lov-panel)), hsl(var(--lov-bg)));
+    box-shadow: 0 34px 90px -50px hsl(0 0% 0% / 0.85);
+}
+
+.cf-foto-hero__inner {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    min-height: 280px;
+}
+
+.cf-foto-hero__copy {
+    padding: 2.5rem 2rem 2rem;
+    position: relative;
+    z-index: 2;
+}
+
+.cf-foto-hero__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+    margin-bottom: 0.75rem;
+}
+
+.cf-foto-hero__title {
+    font-family: Georgia, "Fraunces", serif;
+    font-weight: 300;
+    font-size: clamp(2rem, 4vw, 2.75rem);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: var(--cf-text);
+    margin: 0;
+}
+
+.cf-foto-hero__title em {
+    font-style: italic;
+    color: hsl(32 66% 60%);
+}
+
+.cf-foto-hero__sub {
+    max-width: 28rem;
+    margin: 1rem 0 0;
+    font-size: 0.9375rem;
+    line-height: 1.65;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-foto-hero__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    margin-top: 1.25rem;
+}
+
+.cf-foto-hero__art {
+    position: relative;
+    min-height: 220px;
+}
+
+.cf-foto-hero__art img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: grayscale(1) contrast(1.06) brightness(0.88);
+}
+
+.cf-foto-hero__halo {
+    position: absolute;
+    inset: 10% 8%;
+    border-radius: 999px;
+    background: radial-gradient(circle, hsl(var(--lov-accent) / 0.25), transparent 70%);
+    pointer-events: none;
+}
+
+/* ── Grid ── */
+.cf-foto-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 1.5rem;
+    align-items: start;
+}
+
+.cf-foto-main {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    min-width: 0;
+}
+
+.cf-foto-aside {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    position: sticky;
+    top: 1rem;
+}
+
+/* ── Composer ── */
+.cf-foto-composer {
+    border-radius: 18px;
+    border: 1px solid hsl(var(--lov-accent) / 0.22);
+    background: linear-gradient(180deg, hsl(var(--lov-panel) / 0.95), hsl(var(--lov-bg) / 0.88));
+    padding: 1rem 1.1rem 1.1rem;
+    box-shadow: 0 26px 58px -42px hsl(0 0% 0% / 0.75);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.cf-foto-composer:focus-within {
+    border-color: hsl(var(--lov-accent) / 0.38);
+    box-shadow: 0 0 0 3px hsl(var(--lov-accent) / 0.1), 0 26px 58px -42px hsl(0 0% 0% / 0.9);
+}
+
+.cf-foto-composer__top,
+.cf-foto-composer__bottom {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+
+.cf-foto-composer__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-foto-composer__textarea {
+    width: 100%;
+    margin: 0.65rem 0 0.85rem;
+    min-height: 120px;
+    resize: vertical;
+    background: hsl(var(--lov-bg) / 0.55);
+    border: 1px solid hsl(var(--lov-border) / 0.65);
+    border-radius: 14px;
+    padding: 1rem 1.1rem;
+    font-size: 1rem;
+    line-height: 1.55;
+    color: var(--cf-text);
+    font-family: inherit;
+}
+
+.cf-foto-composer__textarea:focus {
+    outline: none;
+    border-color: hsl(var(--lov-accent) / 0.5);
+    box-shadow: 0 0 0 3px hsl(var(--lov-accent) / 0.12);
+}
+
+.cf-foto-composer__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.cf-foto-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    color: hsl(var(--lov-muted));
+    background: hsl(var(--lov-elev) / 0.45);
+    border: 1px solid hsl(var(--lov-border) / 0.55);
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.cf-foto-chip:hover {
+    color: var(--cf-text);
+    border-color: hsl(var(--lov-accent) / 0.35);
+}
+
+.cf-foto-chip[data-active="true"] {
+    color: hsl(36 30% 10%);
+    background: hsl(var(--lov-accent));
+    border-color: hsl(var(--lov-accent));
+}
+
+/* ── Surfaces ── */
+.cf-foto-surface {
+    background: hsl(var(--lov-panel));
+    border: 1px solid hsl(var(--lov-border) / 0.55);
+    border-radius: 18px;
+    padding: 1.1rem 1.15rem;
+}
+
+.cf-foto-surface__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.cf-foto-eyebrow {
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-foto-section-rule {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin: 0.5rem 0 0.75rem;
+}
+
+.cf-foto-section-rule__title {
+    font-family: Georgia, "Fraunces", serif;
+    font-style: italic;
+    font-size: 1rem;
+    color: var(--cf-text);
+}
+
+.cf-foto-section-rule__count {
+    font-family: ui-monospace, monospace;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-foto-section-rule__line {
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, hsl(var(--lov-border)), transparent);
+}
+
+.cf-foto-param-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 13px;
+    padding: 0.2rem 0;
+}
+
+.cf-foto-param-row__label {
+    color: hsl(var(--lov-muted));
+}
+
+.cf-foto-param-row__value {
+    color: var(--cf-text);
+    text-align: right;
+    max-width: 58%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cf-foto-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.65rem 1.1rem;
+    border-radius: 14px;
+    border: 1px solid hsl(var(--lov-accent) / 0.55);
+    background: linear-gradient(180deg, hsl(var(--lov-accent)), hsl(var(--lov-accent) / 0.88));
+    color: hsl(36 30% 8%);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 12px 32px -10px hsl(var(--lov-accent) / 0.45);
+    transition: filter 0.15s ease, transform 0.15s ease;
+}
+
+.cf-foto-btn-primary:hover:not(:disabled) {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+}
+
+.cf-foto-btn-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.cf-foto-btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.6rem 0.95rem;
+    border-radius: 14px;
+    border: 1px solid hsl(var(--lov-border) / 0.65);
+    background: hsl(var(--lov-elev) / 0.35);
+    color: hsl(var(--lov-muted));
+    font-size: 12.5px;
+    cursor: pointer;
+}
+
+.cf-foto-btn-ghost:hover {
+    color: var(--cf-text);
+    border-color: hsl(var(--lov-accent) / 0.35);
+}
+
+.cf-foto-mode-toggle {
+    display: flex;
+    border-radius: 14px;
+    padding: 4px;
+    gap: 4px;
+    background: hsl(var(--lov-elev) / 0.45);
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+}
+
+.cf-foto-mode-toggle button {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 10px;
+    border: none;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    background: transparent;
+    color: hsl(var(--lov-muted));
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.cf-foto-mode-toggle button[data-active="true"] {
+    background: hsl(var(--lov-accent));
+    color: hsl(36 30% 8%);
+}
+
+.cf-foto-aside__preview {
+    border-radius: 14px;
+    overflow: hidden;
+    aspect-ratio: 4 / 5;
+    background: hsl(var(--lov-bg));
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+}
+
+.cf-foto-aside__preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.cf-foto-lov [data-testid="foto-generate"] {
+    min-height: 44px !important;
+    font-size: 0.875rem !important;
+    font-weight: 600 !important;
+    border-radius: 14px !important;
+    background: linear-gradient(180deg, hsl(var(--lov-accent)), hsl(var(--lov-accent) / 0.88)) !important;
+    color: hsl(36 30% 8%) !important;
+    border: 1px solid hsl(var(--lov-accent) / 0.55) !important;
+    box-shadow: 0 12px 32px -10px hsl(var(--lov-accent) / 0.45) !important;
+}
+
+@media (max-width: 1024px) {
+    .cf-foto-grid {
+        grid-template-columns: 1fr;
+    }
+    .cf-foto-aside {
+        position: static;
+    }
+    .cf-foto-hero__inner {
+        grid-template-columns: 1fr;
+    }
+    .cf-foto-hero__art {
+        min-height: 180px;
+    }
+}
