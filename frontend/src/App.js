@@ -14,6 +14,10 @@ import CharactersWorkshop from "./components/CharacterPanel";
 import TrainingPanel from "./components/TrainingPanel";
 import ArtistStylePanel from "./components/ArtistStylePanel";
 import AssistantTripleMenu from "./components/assistant/AssistantTripleMenu";
+import StudioShell from "./components/shell/StudioShell";
+import StudioTopbar from "./components/shell/StudioTopbar";
+import StudioSidebar from "./components/shell/StudioSidebar";
+import StudioPreviewRail from "./components/shell/StudioPreviewRail";
 import {
     BookOpen, Bot, Brush, Camera, ChevronLeft, ChevronRight, Cloud, Cpu, Download, Film, FolderOpen,
     GraduationCap, History, Home, Image as ImageIcon, Landmark, Layers, Loader2, Maximize2, Moon, Palette,
@@ -509,7 +513,18 @@ export default function App() {
     const hero = HERO_COPY[view] || HERO_COPY.i2v;
 
     return (
-        <div className="g2-shell">
+        <>
+        <StudioShell showAside={!isFullPage}>
+
+            <StudioTopbar>
+            {apiError && (
+                <div className="g2-alert">
+                    <span className="flex-1">{apiError}</span>
+                    <button onClick={() => setApiError(null)} className="g2-alert__close" aria-label="Cerrar">
+                        <X size={15}/>
+                    </button>
+                </div>
+            )}
 
             {/* ═══════════════════ TOPBAR ═══════════════════ */}
             <header className="g2-topbar" data-testid="topbar">
@@ -569,18 +584,9 @@ export default function App() {
                     </button>
                 </div>
             </header>
+            </StudioTopbar>
 
-            {apiError && (
-                <div className="g2-alert">
-                    <span className="flex-1">{apiError}</span>
-                    <button onClick={() => setApiError(null)} className="g2-alert__close" aria-label="Cerrar">
-                        <X size={15}/>
-                    </button>
-                </div>
-            )}
-
-            <div className="g2-layout">
-
+            <StudioSidebar>
                 {/* ═══════════════════ SIDEBAR ═══════════════════ */}
                 <aside className="g2-sidebar" data-testid="sidebar">
                     <div className="g2-sidebar__section">Crear</div>
@@ -607,9 +613,10 @@ export default function App() {
                         })}
                     </nav>
                 </aside>
+            </StudioSidebar>
 
                 {/* ═══════════════════ CONTENT ═══════════════════ */}
-                <div className={`g2-content${isFullPage ? " g2-content--full" : ""}`}>
+                <div className={`g2-content studio-shell__main${isFullPage ? " g2-content--full" : ""}`}>
 
                     <main className="g2-main" data-testid="main">
 
@@ -1087,7 +1094,10 @@ export default function App() {
                     </main>
 
                     {/* ═══════════════════ ASIDE pequeño ═══════════════════ */}
-                    {!isFullPage && (
+                </div>
+
+                {!isFullPage && (
+                    <StudioPreviewRail>
                         <aside className="g2-aside" data-testid="aside">
                             <div className="g2-aside__card">
                                 <header className="g2-aside__head">
@@ -1284,12 +1294,12 @@ export default function App() {
                                 </button>
                             </div>
                         </aside>
-                    )}
-                </div>
-            </div>
+                    </StudioPreviewRail>
+                )}
+        </StudioShell>
 
             <EngineDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onSaved={s => setEngineStatus(s)} />
             <AssistantTripleMenu view={view} />
-        </div>
+        </>
     );
 }
