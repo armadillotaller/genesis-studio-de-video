@@ -1,0 +1,330 @@
+/* Paso 6J · Training — capa visual Lovable (tokens --lov-* en shell) */
+
+.g2-page[data-testid="page-training"] > .g2-page__head {
+    display: none !important;
+}
+
+.cf-training-lov {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    max-width: none;
+}
+
+/* ── Hero ── */
+.cf-training-hero {
+    border-radius: 22px;
+    overflow: hidden;
+    border: 1px solid hsl(var(--lov-accent) / 0.16);
+    background:
+        radial-gradient(120% 90% at 0% 0%, hsl(var(--lov-accent) / 0.12), transparent 55%),
+        linear-gradient(135deg, hsl(var(--lov-panel)), hsl(var(--lov-bg)));
+    box-shadow: 0 34px 90px -50px hsl(0 0% 0% / 0.85);
+}
+
+.cf-training-hero__inner {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    min-height: 240px;
+}
+
+.cf-training-hero__copy {
+    padding: 2.25rem 2rem 2rem;
+    z-index: 2;
+}
+
+.cf-training-hero__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+    margin-bottom: 0.75rem;
+}
+
+.cf-training-hero__title {
+    font-family: Georgia, "Fraunces", serif;
+    font-weight: 300;
+    font-size: clamp(2rem, 4vw, 2.75rem);
+    line-height: 1.05;
+    color: hsl(var(--lov-text));
+    margin: 0;
+}
+
+.cf-training-hero__title em {
+    font-style: italic;
+    color: hsl(32 66% 60%);
+}
+
+.cf-training-hero__sub {
+    max-width: 28rem;
+    margin: 1rem 0 0;
+    font-size: 0.9375rem;
+    line-height: 1.65;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-training-hero__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    margin-top: 1.25rem;
+}
+
+.cf-training-hero__art {
+    position: relative;
+    min-height: 200px;
+}
+
+.cf-training-hero__art img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: grayscale(1) contrast(1.06) brightness(0.88);
+}
+
+.cf-training-hero__halo {
+    position: absolute;
+    inset: 10% 8%;
+    border-radius: 999px;
+    background: radial-gradient(circle, hsl(var(--lov-accent) / 0.25), transparent 70%);
+    pointer-events: none;
+}
+
+/* ── Layout ── */
+.cf-training-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 1.25rem;
+    align-items: start;
+}
+
+.cf-training-board {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+}
+
+.cf-training-aside {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    position: sticky;
+    top: 1rem;
+}
+
+.cf-training-surface {
+    background: hsl(var(--lov-panel));
+    border: 1px solid hsl(var(--lov-border) / 0.55);
+    border-radius: 18px;
+    padding: 1rem 1.1rem;
+}
+
+.cf-training-surface__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.cf-training-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-training-meta {
+    font-family: ui-monospace, monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-training-lov .label {
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-training-lov .pz-muted {
+    font-size: 12px;
+    color: hsl(var(--lov-muted));
+    line-height: 1.55;
+}
+
+.cf-training-lov .pz-code {
+    font-family: ui-monospace, monospace;
+    font-size: 11px;
+}
+
+.cf-training-lov .input {
+    background: hsl(var(--lov-bg) / 0.5);
+    border: 1px solid hsl(var(--lov-border) / 0.55);
+    border-radius: 10px;
+    color: hsl(var(--lov-text));
+}
+
+.cf-training-lov .g2-training__table-wrap {
+    overflow: auto;
+    border-radius: 10px;
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+}
+
+.cf-training-lov .g2-training__table {
+    width: 100%;
+    font-size: 12px;
+}
+
+.cf-training-lov .g2-training__warn {
+    color: hsl(38 90% 55%);
+    font-size: 12px;
+}
+
+.cf-training-lov .g2-training__stat {
+    font-size: 14px;
+    color: hsl(var(--lov-text));
+}
+
+.cf-training-params {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.cf-training-param__label {
+    font-family: ui-monospace, monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: hsl(var(--lov-muted));
+    margin-bottom: 0.25rem;
+}
+
+.cf-training-param__value {
+    font-size: 13px;
+    color: hsl(var(--lov-text));
+}
+
+.cf-training-loss {
+    width: 100%;
+    height: 96px;
+}
+
+.cf-training-aside-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 12.5px;
+    padding: 0.2rem 0;
+}
+
+.cf-training-aside-row span:first-child {
+    color: hsl(var(--lov-muted));
+}
+
+.cf-training-aside-row span:last-child {
+    font-family: ui-monospace, monospace;
+    color: hsl(var(--lov-text));
+    text-align: right;
+}
+
+.cf-training-output {
+    font-size: 12.5px;
+    font-family: ui-monospace, monospace;
+    color: hsl(var(--lov-muted));
+    line-height: 1.55;
+    word-break: break-all;
+}
+
+.cf-training-output strong {
+    color: hsl(var(--lov-accent));
+    font-weight: 500;
+}
+
+.cf-training-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.75rem 1.1rem;
+    border-radius: 14px;
+    border: 1px solid hsl(var(--lov-accent) / 0.55);
+    background: linear-gradient(180deg, hsl(var(--lov-accent)), hsl(var(--lov-accent) / 0.88));
+    color: hsl(36 30% 8%);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.cf-training-btn-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.cf-training-btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 10px;
+    border: 1px solid hsl(var(--lov-border) / 0.55);
+    background: transparent;
+    color: hsl(var(--lov-muted));
+    font-size: 11px;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.cf-training-btn-ghost:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.cf-training-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.cf-training-steps {
+    margin: 0;
+    padding-left: 1.25rem;
+    font-size: 12px;
+    color: hsl(var(--lov-muted));
+    line-height: 1.6;
+}
+
+@media (max-width: 960px) {
+    .cf-training-hero__inner {
+        grid-template-columns: 1fr;
+    }
+
+    .cf-training-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .cf-training-aside {
+        position: static;
+    }
+
+    .cf-training-params {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

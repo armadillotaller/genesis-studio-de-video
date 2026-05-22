@@ -9,7 +9,10 @@ import {
     Image as ImageIcon,
     Loader2,
     Play,
+    Plus,
     RefreshCw,
+    Search,
+    Sparkles,
     Trash2,
     Upload,
     Users,
@@ -20,6 +23,9 @@ import {
 import EmptyState from "./studio/EmptyState";
 import ExampleStrip from "./studio/ExampleStrip";
 import { CHARACTER_EXAMPLES, MODULE_HERO } from "../lib/moduleExamples";
+import "./characters-lovable.css";
+
+const CHAR_HERO_ART = MODULE_HERO.characters || "/assets/photo/photo/example_foto.jpg";
 
 const STATUS_LABEL = {
     solo_referencias: "Solo referencias",
@@ -363,6 +369,13 @@ export function CharactersWorkshop({
 
     const mainNavHighlight = main === "detail" ? "library" : main;
 
+    const charStats = useMemo(() => {
+        const trained = list.filter((c) => c.status === "lora_listo").length;
+        const refs = list.reduce((n, c) => n + (c.image_urls?.length || 0), 0);
+        const queue = list.filter((c) => c.status === "entrenando").length;
+        return { total: list.length, trained, refs, queue };
+    }, [list]);
+
     const mainTabs = useMemo(
         () => [
             { id: "library", label: "Biblioteca", legacy: "char_lib" },
@@ -384,7 +397,55 @@ export function CharactersWorkshop({
     );
 
     return (
-        <div className="char-workshop" data-testid="characters-workshop">
+        <div className="cf-characters-lov char-workshop" data-testid="characters-workshop">
+            <section className="cf-char-hero">
+                <div className="cf-char-hero__inner">
+                    <div className="cf-char-hero__copy">
+                        <span className="cf-char-hero__eyebrow">
+                            <Users size={11} /> Personajes · Taller
+                        </span>
+                        <h1 className="cf-char-hero__title">
+                            Biblioteca de <em>personajes</em>.
+                        </h1>
+                        <p className="cf-char-hero__sub">
+                            Cada personaje vive como ficha, dataset y LoRA entrenado. Crea, entrena y reutiliza
+                            identidades coherentes en foto, vídeo e ilustración.
+                        </p>
+                        <div className="cf-char-hero__actions">
+                            <button
+                                type="button"
+                                className="cf-char-btn-primary"
+                                onClick={() => { setMain("create"); onNavigateView?.("char_create"); }}
+                            >
+                                <Plus size={14} /> Nuevo personaje
+                            </button>
+                        </div>
+                    </div>
+                    <div className="cf-char-hero__art" aria-hidden="true">
+                        <img src={CHAR_HERO_ART} alt="" />
+                        <span className="cf-char-hero__halo" />
+                    </div>
+                </div>
+            </section>
+
+            <div className="cf-char-stats">
+                <div className="cf-char-stat"><div className="cf-char-stat__n">{charStats.total}</div><div className="cf-char-stat__l">Personajes</div></div>
+                <div className="cf-char-stat"><div className="cf-char-stat__n">{charStats.trained}</div><div className="cf-char-stat__l">Entrenados</div></div>
+                <div className="cf-char-stat"><div className="cf-char-stat__n">{charStats.refs}</div><div className="cf-char-stat__l">Refs totales</div></div>
+                <div className="cf-char-stat"><div className="cf-char-stat__n">{charStats.queue}</div><div className="cf-char-stat__l">En cola</div></div>
+            </div>
+
+            {main === "library" && (
+                <div className="cf-char-toolbar">
+                    <button type="button" className="cf-char-toolbar__accent" onClick={() => { setMain("create"); onNavigateView?.("char_create"); }}>
+                        <Plus size={14} /> Nuevo personaje
+                    </button>
+                    <button type="button" disabled title="Próximamente"><FolderOpen size={14} /> Abrir</button>
+                    <button type="button" disabled title="Próximamente"><Upload size={14} /> Importar</button>
+                    <input className="cf-char-toolbar__search" placeholder="Buscar personaje, etiqueta…" readOnly tabIndex={-1} aria-hidden="true" />
+                </div>
+            )}
+
             <header className="char-workshop__head">
                 <h2 className="char-workshop__title">Personajes</h2>
                 <p className="char-workshop__sub">
@@ -443,6 +504,15 @@ export function CharactersWorkshop({
                         </EmptyState>
                     ) : (
                         <div className="char-lib-grid">
+                            <button
+                                type="button"
+                                className="cf-char-create-tile"
+                                onClick={() => { setMain("create"); onNavigateView?.("char_create"); }}
+                            >
+                                <span className="cf-char-create-tile__icon"><Plus size={22} strokeWidth={1.5} /></span>
+                                <span className="cf-char-create-tile__title">Nuevo personaje</span>
+                                <span className="cf-char-create-tile__sub">Sube referencias, etiqueta y entrena un LoRA propio.</span>
+                            </button>
                             {list.map((c) => (
                                 <button
                                     key={c.id}
@@ -456,13 +526,21 @@ export function CharactersWorkshop({
                                     }}
                                 >
                                     <div className="char-card__photos">
-                                        {(c.image_urls || []).slice(0, 3).map((u, i) => (
-                                            <img key={i} src={absUrl(u)} alt="" className="char-card__photo" />
-                                        ))}
+                                        {(c.image_urls || []).length > 0 ? (
+                                            <img src={absUrl(c.image_urls[0])} alt="" className="char-card__photo" />
+                                        ) : (
+                                            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%" }}>
+                                                <Users size={32} style={{ color: "hsl(var(--lov-muted))" }} />
+                                            </div>
+                                        )}
+                                        {c.status === "lora_listo" && (
+                                            <span style={{ position: "absolute", top: 8, left: 8, display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 8px", borderRadius: 999, background: "hsl(var(--lov-bg) / 0.7)", fontSize: 10, color: "hsl(var(--lov-accent))" }}>
+                                                <Sparkles size={11} /> LoRA
+                                            </span>
+                                        )}
                                     </div>
                                     <div className="char-card__name">{c.name}</div>
-                                    <div className="char-card__sub">{STATUS_LABEL[c.status] || c.status}</div>
-                                    <div className="char-card__sub text-xs">{c.trigger_word}</div>
+                                    <div className="char-card__sub">{STATUS_LABEL[c.status] || c.status} · {(c.image_urls || []).length} refs</div>
                                 </button>
                             ))}
                         </div>
