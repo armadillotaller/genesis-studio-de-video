@@ -62,16 +62,6 @@ export const LOVABLE_STUBS = {
         lovablePath: "/assets",
         recommendedViewId: "gallery",
     },
-    stub_queue: {
-        eyebrow: "Sistema · Cola",
-        title: "Cola de motores",
-        titleEm: "motores",
-        sub: "Monitoriza trabajos FLUX, WAN, ComfyUI y entrenamientos en un solo panel. UI preview.",
-        hero: "/assets/effects/effects/effect_filmgrain.jpg",
-        lovablePath: "/queue",
-        recommendedViewId: "gallery",
-        recommendedViewLabel: "Abrir historial de trabajos",
-    },
     stub_settings: {
         eyebrow: "Sistema · Ajustes",
         title: "Ajustes",

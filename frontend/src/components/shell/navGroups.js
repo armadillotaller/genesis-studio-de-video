@@ -40,7 +40,7 @@ export const NAV_EQUIVALENCE = [
     { block: "Biblioteca",  viewId: "gallery",          lovablePath: "/gallery",       label: "Historial",          icon: History },
     { block: "Biblioteca",  viewId: "stub_assets",        lovablePath: "/assets",        label: "Activos",            icon: FolderOpen, mock: true, stub: true },
     { block: "Biblioteca",  viewId: "marketplace",        lovablePath: "/marketplace",   label: "LoRAs / Marketplace", icon: Sparkles },
-    { block: "Sistema",     viewId: "stub_queue",         lovablePath: "/queue",         label: "Cola de motores",    icon: Layers, mock: true, stub: true },
+    { block: "Sistema",     viewId: "queue",              lovablePath: "/queue",         label: "Cola de motores",    icon: Layers },
     { block: "Sistema",     viewId: "stub_settings",      lovablePath: "/settings",      label: "Ajustes",            icon: Settings2, mock: true, stub: true },
     { block: "Sistema",     viewId: "stub_appearance",    lovablePath: "/appearance",    label: "Apariencia",         icon: SlidersHorizontal, mock: true, stub: true },
     { block: "Sistema",     viewId: "academia",           lovablePath: "/academia",      label: "Academia",           icon: GraduationCap },
