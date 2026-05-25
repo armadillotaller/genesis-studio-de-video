@@ -125,15 +125,6 @@ export const LOVABLE_STUBS = {
         lovablePath: "/assets",
         recommendedViewId: "gallery",
     },
-    stub_marketplace: {
-        eyebrow: "Biblioteca · Marketplace",
-        title: "LoRAs / Marketplace",
-        titleEm: "marketplace",
-        sub: "Descubre e instala estilos entrenados y packs de identidad. Marketplace en diseño — sin catálogo ni instalación activa aún.",
-        hero: "/assets/characters/characters/example_training.jpg",
-        lovablePath: "/marketplace",
-        futureModule: true,
-    },
     stub_queue: {
         eyebrow: "Sistema · Cola",
         title: "Cola de motores",

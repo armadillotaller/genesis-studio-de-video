@@ -14,6 +14,7 @@ import NarrativePromptDirectorPanel from "./components/NarrativePromptDirectorPa
 import CharactersWorkshop from "./components/CharacterPanel";
 import TrainingPanel from "./components/TrainingPanel";
 import ArtistStylePanel from "./components/ArtistStylePanel";
+import LoraMarketplace from "./components/LoraMarketplace";
 import AssistantTripleMenu from "./components/assistant/AssistantTripleMenu";
 import StudioShell from "./components/shell/StudioShell";
 import StudioTopbar from "./components/shell/StudioTopbar";
@@ -845,6 +846,15 @@ export default function App() {
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
                                 <ArtistStylePanel onError={setApiError} engineStatus={engineStatus} />
+                            </section>
+                        )}
+
+                        {view === "marketplace" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-marketplace-shell">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <LoraMarketplace mode="page" />
                             </section>
                         )}
 

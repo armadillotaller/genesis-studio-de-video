@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { api } from "../lib/api";
 import {
-    X, Search, Download, ExternalLink, Star, ChevronDown,
-    CheckCircle, AlertCircle, Loader, RefreshCw
+    X, Search, Download, ExternalLink,
+    CheckCircle, AlertCircle, Loader, RefreshCw,
 } from "lucide-react";
+import "./marketplace-lovable.css";
 
 const SOURCES = [
     { id: "civitai", label: "CivitAI", color: "#60a5fa" },
@@ -27,7 +28,6 @@ function ModelCard({ item, onDownload, downloading, downloadState }) {
             className="rounded-lg overflow-hidden flex flex-col"
             style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
         >
-            {/* Preview */}
             <div className="relative" style={{ height: 140, background: "#111" }}>
                 {item.preview_url && !imgError ? (
                     <img
@@ -54,7 +54,6 @@ function ModelCard({ item, onDownload, downloading, downloadState }) {
                 </span>
             </div>
 
-            {/* Info */}
             <div className="p-2 flex flex-col gap-1 flex-1">
                 <p className="text-xs font-semibold leading-tight line-clamp-2">{item.name}</p>
 
@@ -70,7 +69,6 @@ function ModelCard({ item, onDownload, downloading, downloadState }) {
                     {item.size_mb > 0 && <span>{item.size_mb} MB</span>}
                 </div>
 
-                {/* Acciones */}
                 <div className="flex items-center gap-1 mt-1">
                     {item.civitai_url && (
                         <a href={item.civitai_url} target="_blank" rel="noopener noreferrer"
@@ -125,7 +123,12 @@ function ModelCard({ item, onDownload, downloading, downloadState }) {
     );
 }
 
-export default function LoraMarketplace({ onClose }) {
+/**
+ * @param {"modal"|"page"} mode — modal (ModelPicker) o pantalla completa del estudio
+ * @param {() => void} [onClose] — solo modal
+ */
+export default function LoraMarketplace({ mode = "modal", onClose }) {
+    const isPage = mode === "page";
     const [source, setSource] = useState("civitai");
     const [query, setQuery] = useState("");
     const [nsfw, setNsfw] = useState(false);
@@ -133,7 +136,6 @@ export default function LoraMarketplace({ onClose }) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [page, setPage] = useState(1);
-    const [cursor, setCursor] = useState("");
     const [nextCursor, setNextCursor] = useState("");
     const [total, setTotal] = useState(0);
     const [downloadingId, setDownloadingId] = useState(null);
@@ -155,7 +157,8 @@ export default function LoraMarketplace({ onClose }) {
             setPage(p);
             setNextCursor(r.data.nextCursor || "");
         } catch (e) {
-            setError(e?.response?.data?.detail || e.message || "Error de red");
+            setResults([]);
+            setError(e?.response?.data?.detail || e.message || "No se pudo conectar con el marketplace. Comprueba el backend.");
         } finally {
             setLoading(false);
         }
@@ -183,163 +186,180 @@ export default function LoraMarketplace({ onClose }) {
         }
     };
 
+    const panel = (
+        <div
+            className={`cf-marketplace-panel${isPage ? "" : " cf-marketplace-panel--modal"}`}
+            style={isPage ? undefined : { background: "var(--surface)", border: "1px solid var(--border)" }}
+        >
+            <div className="cf-marketplace-panel__head">
+                <div className="flex items-center gap-3 flex-wrap">
+                    <span className="font-bold text-sm">
+                        {isPage ? "Buscar en CivitAI / HuggingFace" : "Explorar & Descargar LoRAs"}
+                    </span>
+                    <div className="flex items-center gap-1 rounded-lg p-0.5" style={{ background: "var(--surface-2)" }}>
+                        {SOURCES.map(s => (
+                            <button
+                                key={s.id}
+                                type="button"
+                                onClick={() => { setSource(s.id); setResults([]); setError(""); }}
+                                className="text-xs px-3 py-1 rounded-md font-medium transition-all"
+                                style={{
+                                    background: source === s.id ? "var(--surface-3)" : "transparent",
+                                    color: source === s.id ? s.color : "var(--text-muted)",
+                                }}
+                            >
+                                {s.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+                {!isPage && onClose && (
+                    <button type="button" onClick={onClose} className="opacity-60 hover:opacity-100" aria-label="Cerrar">
+                        <X size={16} />
+                    </button>
+                )}
+            </div>
+
+            <div className="cf-marketplace-panel__toolbar">
+                <div className="relative flex-1">
+                    <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 opacity-40" />
+                    <input
+                        ref={searchRef}
+                        className="input pl-8 text-sm w-full"
+                        placeholder={`Buscar LoRAs en ${source === "civitai" ? "CivitAI" : "HuggingFace"}…`}
+                        value={query}
+                        onChange={e => setQuery(e.target.value)}
+                        onKeyDown={e => e.key === "Enter" && doSearch(1)}
+                        autoFocus={!isPage}
+                        data-testid="marketplace-search-input"
+                    />
+                </div>
+                {source === "civitai" && (
+                    <label className="flex items-center gap-1.5 text-xs cursor-pointer whitespace-nowrap select-none">
+                        <input
+                            type="checkbox"
+                            checked={nsfw}
+                            onChange={e => setNsfw(e.target.checked)}
+                            className="cursor-pointer"
+                        />
+                        <span style={{ color: nsfw ? "#fca5a5" : "var(--text-muted)" }}>Incluir NSFW</span>
+                    </label>
+                )}
+                <button
+                    type="button"
+                    onClick={() => doSearch(1)}
+                    disabled={loading}
+                    className="btn btn-primary text-xs px-3 py-1.5 flex items-center gap-1 shrink-0"
+                    data-testid="marketplace-search-btn"
+                >
+                    {loading ? <Loader size={11} className="animate-spin" /> : <Search size={11} />}
+                    Buscar
+                </button>
+            </div>
+
+            <div className="cf-marketplace-panel__body">
+                {error && (
+                    <div className="flex items-center gap-2 p-3 rounded-lg mb-3 text-sm"
+                        style={{ background: "#7f1d1d30", color: "#fca5a5", border: "1px solid #7f1d1d" }}
+                        data-testid="marketplace-error"
+                    >
+                        <AlertCircle size={14} />
+                        {error}
+                        <button type="button" onClick={() => doSearch(1)} className="ml-auto" aria-label="Reintentar">
+                            <RefreshCw size={12} />
+                        </button>
+                    </div>
+                )}
+
+                {loading && results.length === 0 ? (
+                    <div className="flex items-center justify-center py-16 gap-3" style={{ color: "var(--text-muted)" }}>
+                        <Loader size={20} className="animate-spin" />
+                        <span className="text-sm">Buscando en {source === "civitai" ? "CivitAI" : "HuggingFace"}…</span>
+                    </div>
+                ) : results.length === 0 && !error ? (
+                    <div className="flex flex-col items-center justify-center py-16 gap-2" style={{ color: "var(--text-muted)" }}
+                        data-testid="marketplace-empty"
+                    >
+                        <Search size={28} className="opacity-30" />
+                        <p className="text-sm">Escribe algo y pulsa Buscar</p>
+                        <p className="text-xs opacity-60">p.ej: &quot;portrait&quot;, &quot;anime style&quot;, &quot;realistic skin&quot;…</p>
+                    </div>
+                ) : (
+                    <>
+                        {total > 0 && (
+                            <p className="text-xs mb-3" style={{ color: "var(--text-muted)" }}>
+                                {total.toLocaleString()} resultados · página {page}
+                                {loading && <Loader size={10} className="inline ml-1 animate-spin" />}
+                            </p>
+                        )}
+                        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))" }}>
+                            {results.map(item => (
+                                <ModelCard
+                                    key={`${item.source}-${item.id}`}
+                                    item={item}
+                                    onDownload={handleDownload}
+                                    downloading={downloadingId === item.id}
+                                    downloadState={downloadStates[item.id]}
+                                />
+                            ))}
+                        </div>
+
+                        {(nextCursor || (results.length === 20 && source !== "civitai")) && (
+                            <div className="flex justify-center gap-2 mt-4">
+                                {page > 1 && source !== "civitai" && (
+                                    <button type="button"
+                                        onClick={() => doSearch(page - 1)}
+                                        className="btn text-xs px-3 py-1.5"
+                                        style={{ background: "var(--surface-2)" }}
+                                    >
+                                        ← Anterior
+                                    </button>
+                                )}
+                                {(nextCursor || results.length === 20) && (
+                                    <button type="button"
+                                        onClick={() => doSearch(page + 1, nextCursor)}
+                                        className="btn text-xs px-3 py-1.5"
+                                        style={{ background: "var(--surface-2)" }}
+                                    >
+                                        Siguiente →
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                    </>
+                )}
+            </div>
+
+            <div className="cf-marketplace-panel__foot">
+                Las LoRAs descargadas se guardan en tu carpeta de ComfyUI y aparecen en el picker de generación.
+            </div>
+        </div>
+    );
+
+    if (isPage) {
+        return (
+            <div className="cf-marketplace-lov" data-testid="page-marketplace">
+                <section className="cf-marketplace-hero">
+                    <p className="cf-marketplace-hero__eyebrow">Biblioteca · LoRAs</p>
+                    <h1 className="cf-marketplace-hero__title">Explora e instala LoRAs compatibles</h1>
+                    <p className="cf-marketplace-hero__sub">
+                        Busca en CivitAI y HuggingFace, descarga adaptadores compatibles con ComfyUI y úsalos en Crear Fotografía o Entrenar LoRA.
+                        No es una tienda cerrada: depende de fuentes externas y de tu configuración local.
+                    </p>
+                </section>
+                {panel}
+            </div>
+        );
+    }
+
     return (
         <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4"
             style={{ background: "rgba(0,0,0,0.75)" }}
-            onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+            onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
+            data-testid="lora-marketplace-modal"
         >
-            <div
-                className="w-full rounded-xl flex flex-col shadow-2xl"
-                style={{
-                    maxWidth: 900,
-                    maxHeight: "90vh",
-                    background: "var(--surface)",
-                    border: "1px solid var(--border)",
-                }}
-            >
-                {/* Header */}
-                <div className="flex items-center justify-between px-4 py-3 shrink-0"
-                    style={{ borderBottom: "1px solid var(--border)" }}>
-                    <div className="flex items-center gap-3">
-                        <span className="font-bold text-sm">Explorar & Descargar LoRAs</span>
-                        {/* Tabs de fuente */}
-                        <div className="flex items-center gap-1 rounded-lg p-0.5" style={{ background: "var(--surface-2)" }}>
-                            {SOURCES.map(s => (
-                                <button
-                                    key={s.id}
-                                    type="button"
-                                    onClick={() => { setSource(s.id); setResults([]); setError(""); }}
-                                    className="text-xs px-3 py-1 rounded-md font-medium transition-all"
-                                    style={{
-                                        background: source === s.id ? "var(--surface-3)" : "transparent",
-                                        color: source === s.id ? s.color : "var(--text-muted)",
-                                    }}
-                                >
-                                    {s.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                    <button type="button" onClick={onClose} className="opacity-60 hover:opacity-100">
-                        <X size={16} />
-                    </button>
-                </div>
-
-                {/* Barra de búsqueda */}
-                <div className="px-4 py-2 flex items-center gap-2 shrink-0"
-                    style={{ borderBottom: "1px solid var(--border)", background: "var(--surface-2)" }}>
-                    <div className="relative flex-1">
-                        <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 opacity-40" />
-                        <input
-                            ref={searchRef}
-                            className="input pl-8 text-sm w-full"
-                            placeholder={`Buscar LoRAs en ${source === "civitai" ? "CivitAI" : "HuggingFace"}…`}
-                            value={query}
-                            onChange={e => setQuery(e.target.value)}
-                            onKeyDown={e => e.key === "Enter" && doSearch(1)}
-                            autoFocus
-                        />
-                    </div>
-                    {source === "civitai" && (
-                        <label className="flex items-center gap-1.5 text-xs cursor-pointer whitespace-nowrap select-none">
-                            <input
-                                type="checkbox"
-                                checked={nsfw}
-                                onChange={e => setNsfw(e.target.checked)}
-                                className="cursor-pointer"
-                            />
-                            <span style={{ color: nsfw ? "#fca5a5" : "var(--text-muted)" }}>Incluir NSFW</span>
-                        </label>
-                    )}
-                    <button
-                        type="button"
-                        onClick={() => doSearch(1)}
-                        disabled={loading}
-                        className="btn btn-primary text-xs px-3 py-1.5 flex items-center gap-1 shrink-0"
-                    >
-                        {loading ? <Loader size={11} className="animate-spin" /> : <Search size={11} />}
-                        Buscar
-                    </button>
-                </div>
-
-                {/* Resultados */}
-                <div className="flex-1 overflow-y-auto p-4">
-                    {error && (
-                        <div className="flex items-center gap-2 p-3 rounded-lg mb-3 text-sm"
-                            style={{ background: "#7f1d1d30", color: "#fca5a5", border: "1px solid #7f1d1d" }}>
-                            <AlertCircle size={14} />
-                            {error}
-                            <button type="button" onClick={() => doSearch(1)} className="ml-auto">
-                                <RefreshCw size={12} />
-                            </button>
-                        </div>
-                    )}
-
-                    {loading && results.length === 0 ? (
-                        <div className="flex items-center justify-center py-16 gap-3" style={{ color: "var(--text-muted)" }}>
-                            <Loader size={20} className="animate-spin" />
-                            <span className="text-sm">Buscando en {source === "civitai" ? "CivitAI" : "HuggingFace"}…</span>
-                        </div>
-                    ) : results.length === 0 && !error ? (
-                        <div className="flex flex-col items-center justify-center py-16 gap-2" style={{ color: "var(--text-muted)" }}>
-                            <Search size={28} className="opacity-30" />
-                            <p className="text-sm">Escribe algo y pulsa Buscar</p>
-                            <p className="text-xs opacity-60">p.ej: "portrait", "anime style", "realistic skin", "futanari"…</p>
-                        </div>
-                    ) : (
-                        <>
-                            {total > 0 && (
-                                <p className="text-xs mb-3" style={{ color: "var(--text-muted)" }}>
-                                    {total.toLocaleString()} resultados · página {page}
-                                    {loading && <Loader size={10} className="inline ml-1 animate-spin" />}
-                                </p>
-                            )}
-                            <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))" }}>
-                                {results.map(item => (
-                                    <ModelCard
-                                        key={`${item.source}-${item.id}`}
-                                        item={item}
-                                        onDownload={handleDownload}
-                                        downloading={downloadingId === item.id}
-                                        downloadState={downloadStates[item.id]}
-                                    />
-                                ))}
-                            </div>
-
-                            {/* Paginación */}
-                            {(nextCursor || (results.length === 20 && source !== "civitai")) && (
-                                <div className="flex justify-center gap-2 mt-4">
-                                    {page > 1 && source !== "civitai" && (
-                                        <button type="button"
-                                            onClick={() => doSearch(page - 1)}
-                                            className="btn text-xs px-3 py-1.5"
-                                            style={{ background: "var(--surface-2)" }}
-                                        >
-                                            ← Anterior
-                                        </button>
-                                    )}
-                                    {(nextCursor || results.length === 20) && (
-                                        <button type="button"
-                                            onClick={() => doSearch(page + 1, nextCursor)}
-                                            className="btn text-xs px-3 py-1.5"
-                                            style={{ background: "var(--surface-2)" }}
-                                        >
-                                            Siguiente →
-                                        </button>
-                                    )}
-                                </div>
-                            )}
-                        </>
-                    )}
-                </div>
-
-                {/* Footer info */}
-                <div className="px-4 py-2 text-[10px] shrink-0 flex items-center gap-2"
-                    style={{ borderTop: "1px solid var(--border)", color: "var(--text-muted)" }}>
-                    <span>Las LoRAs descargadas se guardan en tu carpeta de LoRAs de ComfyUI y aparecen automáticamente en el picker.</span>
-                </div>
-            </div>
+            {panel}
         </div>
     );
 }
