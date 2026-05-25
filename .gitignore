@@ -79,6 +79,16 @@ backend/data/loras/library/**/*.onnx
 backend/static/videos/*
 !backend/static/videos/.gitkeep
 
+# Handoff Lovable local (referencia externa; no versionar)
+DESIGN_HANDOFF_LOVABLE/
+
+# Scripts locales frontend (backups / QA; no productivos)
+frontend/scripts/
+
+# Uploads generados en runtime (servidos como /static/uploads/…)
+backend/static/uploads/*
+!backend/static/uploads/.gitkeep
+
 # Archive files and large assets
 **/*.zip
 **/*.tar.gz
