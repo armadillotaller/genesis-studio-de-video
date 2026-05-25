@@ -127,6 +127,15 @@
     font-family: inherit;
 }
 
+.cf-stub-btn-primary--link {
+    cursor: pointer;
+    opacity: 1;
+}
+
+.cf-stub-btn-primary--link:hover {
+    filter: brightness(1.06);
+}
+
 .cf-stub-btn-ghost {
     display: inline-flex;
     align-items: center;

@@ -1,4 +1,4 @@
-import { ArrowLeft, Clock, Settings2, Sparkles } from "lucide-react";
+import { ArrowLeft, Clock, ExternalLink, Settings2, Sparkles } from "lucide-react";
 import { getStubConfig } from "../lib/lovableStubRegistry";
 import { HOME_VIEW } from "../lib/navigation";
 import "./stub-lovable.css";
@@ -45,9 +45,21 @@ export default function LovableStubPanel({ stubId, onNavigate, onOpenEngineSetti
                             <Clock size={12} /> UI preview · motor pendiente
                         </span>
                         <div className="cf-stub-links">
-                            <button type="button" className="cf-stub-btn-primary" disabled title="Motor pendiente">
-                                <Sparkles size={13} /> Generar
-                            </button>
+                            {cfg.recommendedViewId ? (
+                                <button
+                                    type="button"
+                                    className="cf-stub-btn-primary cf-stub-btn-primary--link"
+                                    onClick={() => onNavigate?.(cfg.recommendedViewId)}
+                                    data-testid="stub-open-recommended-view"
+                                    data-redirect-to={cfg.recommendedViewId}
+                                >
+                                    <ExternalLink size={13} /> Abrir herramienta disponible
+                                </button>
+                            ) : (
+                                <button type="button" className="cf-stub-btn-primary" disabled title="Motor pendiente">
+                                    <Sparkles size={13} /> Generar
+                                </button>
+                            )}
                             <button
                                 type="button"
                                 className="cf-stub-btn-ghost"
