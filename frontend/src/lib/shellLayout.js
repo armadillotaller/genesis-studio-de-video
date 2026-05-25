@@ -8,7 +8,7 @@ const NO_ASIDE = new Set([
     "artist_styles",
     "training",
     "stub_soul_portrait",
-    "stub_oneiric",
+    "oneiric",
     "stub_focus_stacking",
     "stub_ref_colecciones",
     "stub_ref_movimientos",

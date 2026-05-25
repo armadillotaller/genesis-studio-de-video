@@ -17,15 +17,6 @@ export const LOVABLE_STUBS = {
         recommendedViewId: "foto",
         recommendedViewLabel: "Usar Crear Fotografía como base de retrato",
     },
-    stub_oneiric: {
-        eyebrow: "Crear · Onírico",
-        title: "Modo onírico",
-        titleEm: "onírico",
-        sub: "Escenas poéticas, simbolismo visual y atmósferas de ensueño. Vista de diseño — el modo onírico llegará con motor dedicado.",
-        hero: "/assets/ui-references/ui-references/illus_indigo_wash.jpg",
-        lovablePath: "/oneiric",
-        futureModule: true,
-    },
     stub_focus_stacking: {
         eyebrow: "Laboratorio · Focus Stacking",
         title: "Focus stacking",
