@@ -73,6 +73,8 @@ export default function ImageLabPanel({
     initialEffectId = null,
     initialIllustrationStyleId = "",
     initialIllustrationStyleNonce = 0,
+    initialFluxPrompt = "",
+    initialFluxPromptNonce = 0,
     initialTab = null,
     engineStatus,
     onError,
@@ -145,6 +147,13 @@ export default function ImageLabPanel({
             setTab("flux");
         }
     }, [initialIllustrationStyleId, initialIllustrationStyleNonce]);
+
+    useEffect(() => {
+        if (initialFluxPromptNonce && initialFluxPrompt) {
+            setFluxPrompt(initialFluxPrompt);
+            setTab("flux");
+        }
+    }, [initialFluxPrompt, initialFluxPromptNonce]);
 
     useEffect(() => {
         let cancelled = false;

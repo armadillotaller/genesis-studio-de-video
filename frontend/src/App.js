@@ -19,6 +19,7 @@ import ExportStudioPanel from "./components/ExportStudioPanel";
 import AcademiaHubPanel from "./components/AcademiaHubPanel";
 import BooksHubPanel from "./components/BooksHubPanel";
 import ProjectsHubPanel from "./components/ProjectsHubPanel";
+import OneiricHubPanel from "./components/OneiricHubPanel";
 import AssistantTripleMenu from "./components/assistant/AssistantTripleMenu";
 import StudioShell from "./components/shell/StudioShell";
 import StudioTopbar from "./components/shell/StudioTopbar";
@@ -262,6 +263,7 @@ export default function App() {
     const [charactersTab, setCharactersTab] = useState("char_lib");
     const [imageLabEffectId, setImageLabEffectId] = useState(null);
     const [illusStylePrefill, setIllusStylePrefill] = useState({ id: "", nonce: 0 });
+    const [fluxPromptPrefill, setFluxPromptPrefill] = useState({ text: "", nonce: 0 });
     const [previewMediaError, setPreviewMediaError] = useState(false);
     const pollRef = useRef(null);
     const localVideoPathWarnedRef = useRef(null);
@@ -287,6 +289,12 @@ export default function App() {
     const openCharacters = useCallback((tab = "char_lib") => {
         setCharactersTab(tab);
         setView("characters");
+    }, []);
+
+    const openOneiricFlux = useCallback(({ styleId = "", prompt = "" } = {}) => {
+        setIllusStylePrefill({ id: styleId, nonce: Date.now() });
+        setFluxPromptPrefill({ text: prompt, nonce: Date.now() });
+        setView("img_gen");
     }, []);
 
     const handleWorkshopNav = useCallback((navId) => {
@@ -644,6 +652,8 @@ export default function App() {
                                             submitting={submitting}
                                             initialIllustrationStyleId={illusStylePrefill.id}
                                             initialIllustrationStyleNonce={illusStylePrefill.nonce}
+                                            initialFluxPrompt={fluxPromptPrefill.text}
+                                            initialFluxPromptNonce={fluxPromptPrefill.nonce}
                                         />
                                         <p className="g2-muted-sm page--tool__note">
                                             <button type="button" className="g2-link" onClick={() => setView("narrative_prompt")}>
@@ -904,6 +914,15 @@ export default function App() {
                                 <ProjectsHubPanel
                                     onNavigate={id => (id === "characters" ? openCharacters("char_lib") : setView(id))}
                                 />
+                            </section>
+                        )}
+
+                        {view === "oneiric" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-oneiric-shell">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <OneiricHubPanel onOpenFlux={openOneiricFlux} />
                             </section>
                         )}
 

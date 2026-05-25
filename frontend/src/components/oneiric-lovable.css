@@ -1,0 +1,131 @@
+/* Onírico — preset-pack sobre FLUX (shell Lovable) */
+
+.cf-oneiric-lov {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.cf-oneiric-hero {
+    border-radius: 18px;
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+    background:
+        radial-gradient(90% 80% at 100% 0%, hsl(var(--lov-accent) / 0.12), transparent 55%),
+        hsl(var(--lov-panel));
+    padding: 1.25rem 1.35rem;
+}
+
+.cf-oneiric-hero__eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+    margin-bottom: 0.35rem;
+}
+
+.cf-oneiric-hero__title {
+    font-size: 1.35rem;
+    font-weight: 650;
+    color: hsl(var(--lov-text));
+    margin: 0 0 0.4rem;
+}
+
+.cf-oneiric-hero__sub {
+    font-size: 13px;
+    line-height: 1.55;
+    color: hsl(var(--lov-muted));
+    margin: 0 0 0.85rem;
+    max-width: 44rem;
+}
+
+.cf-oneiric-hero__note {
+    font-size: 12px;
+    line-height: 1.5;
+    color: hsl(var(--lov-muted));
+    margin: 0 0 1rem;
+    max-width: 44rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 10px;
+    border: 1px dashed hsl(var(--lov-border) / 0.55);
+    background: hsl(var(--lov-elev) / 0.25);
+}
+
+.cf-oneiric-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.55rem 0.95rem;
+    border-radius: 12px;
+    border: 1px solid hsl(var(--lov-accent) / 0.45);
+    background: hsl(var(--lov-accent) / 0.12);
+    color: hsl(var(--lov-text));
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.cf-oneiric-cta:hover {
+    background: hsl(var(--lov-accent) / 0.2);
+    border-color: hsl(var(--lov-accent) / 0.55);
+}
+
+.cf-oneiric-section__title {
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+    margin: 0 0 0.65rem;
+}
+
+.cf-oneiric-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 0.65rem;
+}
+
+.cf-oneiric-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.45rem;
+    padding: 0.85rem 0.95rem;
+    border-radius: 14px;
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+    background: hsl(var(--lov-panel));
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.cf-oneiric-card:hover {
+    border-color: hsl(var(--lov-accent) / 0.35);
+    background: hsl(var(--lov-elev) / 0.35);
+}
+
+.cf-oneiric-card__title {
+    font-size: 14px;
+    font-weight: 620;
+    color: hsl(var(--lov-text));
+    margin: 0;
+}
+
+.cf-oneiric-card__desc {
+    font-size: 12px;
+    line-height: 1.45;
+    color: hsl(var(--lov-muted));
+    margin: 0;
+}
+
+.cf-oneiric-card__action {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-accent));
+    margin-top: auto;
+}

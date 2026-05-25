@@ -13,7 +13,7 @@ export const NAV_EQUIVALENCE = [
     { block: "Crear",       viewId: "home",             lovablePath: "/",              label: "Inicio",             icon: Home },
     { block: "Crear",       viewId: "foto",             lovablePath: "/foto",          label: "Crear Fotografía",   icon: Aperture },
     { block: "Crear",       viewId: "stub_soul_portrait", lovablePath: "/soul-portrait", label: "Retrato con alma",   icon: Sparkles, mock: true, stub: true },
-    { block: "Crear",       viewId: "stub_oneiric",       lovablePath: "/oneiric",       label: "Onírico",            icon: Wand2, mock: true, stub: true },
+    { block: "Crear",       viewId: "oneiric",            lovablePath: "/oneiric",       label: "Onírico",            icon: Wand2 },
     { block: "Crear",       viewId: "i2v",              lovablePath: "/i2v",           label: "Imagen → Vídeo",     icon: Video },
     { block: "Crear",       viewId: "t2v",              lovablePath: "/t2v",           label: "Texto → Vídeo",      icon: Sparkles },
     { block: "Crear",       viewId: "extend",           lovablePath: "/extend",        label: "Extender clip",      icon: Film },
