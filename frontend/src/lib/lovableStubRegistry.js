@@ -142,15 +142,6 @@ export const LOVABLE_STUBS = {
         hero: "/assets/ui-references/ui-references/illus_cyanotype.jpg",
         lovablePath: "/appearance",
     },
-    stub_academia: {
-        eyebrow: "Sistema · Academia",
-        title: "Academia",
-        titleEm: "academia",
-        sub: "Tutoriales, flujos recomendados y buenas prácticas del estudio. Academia en preparación — contenido y guías llegarán más adelante.",
-        hero: "/assets/ui-references/ui-references/illus_pencil.jpg",
-        lovablePath: "/academia",
-        futureModule: true,
-    },
 };
 
 export function isStubView(view) {

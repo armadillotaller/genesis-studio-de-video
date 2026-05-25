@@ -22,6 +22,7 @@ export const VIEW_PARENT = {
     artist_styles: HOME_VIEW,
     marketplace: HOME_VIEW,
     export_studio: HOME_VIEW,
+    academia: HOME_VIEW,
 };
 
 [
@@ -29,7 +30,7 @@ export const VIEW_PARENT = {
     "stub_ref_colecciones", "stub_ref_movimientos", "stub_continuidad",
     "stub_projects", "stub_story_bible", "stub_review", "stub_books",
     "stub_craft_library", "stub_assets",
-    "stub_queue", "stub_settings", "stub_appearance", "stub_academia",
+    "stub_queue", "stub_settings", "stub_appearance",
 ].forEach((id) => { VIEW_PARENT[id] = HOME_VIEW; });
 
 export function parentViewFor(current) {
