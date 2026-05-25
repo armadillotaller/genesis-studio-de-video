@@ -22,6 +22,12 @@ import ProjectsHubPanel from "./components/ProjectsHubPanel";
 import OneiricHubPanel from "./components/OneiricHubPanel";
 import CollectionsHubPanel from "./components/CollectionsHubPanel";
 import MovementsHubPanel from "./components/MovementsHubPanel";
+import ContinuityPanel from "./components/ContinuityPanel";
+import {
+    buildContinuityGuideText,
+    setSelectedContinuityProfileId,
+} from "./lib/continuityStore";
+import "./components/continuity-lovable.css";
 import AssistantTripleMenu from "./components/assistant/AssistantTripleMenu";
 import StudioShell from "./components/shell/StudioShell";
 import StudioTopbar from "./components/shell/StudioTopbar";
@@ -51,6 +57,22 @@ import { isStubView } from "./lib/lovableStubRegistry";
 import { shouldShowPreviewRail } from "./lib/shellLayout";
 
 const ILLUSTRATION_ICONS = { Landmark, Scroll, BookOpen, Layers, PenLine };
+
+function ContinuityGuideBanner({ guide, onDismiss, onCopy }) {
+    if (!guide?.text) return null;
+    return (
+        <div className="cf-continuity-banner" data-testid="continuity-guide-banner">
+            <div className="cf-continuity-banner__body">
+                <p className="cf-continuity-banner__label">Guía de continuidad · {guide.name}</p>
+                <p className="cf-continuity-banner__text">{guide.text}</p>
+            </div>
+            <div className="cf-continuity-banner__actions">
+                <button type="button" className="cf-continuity-btn" onClick={onCopy}>Copiar</button>
+                <button type="button" className="cf-continuity-btn" onClick={onDismiss}>Cerrar</button>
+            </div>
+        </div>
+    );
+}
 
 /* ══════════════════════════════════════════════════════════
    Datos de UI (nav, módulos del ecosistema, presets, efectos)
@@ -266,6 +288,7 @@ export default function App() {
     const [imageLabEffectId, setImageLabEffectId] = useState(null);
     const [illusStylePrefill, setIllusStylePrefill] = useState({ id: "", nonce: 0 });
     const [fluxPromptPrefill, setFluxPromptPrefill] = useState({ text: "", nonce: 0 });
+    const [continuityGuide, setContinuityGuide] = useState(null);
     const [previewMediaError, setPreviewMediaError] = useState(false);
     const pollRef = useRef(null);
     const localVideoPathWarnedRef = useRef(null);
@@ -298,6 +321,24 @@ export default function App() {
         setFluxPromptPrefill({ text: prompt, nonce: Date.now() });
         setView("img_gen");
     }, []);
+
+    const applyContinuityToMotor = useCallback((targetView, profile) => {
+        if (!profile) return;
+        setSelectedContinuityProfileId(profile.id);
+        const guide = buildContinuityGuideText(profile);
+        if (targetView === "extend" && guide) {
+            setPromptPrefill({ text: guide, nonce: Date.now() });
+        }
+        setContinuityGuide(guide ? { name: profile.name, text: guide, target: targetView } : null);
+        setView(targetView);
+    }, []);
+
+    const dismissContinuityGuide = useCallback(() => setContinuityGuide(null), []);
+
+    const copyContinuityGuide = useCallback(() => {
+        if (!continuityGuide?.text) return;
+        navigator.clipboard?.writeText(continuityGuide.text).catch(() => {});
+    }, [continuityGuide]);
 
     const handleWorkshopNav = useCallback((navId) => {
         if (navId === "char_create" || navId === "char_lib" || navId === "lora_train") {
@@ -332,6 +373,11 @@ export default function App() {
     useEffect(() => {
         if (view !== "effects") setImageLabEffectId(null);
     }, [view]);
+
+    useEffect(() => {
+        if (!continuityGuide) return;
+        if (view !== continuityGuide.target) setContinuityGuide(null);
+    }, [view, continuityGuide]);
 
     useEffect(() => {
         setPreviewMediaError(false);
@@ -637,11 +683,22 @@ export default function App() {
                                     />
                                 )}
                                 {view === "extend" && (
-                                    <ExtendPanel
-                                        onSubmit={p => submit("extend", p)}
-                                        submitting={submitting}
-                                        onUploadError={setApiError}
-                                    />
+                                    <>
+                                        {continuityGuide?.target === "extend" && (
+                                            <ContinuityGuideBanner
+                                                guide={continuityGuide}
+                                                onDismiss={dismissContinuityGuide}
+                                                onCopy={copyContinuityGuide}
+                                            />
+                                        )}
+                                        <ExtendPanel
+                                            onSubmit={p => submit("extend", p)}
+                                            submitting={submitting}
+                                            onUploadError={setApiError}
+                                            initialPrompt={promptPrefill.text}
+                                            initialPromptNonce={promptPrefill.nonce}
+                                        />
+                                    </>
                                 )}
                                 {view === "img_gen" && (
                                     <>
@@ -703,6 +760,13 @@ export default function App() {
                                 <div className="page--lov-panel__nav">
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
+                                {continuityGuide?.target === "foto" && (
+                                    <ContinuityGuideBanner
+                                        guide={continuityGuide}
+                                        onDismiss={dismissContinuityGuide}
+                                        onCopy={copyContinuityGuide}
+                                    />
+                                )}
                                 <div className="studio-workspace-card">
                                 <CrearFotografiaPanel
                                     onSubmit={submitPhoto}
@@ -835,6 +899,13 @@ export default function App() {
                                         </button>
                                     </div>
                                 </header>
+                                {continuityGuide?.target === "narrative_prompt" && (
+                                    <ContinuityGuideBanner
+                                        guide={continuityGuide}
+                                        onDismiss={dismissContinuityGuide}
+                                        onCopy={copyContinuityGuide}
+                                    />
+                                )}
                                 <NarrativePromptDirectorPanel
                                     onError={setApiError}
                                     onSendToImage={applyNarrativeToImage}
@@ -925,6 +996,18 @@ export default function App() {
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
                                 <OneiricHubPanel onOpenFlux={openOneiricFlux} />
+                            </section>
+                        )}
+
+                        {view === "continuity" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-continuity-shell">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <ContinuityPanel
+                                    onNavigate={setView}
+                                    onApplyToMotor={applyContinuityToMotor}
+                                />
                             </section>
                         )}
 

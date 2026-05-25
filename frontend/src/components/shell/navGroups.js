@@ -30,7 +30,7 @@ export const NAV_EQUIVALENCE = [
     { block: "Referentes",  viewId: "ref_movements",    lovablePath: "/referentes/movimientos", label: "Movimientos", icon: Layers },
     { block: "Personajes",  viewId: "characters",       lovablePath: "/characters",  label: "Personajes",         icon: Users },
     { block: "Personajes",  viewId: "training",         lovablePath: "/training",      label: "Entrenar LoRA",      icon: GraduationCap },
-    { block: "Personajes",  viewId: "stub_continuidad",   lovablePath: "/continuidad",   label: "Continuidad",        icon: Clapperboard, mock: true, stub: true },
+    { block: "Personajes",  viewId: "continuity",         lovablePath: "/continuidad",   label: "Continuidad",        icon: Clapperboard },
     { block: "Proyectos",   viewId: "projects",           lovablePath: "/projects",      label: "Proyectos",          icon: FolderOpen },
     { block: "Proyectos",   viewId: "stub_story_bible",   lovablePath: "/story-bible",   label: "Story Bible",        icon: BookOpen, mock: true, stub: true },
     { block: "Proyectos",   viewId: "stub_review",        lovablePath: "/review",        label: "Sala de revisión",   icon: PenLine, mock: true, stub: true },

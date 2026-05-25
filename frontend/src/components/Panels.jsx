@@ -837,13 +837,17 @@ export function Text2VidPanel({ onSubmit, submitting, initialPrompt = "", initia
 /* ══════════════════════════════════════════════════════════════════
    EXTENDER CLIP
    ══════════════════════════════════════════════════════════════════ */
-export function ExtendPanel({ onSubmit, submitting, onUploadError }) {
+export function ExtendPanel({ onSubmit, submitting, onUploadError, initialPrompt = "", initialPromptNonce = 0 }) {
     const [video,     setVideo]     = useState(null);
     const [uploading, setUploading] = useState(false);
     const [prompt,    setPrompt]    = useState("");
     const [seconds,   setSeconds]   = useState(3);
     const [model,     setModel]     = useState("OmniVideo");
     const fileRef = useRef();
+
+    useEffect(() => {
+        if (initialPromptNonce && initialPrompt) setPrompt(initialPrompt);
+    }, [initialPromptNonce, initialPrompt]);
 
     async function handleFile(e) {
         const f = e.target.files?.[0];
