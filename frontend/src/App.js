@@ -658,6 +658,8 @@ export default function App() {
                                     stubId={view}
                                     onNavigate={setView}
                                     onOpenEngineSettings={() => setDialogOpen(true)}
+                                    onToggleTheme={() => setTheme(t => t === "dark" ? "light" : "dark")}
+                                    theme={theme}
                                 />
                             </div>
                         )}

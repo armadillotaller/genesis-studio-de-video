@@ -1,4 +1,4 @@
-import { ArrowLeft, Clock, ExternalLink, Settings2, Sparkles } from "lucide-react";
+import { ArrowLeft, Clock, ExternalLink, Moon, Settings2, Sparkles, Sun } from "lucide-react";
 import { getStubConfig } from "../lib/lovableStubRegistry";
 import { HOME_VIEW } from "../lib/navigation";
 import "./stub-lovable.css";
@@ -9,7 +9,7 @@ const PLACEHOLDER_CARDS = [
     "/assets/ui-references/ui-references/illus_ballpoint_blue.jpg",
 ];
 
-export default function LovableStubPanel({ stubId, onNavigate, onOpenEngineSettings }) {
+export default function LovableStubPanel({ stubId, onNavigate, onOpenEngineSettings, onToggleTheme, theme }) {
     const cfg = getStubConfig(stubId);
     if (!cfg) {
         return (
@@ -53,7 +53,7 @@ export default function LovableStubPanel({ stubId, onNavigate, onOpenEngineSetti
                                     data-testid="stub-open-recommended-view"
                                     data-redirect-to={cfg.recommendedViewId}
                                 >
-                                    <ExternalLink size={13} /> Abrir herramienta disponible
+                                    <ExternalLink size={13} /> {cfg.recommendedViewLabel || "Abrir herramienta disponible"}
                                 </button>
                             ) : (
                                 <button type="button" className="cf-stub-btn-primary" disabled title="Motor pendiente">
@@ -75,6 +75,21 @@ export default function LovableStubPanel({ stubId, onNavigate, onOpenEngineSetti
                                     data-testid="stub-open-engine-settings"
                                 >
                                     <Settings2 size={13} /> Abrir configuración de motor
+                                </button>
+                            )}
+                            {stubId === "stub_appearance" && typeof onToggleTheme === "function" && (
+                                <button
+                                    type="button"
+                                    className="cf-stub-btn-ghost"
+                                    onClick={onToggleTheme}
+                                    data-testid="stub-toggle-theme"
+                                    title="Tema claro/oscuro · pantalla completa de apariencia pendiente"
+                                >
+                                    {theme === "light" ? (
+                                        <><Moon size={13} /> Cambiar a tema oscuro</>
+                                    ) : (
+                                        <><Sun size={13} /> Cambiar a tema claro</>
+                                    )}
                                 </button>
                             )}
                         </div>

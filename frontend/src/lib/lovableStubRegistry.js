@@ -130,6 +130,8 @@ export const LOVABLE_STUBS = {
         sub: "Monitoriza trabajos FLUX, WAN, ComfyUI y entrenamientos en un solo panel. UI preview.",
         hero: "/assets/effects/effects/effect_filmgrain.jpg",
         lovablePath: "/queue",
+        recommendedViewId: "gallery",
+        recommendedViewLabel: "Abrir historial de trabajos",
     },
     stub_settings: {
         eyebrow: "Sistema · Ajustes",
@@ -143,7 +145,7 @@ export const LOVABLE_STUBS = {
         eyebrow: "Sistema · Apariencia",
         title: "Apariencia",
         titleEm: "apariencia",
-        sub: "Temas, radios, glow y tipografía editorial del shell. Próximamente.",
+        sub: "Temas, radios, glow y tipografía editorial del shell. El tema claro/oscuro ya está en la barra superior; el resto sigue pendiente.",
         hero: "/assets/ui-references/ui-references/illus_cyanotype.jpg",
         lovablePath: "/appearance",
     },
