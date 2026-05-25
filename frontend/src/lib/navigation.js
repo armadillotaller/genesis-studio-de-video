@@ -23,12 +23,13 @@ export const VIEW_PARENT = {
     marketplace: HOME_VIEW,
     export_studio: HOME_VIEW,
     academia: HOME_VIEW,
+    books: HOME_VIEW,
 };
 
 [
     "stub_soul_portrait", "stub_oneiric", "stub_focus_stacking",
     "stub_ref_colecciones", "stub_ref_movimientos", "stub_continuidad",
-    "stub_projects", "stub_story_bible", "stub_review", "stub_books",
+    "stub_projects", "stub_story_bible", "stub_review",
     "stub_craft_library", "stub_assets",
     "stub_queue", "stub_settings", "stub_appearance",
 ].forEach((id) => { VIEW_PARENT[id] = HOME_VIEW; });
