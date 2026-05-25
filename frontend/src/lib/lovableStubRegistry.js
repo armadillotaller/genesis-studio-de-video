@@ -62,15 +62,6 @@ export const LOVABLE_STUBS = {
         lovablePath: "/continuidad",
         recommendedViewId: "extend",
     },
-    stub_projects: {
-        eyebrow: "Proyectos",
-        title: "Proyectos",
-        titleEm: "proyectos",
-        sub: "Organiza producciones, briefings y entregables en un solo espacio. Hub de proyectos planificado — requiere motor y modelo de datos dedicados.",
-        hero: "/assets/ui-references/ui-references/example_director.jpg",
-        lovablePath: "/projects",
-        futureModule: true,
-    },
     stub_story_bible: {
         eyebrow: "Proyectos · Story Bible",
         title: "Story Bible",

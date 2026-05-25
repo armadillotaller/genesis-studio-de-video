@@ -31,7 +31,7 @@ export const NAV_EQUIVALENCE = [
     { block: "Personajes",  viewId: "characters",       lovablePath: "/characters",  label: "Personajes",         icon: Users },
     { block: "Personajes",  viewId: "training",         lovablePath: "/training",      label: "Entrenar LoRA",      icon: GraduationCap },
     { block: "Personajes",  viewId: "stub_continuidad",   lovablePath: "/continuidad",   label: "Continuidad",        icon: Clapperboard, mock: true, stub: true },
-    { block: "Proyectos",   viewId: "stub_projects",      lovablePath: "/projects",      label: "Proyectos",          icon: FolderOpen, mock: true, stub: true },
+    { block: "Proyectos",   viewId: "projects",           lovablePath: "/projects",      label: "Proyectos",          icon: FolderOpen },
     { block: "Proyectos",   viewId: "stub_story_bible",   lovablePath: "/story-bible",   label: "Story Bible",        icon: BookOpen, mock: true, stub: true },
     { block: "Proyectos",   viewId: "stub_review",        lovablePath: "/review",        label: "Sala de revisión",   icon: PenLine, mock: true, stub: true },
     { block: "Proyectos",   viewId: "export_studio",      lovablePath: "/export",        label: "Export Studio",      icon: Layers },
@@ -79,7 +79,7 @@ export const NAV_GROUPS = [
         id: "proyectos",
         title: "Proyectos",
         icon: FolderOpen,
-        defaultViewId: "stub_projects",
+        defaultViewId: "projects",
         items: NAV_EQUIVALENCE.filter(r => r.block === "Proyectos"),
     },
     {
