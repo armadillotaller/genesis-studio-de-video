@@ -89,15 +89,6 @@ export const LOVABLE_STUBS = {
         lovablePath: "/review",
         recommendedViewId: "gallery",
     },
-    stub_books: {
-        eyebrow: "Proyectos · Libros",
-        title: "Libros ilustrados",
-        titleEm: "libros",
-        sub: "Maquetación, spreads y series coherentes para álbumes editoriales. Motor editorial planificado para una fase futura.",
-        hero: "/assets/ui-references/ui-references/illus_woodblock.jpg",
-        lovablePath: "/books",
-        futureModule: true,
-    },
     stub_craft_library: {
         eyebrow: "Biblioteca · Oficio",
         title: "Biblioteca de oficio",

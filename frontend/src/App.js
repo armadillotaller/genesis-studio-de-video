@@ -17,6 +17,7 @@ import ArtistStylePanel from "./components/ArtistStylePanel";
 import LoraMarketplace from "./components/LoraMarketplace";
 import ExportStudioPanel from "./components/ExportStudioPanel";
 import AcademiaHubPanel from "./components/AcademiaHubPanel";
+import BooksHubPanel from "./components/BooksHubPanel";
 import AssistantTripleMenu from "./components/assistant/AssistantTripleMenu";
 import StudioShell from "./components/shell/StudioShell";
 import StudioTopbar from "./components/shell/StudioTopbar";
@@ -878,6 +879,17 @@ export default function App() {
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
                                 <AcademiaHubPanel
+                                    onNavigate={id => (id === "characters" ? openCharacters("char_lib") : setView(id))}
+                                />
+                            </section>
+                        )}
+
+                        {view === "books" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-books-shell">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <BooksHubPanel
                                     onNavigate={id => (id === "characters" ? openCharacters("char_lib") : setView(id))}
                                 />
                             </section>
