@@ -1,0 +1,198 @@
+/* Projects hub — organizador local (shell Lovable) */
+
+.cf-projects-lov {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.cf-projects-hero {
+    border-radius: 18px;
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+    background:
+        radial-gradient(90% 80% at 0% 0%, hsl(var(--lov-accent) / 0.1), transparent 55%),
+        hsl(var(--lov-panel));
+    padding: 1.25rem 1.35rem;
+}
+
+.cf-projects-hero__eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+    margin-bottom: 0.35rem;
+}
+
+.cf-projects-hero__title {
+    font-size: 1.35rem;
+    font-weight: 650;
+    color: hsl(var(--lov-text));
+    margin: 0 0 0.4rem;
+}
+
+.cf-projects-hero__sub {
+    font-size: 13px;
+    line-height: 1.55;
+    color: hsl(var(--lov-muted));
+    margin: 0;
+    max-width: 44rem;
+}
+
+.cf-projects-layout {
+    display: grid;
+    grid-template-columns: minmax(260px, 340px) 1fr;
+    gap: 1rem;
+    align-items: start;
+}
+
+@media (max-width: 900px) {
+    .cf-projects-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+.cf-projects-panel {
+    border-radius: 14px;
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+    background: hsl(var(--lov-panel));
+    padding: 1rem;
+}
+
+.cf-projects-panel__title {
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+    margin: 0 0 0.75rem;
+}
+
+.cf-projects-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin-bottom: 0.65rem;
+}
+
+.cf-projects-field label {
+    font-size: 11px;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-projects-field input,
+.cf-projects-field select,
+.cf-projects-field textarea {
+    width: 100%;
+    border-radius: 10px;
+    border: 1px solid hsl(var(--lov-border) / 0.5);
+    background: hsl(var(--lov-bg) / 0.35);
+    color: hsl(var(--lov-text));
+    font-size: 12.5px;
+    padding: 0.5rem 0.65rem;
+    font-family: inherit;
+}
+
+.cf-projects-field textarea {
+    min-height: 72px;
+    resize: vertical;
+}
+
+.cf-projects-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.5rem 0.85rem;
+    border-radius: 999px;
+    border: 0;
+    background: hsl(var(--lov-accent));
+    color: hsl(var(--lov-bg));
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.cf-projects-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    max-height: 420px;
+    overflow-y: auto;
+}
+
+.cf-projects-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.6rem 0.65rem;
+    border-radius: 10px;
+    border: 1px solid hsl(var(--lov-border) / 0.4);
+    background: hsl(var(--lov-elev) / 0.2);
+    cursor: pointer;
+    text-align: left;
+    font-family: inherit;
+    width: 100%;
+}
+
+.cf-projects-item[data-active="true"] {
+    border-color: hsl(var(--lov-accent) / 0.45);
+    background: hsl(var(--lov-accent) / 0.08);
+}
+
+.cf-projects-item__name {
+    font-size: 12.5px;
+    font-weight: 650;
+    color: hsl(var(--lov-text));
+}
+
+.cf-projects-item__meta {
+    font-size: 10.5px;
+    color: hsl(var(--lov-muted));
+    margin-top: 0.15rem;
+}
+
+.cf-projects-item__delete {
+    margin-left: auto;
+    flex-shrink: 0;
+    padding: 0.25rem;
+    border: 0;
+    background: transparent;
+    color: hsl(var(--lov-muted));
+    cursor: pointer;
+    border-radius: 6px;
+}
+
+.cf-projects-item__delete:hover {
+    color: #f87171;
+    background: hsl(0 80% 50% / 0.1);
+}
+
+.cf-projects-empty {
+    font-size: 12px;
+    color: hsl(var(--lov-muted));
+    padding: 1rem 0.5rem;
+    text-align: center;
+}
+
+.cf-projects-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.cf-projects-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.4rem 0.7rem;
+    border-radius: 999px;
+    border: 1px solid hsl(var(--lov-border) / 0.5);
+    background: hsl(var(--lov-elev) / 0.35);
+    color: hsl(var(--lov-text));
+    font-size: 11px;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.cf-projects-link:hover {
+    border-color: hsl(var(--lov-accent) / 0.35);
+}
