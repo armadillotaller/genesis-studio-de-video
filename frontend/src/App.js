@@ -23,6 +23,7 @@ import OneiricHubPanel from "./components/OneiricHubPanel";
 import CollectionsHubPanel from "./components/CollectionsHubPanel";
 import MovementsHubPanel from "./components/MovementsHubPanel";
 import ContinuityPanel from "./components/ContinuityPanel";
+import QueuePanel from "./components/QueuePanel";
 import {
     buildContinuityDirectorPrefill,
     buildContinuityFotoNarrative,
@@ -1031,6 +1032,23 @@ export default function App() {
                                 <ExportStudioPanel
                                     jobs={jobs}
                                     onCopyPrompt={j => navigator.clipboard?.writeText(j.prompt || "")}
+                                />
+                            </section>
+                        )}
+
+                        {view === "queue" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-queue-shell">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <QueuePanel
+                                    onNavigate={setView}
+                                    onRefreshParent={refreshJobs}
+                                    onCopyPrompt={j => navigator.clipboard?.writeText(j.prompt || "")}
+                                    onOpenJob={(j) => {
+                                        setCurrentJob(j);
+                                        setView(j.type === "flux_image" ? "img_gen" : "gallery");
+                                    }}
                                 />
                             </section>
                         )}

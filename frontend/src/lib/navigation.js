@@ -29,13 +29,14 @@ export const VIEW_PARENT = {
     projects: HOME_VIEW,
     oneiric: HOME_VIEW,
     continuity: HOME_VIEW,
+    queue: HOME_VIEW,
 };
 
 [
     "stub_soul_portrait", "stub_focus_stacking",
     "stub_story_bible", "stub_review",
     "stub_craft_library", "stub_assets",
-    "stub_queue", "stub_settings", "stub_appearance",
+    "stub_settings", "stub_appearance",
 ].forEach((id) => { VIEW_PARENT[id] = HOME_VIEW; });
 
 export function parentViewFor(current) {
