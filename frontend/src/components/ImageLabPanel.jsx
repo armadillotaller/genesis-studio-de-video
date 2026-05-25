@@ -73,12 +73,25 @@ export default function ImageLabPanel({
     initialEffectId = null,
     initialIllustrationStyleId = "",
     initialIllustrationStyleNonce = 0,
+    initialTab = null,
     engineStatus,
     onError,
     onFluxSubmit,
     submitting = false,
 }) {
-    const [tab, setTab] = useState(() => (variant === "upscale" ? "upscale" : variant === "effects" ? "effects" : "effects"));
+    const resolveStudioTab = () => {
+        if (initialIllustrationStyleId) return "flux";
+        if (initialTab === "flux" && onFluxSubmit) return "flux";
+        if (initialTab === "effects" || initialTab === "upscale") return initialTab;
+        if (initialTab === "flux") return "effects";
+        return "effects";
+    };
+
+    const [tab, setTab] = useState(() => {
+        if (variant === "upscale") return "upscale";
+        if (variant === "effects") return "effects";
+        return resolveStudioTab();
+    });
     const [file, setFile] = useState(null);
     const [preview, setPreview] = useState("");
     const [resultUrl, setResultUrl] = useState("");
@@ -111,8 +124,13 @@ export default function ImageLabPanel({
     useEffect(() => {
         if (variant === "upscale") setTab("upscale");
         else if (variant === "effects") setTab("effects");
-        else setTab("effects");
-    }, [variant]);
+        else {
+            if (initialIllustrationStyleId) setTab("flux");
+            else if (initialTab === "flux" && onFluxSubmit) setTab("flux");
+            else if (initialTab === "effects" || initialTab === "upscale") setTab(initialTab);
+            else setTab("effects");
+        }
+    }, [variant, initialTab, initialIllustrationStyleId, onFluxSubmit]);
 
     useEffect(() => {
         if (initialEffectId) {

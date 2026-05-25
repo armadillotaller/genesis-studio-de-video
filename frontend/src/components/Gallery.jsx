@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { absUrl } from "../lib/api";
+import { displayJobTitle } from "../lib/jobDisplay";
 import { Download, Trash2, Copy, Play, Search, Grid3x3, List, ArrowLeft } from "lucide-react";
 import "./gallery-lovable.css";
 
@@ -17,9 +18,7 @@ function jobKindLabel(type) {
 }
 
 function jobTitle(job) {
-    const p = String(job.prompt || "").trim();
-    if (p) return p.length > 48 ? `${p.slice(0, 48)}…` : p;
-    return `${jobKindLabel(job.type)} · ${String(job.id || "").slice(0, 8)}`;
+    return displayJobTitle(job);
 }
 
 function statusDotClass(status) {

@@ -1,0 +1,45 @@
+const TYPE_LABELS = {
+    flux_image: "FLUX",
+    upscale: "UPSCALE",
+    i2v: "I2V",
+    t2v: "T2V",
+    extend: "EXTEND",
+    sculptor: "SCULPTOR",
+    photo: "FOTO",
+};
+
+function typeLabel(type) {
+    const key = String(type || "job");
+    if (TYPE_LABELS[key]) return TYPE_LABELS[key];
+    return key.replace(/_/g, " ").toUpperCase();
+}
+
+function isTechnicalPrompt(prompt) {
+    const p = String(prompt || "").trim();
+    if (!p) return false;
+    if (/^https?:\/\//i.test(p)) return true;
+    if (p.startsWith("/static/") || p.startsWith("/uploads/")) return true;
+    if (p.startsWith("/") && p.includes("/")) return true;
+    return false;
+}
+
+function basenameFromPath(path) {
+    const name = String(path || "").replace(/\\/g, "/").split("/").pop() || "";
+    return name.replace(/\.[^.]+$/, "") || name;
+}
+
+/** Título legible para jobs en Gallery, Hub y preview rail (sin tocar backend). */
+export function displayJobTitle(job, maxLen = 48) {
+    const p = String(job?.prompt || "").trim();
+    const label = typeLabel(job?.type);
+
+    if (p && !isTechnicalPrompt(p)) {
+        return p.length > maxLen ? `${p.slice(0, maxLen)}…` : p;
+    }
+    if (p && isTechnicalPrompt(p)) {
+        const base = basenameFromPath(p);
+        const title = `${label} · ${base}`;
+        return title.length > maxLen ? `${title.slice(0, maxLen)}…` : title;
+    }
+    return `${label} · ${String(job?.id || "").slice(0, 8)}`;
+}
