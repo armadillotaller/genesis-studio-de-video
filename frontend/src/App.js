@@ -15,6 +15,7 @@ import CharactersWorkshop from "./components/CharacterPanel";
 import TrainingPanel from "./components/TrainingPanel";
 import ArtistStylePanel from "./components/ArtistStylePanel";
 import LoraMarketplace from "./components/LoraMarketplace";
+import ExportStudioPanel from "./components/ExportStudioPanel";
 import AssistantTripleMenu from "./components/assistant/AssistantTripleMenu";
 import StudioShell from "./components/shell/StudioShell";
 import StudioTopbar from "./components/shell/StudioTopbar";
@@ -855,6 +856,18 @@ export default function App() {
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
                                 <LoraMarketplace mode="page" />
+                            </section>
+                        )}
+
+                        {view === "export_studio" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-export-studio-shell">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <ExportStudioPanel
+                                    jobs={jobs}
+                                    onCopyPrompt={j => navigator.clipboard?.writeText(j.prompt || "")}
+                                />
                             </section>
                         )}
 

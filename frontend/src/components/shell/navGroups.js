@@ -34,7 +34,7 @@ export const NAV_EQUIVALENCE = [
     { block: "Proyectos",   viewId: "stub_projects",      lovablePath: "/projects",      label: "Proyectos",          icon: FolderOpen, mock: true, stub: true },
     { block: "Proyectos",   viewId: "stub_story_bible",   lovablePath: "/story-bible",   label: "Story Bible",        icon: BookOpen, mock: true, stub: true },
     { block: "Proyectos",   viewId: "stub_review",        lovablePath: "/review",        label: "Sala de revisión",   icon: PenLine, mock: true, stub: true },
-    { block: "Proyectos",   viewId: "stub_export",        lovablePath: "/export",        label: "Export Studio",      icon: Layers, mock: true, stub: true },
+    { block: "Proyectos",   viewId: "export_studio",      lovablePath: "/export",        label: "Export Studio",      icon: Layers },
     { block: "Proyectos",   viewId: "stub_books",         lovablePath: "/books",         label: "Libros",             icon: BookOpen, mock: true, stub: true },
     { block: "Biblioteca",  viewId: "stub_craft_library", lovablePath: "/biblioteca-oficio", label: "Biblioteca de oficio", icon: BookOpen, mock: true, stub: true },
     { block: "Biblioteca",  viewId: "gallery",          lovablePath: "/gallery",       label: "Historial",          icon: History },
