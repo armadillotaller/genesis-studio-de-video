@@ -1,4 +1,4 @@
-import { ArrowLeft, Clock, Sparkles } from "lucide-react";
+import { ArrowLeft, Clock, Settings2, Sparkles } from "lucide-react";
 import { getStubConfig } from "../lib/lovableStubRegistry";
 import { HOME_VIEW } from "../lib/navigation";
 import "./stub-lovable.css";
@@ -9,7 +9,7 @@ const PLACEHOLDER_CARDS = [
     "/assets/ui-references/ui-references/illus_ballpoint_blue.jpg",
 ];
 
-export default function LovableStubPanel({ stubId, onNavigate }) {
+export default function LovableStubPanel({ stubId, onNavigate, onOpenEngineSettings }) {
     const cfg = getStubConfig(stubId);
     if (!cfg) {
         return (
@@ -55,6 +55,16 @@ export default function LovableStubPanel({ stubId, onNavigate }) {
                             >
                                 <ArrowLeft size={13} /> Volver al estudio
                             </button>
+                            {stubId === "stub_settings" && typeof onOpenEngineSettings === "function" && (
+                                <button
+                                    type="button"
+                                    className="cf-stub-btn-ghost"
+                                    onClick={onOpenEngineSettings}
+                                    data-testid="stub-open-engine-settings"
+                                >
+                                    <Settings2 size={13} /> Abrir configuración de motor
+                                </button>
+                            )}
                         </div>
                     </div>
                     <div className="cf-stub-hero__art" aria-hidden="true">

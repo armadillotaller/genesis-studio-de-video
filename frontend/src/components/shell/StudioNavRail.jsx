@@ -8,7 +8,7 @@ import BrandLogo from "./BrandLogo";
  * Rail de 7 bloques Lovable — solo navegación visual.
  * onNavigate recibe el view id productivo; setView vive en App.js.
  */
-export default function StudioNavRail({ view, onNavigate }) {
+export default function StudioNavRail({ view, onNavigate, onGroupAction }) {
     const [openGroup, setOpenGroup] = useState(null);
     const [anchorTop, setAnchorTop] = useState(0);
     const closeTimer = useRef(null);
@@ -85,6 +85,10 @@ export default function StudioNavRail({ view, onNavigate }) {
                         expanded: openGroup === group.title,
                         onTrigger: (el) => openAt(group.title, el),
                         onClick: () => {
+                            if (group.defaultClick && onGroupAction) {
+                                onGroupAction(group.defaultClick, group);
+                                return;
+                            }
                             if (group.defaultViewId) navigate(group.defaultViewId);
                         },
                     });

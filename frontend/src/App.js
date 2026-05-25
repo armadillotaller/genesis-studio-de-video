@@ -585,6 +585,9 @@ export default function App() {
                 <StudioNavRail
                     view={view}
                     onNavigate={id => (id === "characters" ? openCharacters("char_lib") : setView(id))}
+                    onGroupAction={(action) => {
+                        if (action === "engine_dialog") setDialogOpen(true);
+                    }}
                 />
             </StudioSidebar>
 
@@ -651,7 +654,11 @@ export default function App() {
 
                         {isStubView(view) && (
                             <div className="page page--stub-full">
-                                <LovableStubPanel stubId={view} onNavigate={setView} />
+                                <LovableStubPanel
+                                    stubId={view}
+                                    onNavigate={setView}
+                                    onOpenEngineSettings={() => setDialogOpen(true)}
+                                />
                             </div>
                         )}
 
