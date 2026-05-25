@@ -22,6 +22,14 @@ export const VIEW_PARENT = {
     artist_styles: "i2v",
 };
 
+[
+    "stub_soul_portrait", "stub_oneiric", "stub_focus_stacking",
+    "stub_ref_colecciones", "stub_ref_movimientos", "stub_continuidad",
+    "stub_projects", "stub_story_bible", "stub_review", "stub_export", "stub_books",
+    "stub_craft_library", "stub_assets", "stub_marketplace",
+    "stub_queue", "stub_settings", "stub_appearance", "stub_academia",
+].forEach((id) => { VIEW_PARENT[id] = HOME_VIEW; });
+
 export function parentViewFor(current) {
     return VIEW_PARENT[current] || HOME_VIEW;
 }

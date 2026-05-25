@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Home } from "lucide-react";
 import { HOME_VIEW } from "../../lib/navigation";
 import { NAV_GROUPS, isNavGroupActive, isNavItemActive } from "./navGroups";
+import BrandLogo from "./BrandLogo";
 
 /**
  * Rail de 7 bloques Lovable — solo navegación visual.
@@ -63,7 +64,9 @@ export default function StudioNavRail({ view, onNavigate }) {
 
     return (
         <nav className="studio-nav-rail" data-testid="nav-rail-7" onMouseLeave={scheduleClose}>
-            <div className="studio-nav-rail__brand" aria-hidden="true">G</div>
+            <div className="studio-nav-rail__brand" aria-hidden="true">
+                <BrandLogo size={28} alt="" />
+            </div>
 
             <div className="studio-nav-rail__group">
                 {railBtn("home", "Inicio", Home, {
@@ -101,7 +104,7 @@ export default function StudioNavRail({ view, onNavigate }) {
                     {(NAV_GROUPS.find(g => g.title === openGroup)?.items ?? []).map(item => {
                         const Icon = item.icon;
                         const active = isNavItemActive(view, item);
-                        const disabled = item.disabled || !item.viewId;
+                        const disabled = !item.viewId;
                         return (
                             <button
                                 key={`${openGroup}-${item.label}`}
@@ -111,7 +114,7 @@ export default function StudioNavRail({ view, onNavigate }) {
                                 data-active={active || undefined}
                                 data-disabled={disabled || undefined}
                                 disabled={disabled}
-                                title={disabled ? "Mock · motor pendiente" : undefined}
+                                title={item.stub ? "UI preview · motor pendiente" : undefined}
                                 data-testid={item.viewId ? `nav-${item.viewId}` : undefined}
                                 onClick={() => {
                                     if (!disabled && item.viewId) {
@@ -122,7 +125,7 @@ export default function StudioNavRail({ view, onNavigate }) {
                             >
                                 <Icon size={16} strokeWidth={1.5} />
                                 <span>{item.label}</span>
-                                {item.mock && <span className="studio-nav-flyout__mock">mock</span>}
+                                {item.mock && <span className="studio-nav-flyout__mock">{item.stub ? "preview" : "mock"}</span>}
                             </button>
                         );
                     })}
