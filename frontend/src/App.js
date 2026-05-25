@@ -24,6 +24,8 @@ import CollectionsHubPanel from "./components/CollectionsHubPanel";
 import MovementsHubPanel from "./components/MovementsHubPanel";
 import ContinuityPanel from "./components/ContinuityPanel";
 import {
+    buildContinuityDirectorPrefill,
+    buildContinuityFotoNarrative,
     buildContinuityGuideText,
     setSelectedContinuityProfileId,
 } from "./lib/continuityStore";
@@ -289,6 +291,14 @@ export default function App() {
     const [illusStylePrefill, setIllusStylePrefill] = useState({ id: "", nonce: 0 });
     const [fluxPromptPrefill, setFluxPromptPrefill] = useState({ text: "", nonce: 0 });
     const [continuityGuide, setContinuityGuide] = useState(null);
+    const [continuityPrefill, setContinuityPrefill] = useState({
+        target: null,
+        nonce: 0,
+        narrative: "",
+        styleRef: "",
+        instruction: "",
+        goal: "",
+    });
     const [previewMediaError, setPreviewMediaError] = useState(false);
     const pollRef = useRef(null);
     const localVideoPathWarnedRef = useRef(null);
@@ -326,8 +336,38 @@ export default function App() {
         if (!profile) return;
         setSelectedContinuityProfileId(profile.id);
         const guide = buildContinuityGuideText(profile);
+        const nonce = Date.now();
         if (targetView === "extend" && guide) {
-            setPromptPrefill({ text: guide, nonce: Date.now() });
+            setPromptPrefill({ text: guide, nonce });
+        }
+        if (targetView === "foto") {
+            setContinuityPrefill({
+                target: "foto",
+                nonce,
+                narrative: buildContinuityFotoNarrative(profile),
+                styleRef: profile.referenceImageUrl || "",
+                instruction: "",
+                goal: "",
+            });
+        } else if (targetView === "narrative_prompt") {
+            const { instruction, goal } = buildContinuityDirectorPrefill(profile);
+            setContinuityPrefill({
+                target: "narrative_prompt",
+                nonce,
+                narrative: "",
+                styleRef: "",
+                instruction,
+                goal,
+            });
+        } else {
+            setContinuityPrefill({
+                target: null,
+                nonce: 0,
+                narrative: "",
+                styleRef: "",
+                instruction: "",
+                goal: "",
+            });
         }
         setContinuityGuide(guide ? { name: profile.name, text: guide, target: targetView } : null);
         setView(targetView);
@@ -378,6 +418,20 @@ export default function App() {
         if (!continuityGuide) return;
         if (view !== continuityGuide.target) setContinuityGuide(null);
     }, [view, continuityGuide]);
+
+    useEffect(() => {
+        if (!continuityPrefill.target) return;
+        if (view !== continuityPrefill.target) {
+            setContinuityPrefill({
+                target: null,
+                nonce: 0,
+                narrative: "",
+                styleRef: "",
+                instruction: "",
+                goal: "",
+            });
+        }
+    }, [view, continuityPrefill.target]);
 
     useEffect(() => {
         setPreviewMediaError(false);
@@ -773,6 +827,15 @@ export default function App() {
                                     submitting={submitting}
                                     engineStatus={engineStatus}
                                     onError={setApiError}
+                                    initialContinuityNarrative={
+                                        continuityPrefill.target === "foto" ? continuityPrefill.narrative : ""
+                                    }
+                                    initialContinuityNarrativeNonce={
+                                        continuityPrefill.target === "foto" ? continuityPrefill.nonce : 0
+                                    }
+                                    initialContinuityStyleRef={
+                                        continuityPrefill.target === "foto" ? continuityPrefill.styleRef : ""
+                                    }
                                 />
                                 </div>
                                 {currentJob && currentJob.type === "flux_image" && (
@@ -910,6 +973,21 @@ export default function App() {
                                     onError={setApiError}
                                     onSendToImage={applyNarrativeToImage}
                                     onSendToVideo={applyNarrativeToVideo}
+                                    initialContinuityInstruction={
+                                        continuityPrefill.target === "narrative_prompt"
+                                            ? continuityPrefill.instruction
+                                            : ""
+                                    }
+                                    initialContinuityGoal={
+                                        continuityPrefill.target === "narrative_prompt"
+                                            ? continuityPrefill.goal
+                                            : ""
+                                    }
+                                    initialContinuityNonce={
+                                        continuityPrefill.target === "narrative_prompt"
+                                            ? continuityPrefill.nonce
+                                            : 0
+                                    }
                                 />
                             </section>
                         )}

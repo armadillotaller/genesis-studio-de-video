@@ -33,7 +33,14 @@ const DIRECTOR_TEMPLATES_MOCK = ["Anuncio 3 escenas", "Storyboard 8 viñetas", "
 
 const LS_MODEL_KEY = "genesis_narrative_prompt_model";
 
-export default function NarrativePromptDirectorPanel({ onError, onSendToImage, onSendToVideo }) {
+export default function NarrativePromptDirectorPanel({
+    onError,
+    onSendToImage,
+    onSendToVideo,
+    initialContinuityInstruction = "",
+    initialContinuityGoal = "",
+    initialContinuityNonce = 0,
+}) {
     const [status, setStatus] = useState(null);
     const [presets, setPresets] = useState(null);
     const [characters, setCharacters] = useState([]);
@@ -81,6 +88,12 @@ export default function NarrativePromptDirectorPanel({ onError, onSendToImage, o
     useEffect(() => {
         if (model) localStorage.setItem(LS_MODEL_KEY, model);
     }, [model]);
+
+    useEffect(() => {
+        if (!initialContinuityNonce) return;
+        if (initialContinuityInstruction) setInstruction(initialContinuityInstruction);
+        if (initialContinuityGoal) setGoal(initialContinuityGoal);
+    }, [initialContinuityNonce, initialContinuityInstruction, initialContinuityGoal]);
 
     const refreshLlamaHealth = useCallback(() => {
         setLlamaHealthBusy(true);

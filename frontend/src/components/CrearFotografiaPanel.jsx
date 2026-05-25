@@ -298,7 +298,15 @@ function StatusPanel({ engineStatus }) {
 }
 
 /* ─── Panel principal ───────────────────────────────────────── */
-export default function CrearFotografiaPanel({ onSubmit, submitting = false, engineStatus, onError }) {
+export default function CrearFotografiaPanel({
+    onSubmit,
+    submitting = false,
+    engineStatus,
+    onError,
+    initialContinuityNarrative = "",
+    initialContinuityNarrativeNonce = 0,
+    initialContinuityStyleRef = "",
+}) {
     const [narrative, setNarrative] = useState("");
     const [subjectRefs, setSubjectRefs] = useState([]);
     const [poseRefs, setPoseRefs] = useState([]);
@@ -332,6 +340,18 @@ export default function CrearFotografiaPanel({ onSubmit, submitting = false, eng
             setAvailableCheckpoints(r.data.checkpoints || []);
         }).catch(() => {});
     }, []);
+
+    useEffect(() => {
+        if (!initialContinuityNarrativeNonce) return;
+        if (initialContinuityNarrative) setNarrative(initialContinuityNarrative);
+        if (initialContinuityStyleRef) {
+            setStyleRefs((prev) => (
+                prev.includes(initialContinuityStyleRef)
+                    ? prev
+                    : [...prev, initialContinuityStyleRef]
+            ));
+        }
+    }, [initialContinuityNarrativeNonce, initialContinuityNarrative, initialContinuityStyleRef]);
 
     const aspectObj = ASPECT_OPTIONS.find(a => a.id === aspect) || ASPECT_OPTIONS[0];
 

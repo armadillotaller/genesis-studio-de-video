@@ -134,3 +134,29 @@ export function continuityLockStatus(profile) {
         style: Boolean(profile?.stylePrompt || profile?.paletteNotes),
     };
 }
+
+/** Relato/prompt para Crear Fotografía — sin cambiar payloads del backend. */
+export function buildContinuityFotoNarrative(profile) {
+    if (!profile) return "";
+    const parts = [];
+    if (profile.characterName) parts.push(profile.characterName);
+    if (profile.stylePrompt) parts.push(profile.stylePrompt);
+    if (profile.paletteNotes) parts.push(profile.paletteNotes);
+    if (profile.seed) parts.push(`seed ${profile.seed}`);
+    if (profile.negativeNotes) parts.push(`Evitar: ${profile.negativeNotes}`);
+    return parts.filter(Boolean).join(". ");
+}
+
+/** Briefing para Director — instruction + goal de continuidad. */
+export function buildContinuityDirectorPrefill(profile) {
+    if (!profile) return { instruction: "", goal: "" };
+    const goalParts = [];
+    if (profile.characterName) goalParts.push(`Personaje fijo: ${profile.characterName}`);
+    if (profile.seed) goalParts.push(`Seed: ${profile.seed}`);
+    if (profile.paletteNotes) goalParts.push(`Paleta: ${profile.paletteNotes}`);
+    if (profile.referenceImageUrl) goalParts.push(`Referencia: ${profile.referenceImageUrl}`);
+    if (profile.negativeNotes) goalParts.push(`Evitar: ${profile.negativeNotes}`);
+    const instruction = profile.stylePrompt || buildContinuityGuideText(profile);
+    const goal = goalParts.length ? goalParts.join(". ") : profile.name;
+    return { instruction, goal };
+}
