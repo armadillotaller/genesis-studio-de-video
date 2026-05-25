@@ -21,12 +21,13 @@ export const VIEW_PARENT = {
     lora_train: "characters",
     artist_styles: HOME_VIEW,
     marketplace: HOME_VIEW,
+    export_studio: HOME_VIEW,
 };
 
 [
     "stub_soul_portrait", "stub_oneiric", "stub_focus_stacking",
     "stub_ref_colecciones", "stub_ref_movimientos", "stub_continuidad",
-    "stub_projects", "stub_story_bible", "stub_review", "stub_export", "stub_books",
+    "stub_projects", "stub_story_bible", "stub_review", "stub_books",
     "stub_craft_library", "stub_assets",
     "stub_queue", "stub_settings", "stub_appearance", "stub_academia",
 ].forEach((id) => { VIEW_PARENT[id] = HOME_VIEW; });

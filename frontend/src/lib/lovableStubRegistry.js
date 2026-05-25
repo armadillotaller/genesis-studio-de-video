@@ -89,15 +89,6 @@ export const LOVABLE_STUBS = {
         lovablePath: "/review",
         recommendedViewId: "gallery",
     },
-    stub_export: {
-        eyebrow: "Proyectos · Export",
-        title: "Export Studio",
-        titleEm: "export",
-        sub: "Paquetes finales, metadatos y entrega a cliente. Export Studio está en roadmap — sin empaquetado batch en el estudio actual.",
-        hero: "/assets/presets/presets/preset_cinema.jpg",
-        lovablePath: "/export",
-        futureModule: true,
-    },
     stub_books: {
         eyebrow: "Proyectos · Libros",
         title: "Libros ilustrados",
