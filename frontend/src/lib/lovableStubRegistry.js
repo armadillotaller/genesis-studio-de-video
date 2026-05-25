@@ -35,6 +35,7 @@ export const LOVABLE_STUBS = {
         sub: "Agrupa referentes por movimiento, época y lenguaje visual. Exploración sin motor de generación aún.",
         hero: "/assets/ui-references/ui-references/paint_oil_baroque.jpg",
         lovablePath: "/referentes/colecciones",
+        recommendedViewId: "artist_styles",
     },
     stub_ref_movimientos: {
         eyebrow: "Referentes · Movimientos",
@@ -43,6 +44,7 @@ export const LOVABLE_STUBS = {
         sub: "Barroco, impresionismo, folk nórdico y más — como brújula creativa. UI preview.",
         hero: "/assets/ui-references/ui-references/paint_oil_impressionism.jpg",
         lovablePath: "/referentes/movimientos",
+        recommendedViewId: "artist_styles",
     },
     stub_continuidad: {
         eyebrow: "Personajes · Continuidad",
@@ -51,6 +53,7 @@ export const LOVABLE_STUBS = {
         sub: "Mantén identidad, vestuario y luz entre planos y escenas. Motor de continuidad pendiente.",
         hero: "/assets/characters/characters/example_sculptor.jpg",
         lovablePath: "/continuidad",
+        recommendedViewId: "extend",
     },
     stub_projects: {
         eyebrow: "Proyectos",
@@ -67,6 +70,7 @@ export const LOVABLE_STUBS = {
         sub: "Personajes, arcos, tono visual y reglas del universo narrativo. UI preview.",
         hero: "/assets/ui-references/ui-references/illus_novel.jpg",
         lovablePath: "/story-bible",
+        recommendedViewId: "narrative_prompt",
     },
     stub_review: {
         eyebrow: "Proyectos · Revisión",
@@ -75,6 +79,7 @@ export const LOVABLE_STUBS = {
         sub: "Compara takes, anota frames y aprueba entregables en equipo. Próximamente.",
         hero: "/assets/video/video/paint_oil_romanticism.jpg",
         lovablePath: "/review",
+        recommendedViewId: "gallery",
     },
     stub_export: {
         eyebrow: "Proyectos · Export",
@@ -99,6 +104,7 @@ export const LOVABLE_STUBS = {
         sub: "Técnicas, referencias históricas y guías curatoriales para el estudio. UI preview.",
         hero: "/assets/ui-references/ui-references/illus_engraving.jpg",
         lovablePath: "/biblioteca-oficio",
+        recommendedViewId: "personalizador",
     },
     stub_assets: {
         eyebrow: "Biblioteca · Activos",
@@ -107,6 +113,7 @@ export const LOVABLE_STUBS = {
         sub: "Gestión de referencias, LoRAs, presets y material reutilizable. Motor pendiente.",
         hero: "/assets/presets/presets/preset_wide.jpg",
         lovablePath: "/assets",
+        recommendedViewId: "gallery",
     },
     stub_marketplace: {
         eyebrow: "Biblioteca · Marketplace",
@@ -156,4 +163,8 @@ export function isStubView(view) {
 
 export function getStubConfig(view) {
     return LOVABLE_STUBS[view] || null;
+}
+
+export function getStubRecommendedView(view) {
+    return getStubConfig(view)?.recommendedViewId || null;
 }
