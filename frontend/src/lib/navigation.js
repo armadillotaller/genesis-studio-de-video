@@ -20,6 +20,8 @@ export const VIEW_PARENT = {
     char_create: "characters",
     lora_train: "characters",
     artist_styles: HOME_VIEW,
+    ref_collections: HOME_VIEW,
+    ref_movements: HOME_VIEW,
     marketplace: HOME_VIEW,
     export_studio: HOME_VIEW,
     academia: HOME_VIEW,
@@ -30,7 +32,7 @@ export const VIEW_PARENT = {
 
 [
     "stub_soul_portrait", "stub_focus_stacking",
-    "stub_ref_colecciones", "stub_ref_movimientos", "stub_continuidad",
+    "stub_continuidad",
     "stub_story_bible", "stub_review",
     "stub_craft_library", "stub_assets",
     "stub_queue", "stub_settings", "stub_appearance",

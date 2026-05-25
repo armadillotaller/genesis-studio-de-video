@@ -1,0 +1,161 @@
+/* Referentes · hubs curatoriales Colecciones / Movimientos */
+
+.cf-ref-curator-lov {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.cf-ref-curator-hero {
+    border-radius: 18px;
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+    background:
+        radial-gradient(90% 70% at 100% 0%, hsl(var(--lov-accent) / 0.1), transparent 55%),
+        hsl(var(--lov-panel));
+    padding: 1.25rem 1.35rem;
+}
+
+.cf-ref-curator-hero__eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+    margin-bottom: 0.35rem;
+}
+
+.cf-ref-curator-hero__title {
+    font-size: 1.35rem;
+    font-weight: 650;
+    color: hsl(var(--lov-text));
+    margin: 0 0 0.4rem;
+}
+
+.cf-ref-curator-hero__sub {
+    font-size: 13px;
+    line-height: 1.55;
+    color: hsl(var(--lov-muted));
+    margin: 0 0 0.85rem;
+    max-width: 44rem;
+}
+
+.cf-ref-curator-hero__note {
+    font-size: 12px;
+    line-height: 1.5;
+    color: hsl(var(--lov-muted));
+    margin: 0 0 1rem;
+    max-width: 44rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 10px;
+    border: 1px dashed hsl(var(--lov-border) / 0.55);
+    background: hsl(var(--lov-elev) / 0.25);
+}
+
+.cf-ref-curator-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.55rem 0.95rem;
+    border-radius: 12px;
+    border: 1px solid hsl(var(--lov-accent) / 0.45);
+    background: hsl(var(--lov-accent) / 0.12);
+    color: hsl(var(--lov-text));
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.cf-ref-curator-cta:hover {
+    background: hsl(var(--lov-accent) / 0.2);
+    border-color: hsl(var(--lov-accent) / 0.55);
+}
+
+.cf-ref-curator-section__title {
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+    margin: 0 0 0.65rem;
+}
+
+.cf-ref-curator-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 0.65rem;
+}
+
+.cf-ref-curator-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.55rem;
+    padding: 0;
+    border-radius: 14px;
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+    background: hsl(var(--lov-panel));
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+    overflow: hidden;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.cf-ref-curator-card:hover {
+    border-color: hsl(var(--lov-accent) / 0.35);
+    background: hsl(var(--lov-elev) / 0.35);
+}
+
+.cf-ref-curator-card__thumb {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    display: block;
+    background: hsl(var(--lov-elev) / 0.5);
+}
+
+.cf-ref-curator-card__body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.75rem 0.9rem 0.85rem;
+}
+
+.cf-ref-curator-card__title {
+    font-size: 13px;
+    font-weight: 650;
+    color: hsl(var(--lov-text));
+}
+
+.cf-ref-curator-card__desc {
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-ref-curator-card__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-top: 0.15rem;
+}
+
+.cf-ref-curator-card__tag {
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+    color: hsl(var(--lov-muted));
+}
+
+.cf-ref-curator-card__link {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: hsl(var(--lov-accent));
+    margin-top: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+}

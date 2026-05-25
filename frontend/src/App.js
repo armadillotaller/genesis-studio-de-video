@@ -20,6 +20,8 @@ import AcademiaHubPanel from "./components/AcademiaHubPanel";
 import BooksHubPanel from "./components/BooksHubPanel";
 import ProjectsHubPanel from "./components/ProjectsHubPanel";
 import OneiricHubPanel from "./components/OneiricHubPanel";
+import CollectionsHubPanel from "./components/CollectionsHubPanel";
+import MovementsHubPanel from "./components/MovementsHubPanel";
 import AssistantTripleMenu from "./components/assistant/AssistantTripleMenu";
 import StudioShell from "./components/shell/StudioShell";
 import StudioTopbar from "./components/shell/StudioTopbar";
@@ -923,6 +925,24 @@ export default function App() {
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
                                 <OneiricHubPanel onOpenFlux={openOneiricFlux} />
+                            </section>
+                        )}
+
+                        {view === "ref_collections" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-ref-collections-shell">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <CollectionsHubPanel onOpenArtists={() => setView("artist_styles")} />
+                            </section>
+                        )}
+
+                        {view === "ref_movements" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-ref-movements-shell">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <MovementsHubPanel onOpenArtists={() => setView("artist_styles")} />
                             </section>
                         )}
 
