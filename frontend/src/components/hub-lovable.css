@@ -3,8 +3,8 @@
 .cf-hub-lov {
     display: flex;
     flex-direction: column;
-    gap: 2rem;
-    margin-top: 0.5rem;
+    gap: 2.5rem;
+    margin-top: 0;
 }
 
 .cf-hub-canon {

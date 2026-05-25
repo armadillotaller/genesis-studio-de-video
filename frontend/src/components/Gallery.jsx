@@ -3,7 +3,7 @@ import { absUrl } from "../lib/api";
 import { Download, Trash2, Copy, Play, Search, Grid3x3, List, ArrowLeft } from "lucide-react";
 import "./gallery-lovable.css";
 
-const GALLERY_HERO_ART = "/assets/ui-references/ui-references/paint_oil_impressionism.jpg";
+const GALLERY_HERO_ART = "/assets/photo/photo/paint_oil_impressionism.jpg";
 
 const TYPE_FILTERS = [
     { id: "all", label: "Todos" },
@@ -32,11 +32,20 @@ function GalleryTile({ job, isActive, previewSrc, isFlux, onSelect, onDelete, on
     const handleSelect = typeof onSelect === "function" ? onSelect : () => {};
     const handleCopy = typeof onCopyPrompt === "function" ? onCopyPrompt : () => {};
 
+    const onTileKeyDown = (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            handleSelect(job);
+        }
+    };
+
     return (
-        <button
-            type="button"
+        <div
+            role="button"
+            tabIndex={0}
             className={`cf-gallery-tile${isActive ? " cf-gallery-tile--active" : ""}`}
             onClick={() => handleSelect(job)}
+            onKeyDown={onTileKeyDown}
             data-testid={`gallery-item-${job.id}`}
         >
             <div className="cf-gallery-tile__media">
@@ -105,7 +114,7 @@ function GalleryTile({ job, isActive, previewSrc, isFlux, onSelect, onDelete, on
                     {job.type} · {job.status}
                 </div>
             </div>
-        </button>
+        </div>
     );
 }
 

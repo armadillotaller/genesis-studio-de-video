@@ -1,5 +1,5 @@
-/** Vista por defecto (Inicio / hub vídeo). */
-export const HOME_VIEW = "i2v";
+/** Vista por defecto (Inicio / hub). */
+export const HOME_VIEW = "home";
 
 /** Vista padre sugerida al pulsar «Volver» (no historial de pila). */
 export const VIEW_PARENT = {
@@ -19,7 +19,7 @@ export const VIEW_PARENT = {
     char_lib: "characters",
     char_create: "characters",
     lora_train: "characters",
-    artist_styles: "i2v",
+    artist_styles: HOME_VIEW,
 };
 
 [

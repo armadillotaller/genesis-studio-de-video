@@ -1401,17 +1401,24 @@ html.dark .g2-effect-btn { background: #1c2130 !important; border-color: rgba(25
     display: flex !important;
     flex-direction: column !important;
     grid-template-columns: 1fr !important;
-    overflow: hidden;
+    overflow: auto;
     background: linear-gradient(180deg, hsl(var(--panel) / 0.88), hsl(var(--bg) / 0.92));
     border: 1px solid hsl(var(--accent) / 0.16);
     border-radius: 22px;
     box-shadow: 0 34px 90px -50px hsl(0 0% 0% / 0.95), inset 0 1px 0 hsl(45 90% 88% / 0.04);
 }
 
+.studio-shell__main--wide {
+    /* sin cambio de grid — solo main ocupa columna aside */
+}
+
 .studio-shell__main .g2-main {
     background: transparent !important;
     flex: 1;
     min-height: 0;
+    overflow: auto;
+    padding: 0 !important;
+    max-width: none !important;
 }
 
 .studio-shell__aside {
@@ -1714,5 +1721,67 @@ html.dark .g2-effect-btn { background: #1c2130 !important; border-color: rgba(25
 @media (max-width: 768px) {
     .studio-nav-flyout {
         display: none;
+    }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   PAGE LAYOUT · paridad Lovable (home / tool / stub / panel)
+═══════════════════════════════════════════════════════════════════ */
+
+.page {
+    padding: 28px 28px 48px;
+    min-height: 100%;
+    box-sizing: border-box;
+}
+
+.page--home-wide {
+    padding: 28px 32px 56px;
+}
+
+.page--tool {
+    padding: 24px 28px 40px;
+}
+
+.page--tool__note {
+    margin-top: 0.75rem;
+}
+
+.page--stub-full {
+    padding: 28px 32px 56px;
+}
+
+.page--lov-panel {
+    padding: 20px 24px 40px;
+}
+
+.page--lov-panel__nav {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 0.75rem;
+}
+
+.page--lov-panel__nav--row {
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.page--lov-panel .g2-page__head {
+    display: none !important;
+}
+
+.page .studio-workspace-card {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+}
+
+@media (max-width: 768px) {
+    .page,
+    .page--home-wide,
+    .page--stub-full {
+        padding: 20px 16px 48px;
     }
 }
