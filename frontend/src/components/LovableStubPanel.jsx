@@ -1,0 +1,79 @@
+import { ArrowLeft, Clock, Sparkles } from "lucide-react";
+import { getStubConfig } from "../lib/lovableStubRegistry";
+import { HOME_VIEW } from "../lib/navigation";
+import "./stub-lovable.css";
+
+const PLACEHOLDER_CARDS = [
+    "/assets/ui-references/ui-references/illus_18c.jpg",
+    "/assets/ui-references/ui-references/paint_watercolor_botanical.jpg",
+    "/assets/ui-references/ui-references/illus_ballpoint_blue.jpg",
+];
+
+export default function LovableStubPanel({ stubId, onNavigate }) {
+    const cfg = getStubConfig(stubId);
+    if (!cfg) {
+        return (
+            <div className="cf-stub-lov" data-testid="lovable-stub-unknown">
+                <p className="cf-stub-hero__sub">Pantalla preview no encontrada.</p>
+            </div>
+        );
+    }
+
+    const titleParts = cfg.titleEm
+        ? cfg.title.split(cfg.titleEm)
+        : [cfg.title, ""];
+
+    return (
+        <div className="cf-stub-lov" data-testid={`lovable-stub-${stubId}`}>
+            <section className="cf-stub-hero">
+                <div className="cf-stub-hero__inner">
+                    <div className="cf-stub-hero__copy">
+                        <span className="cf-stub-hero__eyebrow">{cfg.eyebrow}</span>
+                        <h1 className="cf-stub-hero__title">
+                            {cfg.titleEm ? (
+                                <>
+                                    {titleParts[0]}
+                                    <em>{cfg.titleEm}</em>
+                                    {titleParts[1] || ""}
+                                </>
+                            ) : (
+                                cfg.title
+                            )}
+                        </h1>
+                        <p className="cf-stub-hero__sub">{cfg.sub}</p>
+                        <span className="cf-stub-badge">
+                            <Clock size={12} /> UI preview · motor pendiente
+                        </span>
+                        <div className="cf-stub-links">
+                            <button type="button" className="cf-stub-btn-primary" disabled title="Motor pendiente">
+                                <Sparkles size={13} /> Generar
+                            </button>
+                            <button
+                                type="button"
+                                className="cf-stub-btn-ghost"
+                                onClick={() => onNavigate?.(HOME_VIEW)}
+                            >
+                                <ArrowLeft size={13} /> Volver al estudio
+                            </button>
+                        </div>
+                    </div>
+                    <div className="cf-stub-hero__art" aria-hidden="true">
+                        <img src={cfg.hero} alt="" />
+                        <span className="cf-stub-hero__halo" />
+                    </div>
+                </div>
+            </section>
+
+            <div className="cf-stub-grid">
+                {PLACEHOLDER_CARDS.map((src, i) => (
+                    <div key={i} className="cf-stub-card">
+                        <div className="cf-stub-card__img">
+                            <img src={src} alt="" loading="lazy" />
+                        </div>
+                        <div className="cf-stub-card__body">Vista mock {i + 1}</div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}

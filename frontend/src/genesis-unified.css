@@ -1279,6 +1279,13 @@ html.dark .g2-effect-btn { background: #1c2130 !important; border-color: rgba(25
     font-size: 0.95rem !important;
 }
 
+.studio-shell__topbar .g2-topbar__logo.genesis-brand-logo,
+.studio-nav-rail__brand .genesis-brand-logo {
+    object-fit: cover;
+    background: transparent !important;
+    box-shadow: 0 0 0 1px hsl(var(--lov-border) / 0.35);
+}
+
 .studio-shell__topbar .g2-topbar__name {
     font-family: Georgia, "Fraunces", serif !important;
     font-weight: 300 !important;

@@ -34,6 +34,10 @@ import {
 import "./App.css";
 import PageNav from "./components/studio/PageNav";
 import { HOME_VIEW, parentViewFor } from "./lib/navigation";
+import HubHomePanel from "./components/HubHomePanel";
+import LovableStubPanel from "./components/LovableStubPanel";
+import BrandLogo from "./components/shell/BrandLogo";
+import { isStubView } from "./lib/lovableStubRegistry";
 
 const ILLUSTRATION_ICONS = { Landmark, Scroll, BookOpen, Layers, PenLine };
 
@@ -509,8 +513,8 @@ export default function App() {
 
     const recent = jobs.filter(shouldShowJobInHistory).slice(0, 8);
     const isComposerView = ["i2v", "t2v", "extend", "img_gen"].includes(view);
-    /** Layout unificado: siempre panel central + preview derecho (estilo Canva/Pixlr). */
-    const isFullPage = false;
+    /** Stubs Lovable: panel central a ancho completo, sin preview rail. */
+    const isFullPage = isStubView(view);
     const hero = HERO_COPY[view] || HERO_COPY.i2v;
 
     return (
@@ -530,7 +534,7 @@ export default function App() {
             {/* ═══════════════════ TOPBAR ═══════════════════ */}
             <header className="g2-topbar" data-testid="topbar">
                 <div className="g2-topbar__brand">
-                    <div className="g2-topbar__logo">G</div>
+                    <BrandLogo className="g2-topbar__logo" size={32} alt="Génesis" />
                     <div>
                         <div className="g2-topbar__name">Génesis</div>
                         <div className="g2-topbar__tag">Studio · IA creativa</div>
@@ -674,7 +678,44 @@ export default function App() {
                                     </div>
                                 </section>
 
-                                {/* QUICK ACTIONS */}
+                                {view === HOME_VIEW ? (
+                                    <HubHomePanel
+                                        onNavigate={id => (id === "characters" ? openCharacters("char_lib") : setView(id))}
+                                        onPresetT2v={id => {
+                                            const hint = PRESET_PROMPTS[id] || "";
+                                            if (hint) {
+                                                setPromptPrefill({ text: hint, nonce: Date.now() });
+                                                setView("t2v");
+                                            }
+                                        }}
+                                        onEffect={id => {
+                                            setImageLabEffectId(id);
+                                            setView("effects");
+                                        }}
+                                        onIllustration={id => {
+                                            const styleId = ILLUSTRATION_CAROUSEL_TO_STYLE[id] || "";
+                                            const hint = ILLUSTRATION_PROMPTS[id] || "";
+                                            if (styleId) {
+                                                setIllusStylePrefill({ id: styleId, nonce: Date.now() });
+                                                setPromptPrefill({ text: "", nonce: Date.now() });
+                                                setView("img_gen");
+                                            } else if (hint) {
+                                                setPromptPrefill({ text: hint, nonce: Date.now() });
+                                                setView("t2v");
+                                            }
+                                        }}
+                                        presets={PRESETS}
+                                        effects={EFFECTS}
+                                        illustrationPresets={ILLUSTRATION_PRESETS}
+                                        quickActions={QUICK_ACTIONS}
+                                        recentJobs={recent.map(j => ({
+                                            ...j,
+                                            thumbnail_url: j.thumbnail_url ? absUrl(j.thumbnail_url) : null,
+                                        }))}
+                                    />
+                                ) : (
+                                <>
+                                {/* QUICK ACTIONS (vistas compositor excepto hub inicio) */}
                                 <section className="g2-quick">
                                     {QUICK_ACTIONS.map(qa => {
                                         const Icon = qa.icon;
@@ -852,7 +893,13 @@ export default function App() {
                                         })}
                                     </HorizontalCarousel>
                                 )}
+                                </>
+                                )}
                             </div>
+                        )}
+
+                        {isStubView(view) && (
+                            <LovableStubPanel stubId={view} onNavigate={setView} />
                         )}
 
                         {/* PÁGINAS COMPLETAS */}

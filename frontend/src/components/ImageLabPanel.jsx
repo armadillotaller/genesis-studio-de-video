@@ -18,6 +18,7 @@ import { api, absUrl, formatAxiosDetail } from "../lib/api";
 import { EFFECT_CATALOG } from "../lib/moduleExamples";
 import "./effects-lovable.css";
 import "./upscale-lovable.css";
+import "./flux-lovable.css";
 
 const EFFECTS_HERO_ART = "/assets/photo/photo/example_foto.jpg";
 const UPSCALE_HERO_ART = "/assets/photo/photo/example_foto.jpg";
@@ -732,8 +733,23 @@ export default function ImageLabPanel({
     }
 
     return (
-        <div className="g2-image-lab" data-testid="image-lab-panel">
-            {/* Hero band compacto */}
+        <div className={`g2-image-lab${tab === "flux" ? " cf-flux-lov" : ""}`} data-testid="image-lab-panel">
+            {tab === "flux" ? (
+                <section className="cf-flux-hero">
+                    <div className="cf-flux-hero__inner">
+                        <div className="cf-flux-hero__copy">
+                            <div className="cf-flux-hero__eyebrow">Laboratorio · FLUX</div>
+                            <h2 className="cf-flux-hero__title">Generar imagen</h2>
+                            <p className="cf-flux-hero__sub">
+                                Boceto local barato o pase final Hugging Face. Illustration styles vía ComfyUI cuando está disponible.
+                            </p>
+                        </div>
+                        <div className="cf-flux-hero__art" aria-hidden="true">
+                            <img src="/assets/ui-references/ui-references/illus_novel.jpg" alt="" />
+                        </div>
+                    </div>
+                </section>
+            ) : (
             <div className="ilab-hero-row">
                 <div className="ilab-hero-row__body">
                     <span className="studio-hero-band__eyebrow">Pillow · FLUX · Upscale local</span>
@@ -744,6 +760,7 @@ export default function ImageLabPanel({
                     </p>
                 </div>
             </div>
+            )}
 
             {tabBar}
 
