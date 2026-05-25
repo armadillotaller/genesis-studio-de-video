@@ -1,5 +1,5 @@
 import { ArrowLeft, Clock, ExternalLink, Moon, Settings2, Sparkles, Sun } from "lucide-react";
-import { getStubConfig } from "../lib/lovableStubRegistry";
+import { FUTURE_MODULE_NOTE, getStubConfig } from "../lib/lovableStubRegistry";
 import { HOME_VIEW } from "../lib/navigation";
 import "./stub-lovable.css";
 
@@ -44,6 +44,11 @@ export default function LovableStubPanel({ stubId, onNavigate, onOpenEngineSetti
                         <span className="cf-stub-badge">
                             <Clock size={12} /> UI preview · motor pendiente
                         </span>
+                        {cfg.futureModule && (
+                            <p className="cf-stub-future-note" data-testid="stub-future-module-note">
+                                {FUTURE_MODULE_NOTE}
+                            </p>
+                        )}
                         <div className="cf-stub-links">
                             {cfg.recommendedViewId ? (
                                 <button
@@ -64,8 +69,9 @@ export default function LovableStubPanel({ stubId, onNavigate, onOpenEngineSetti
                                 type="button"
                                 className="cf-stub-btn-ghost"
                                 onClick={() => onNavigate?.(HOME_VIEW)}
+                                data-testid={cfg.futureModule ? "stub-back-hub" : undefined}
                             >
-                                <ArrowLeft size={13} /> Volver al estudio
+                                <ArrowLeft size={13} /> {cfg.futureModule ? "Volver al Hub" : "Volver al estudio"}
                             </button>
                             {stubId === "stub_settings" && typeof onOpenEngineSettings === "function" && (
                                 <button

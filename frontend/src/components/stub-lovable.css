@@ -82,6 +82,14 @@
     text-transform: uppercase;
 }
 
+.cf-stub-future-note {
+    margin: 0.75rem 0 0;
+    max-width: 36rem;
+    font-size: 12px;
+    line-height: 1.55;
+    color: hsl(var(--lov-muted));
+}
+
 .cf-stub-hero__art {
     position: relative;
     min-height: 200px;

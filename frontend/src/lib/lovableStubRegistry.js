@@ -3,6 +3,9 @@
  * viewId = clave pasada a setView(); no tocar api.js ni backend.
  */
 
+/** Stubs sin destino real claro — solo preview + salida al Hub. */
+export const FUTURE_MODULE_NOTE = "Este módulo requiere motor dedicado / fase futura.";
+
 export const LOVABLE_STUBS = {
     stub_soul_portrait: {
         eyebrow: "Crear · Retrato con alma",
@@ -18,17 +21,19 @@ export const LOVABLE_STUBS = {
         eyebrow: "Crear · Onírico",
         title: "Modo onírico",
         titleEm: "onírico",
-        sub: "Escenas poéticas, simbolismo visual y atmósferas de ensueño. UI preview — motor pendiente.",
+        sub: "Escenas poéticas, simbolismo visual y atmósferas de ensueño. Vista de diseño — el modo onírico llegará con motor dedicado.",
         hero: "/assets/ui-references/ui-references/illus_indigo_wash.jpg",
         lovablePath: "/oneiric",
+        futureModule: true,
     },
     stub_focus_stacking: {
         eyebrow: "Laboratorio · Focus Stacking",
         title: "Focus stacking",
         titleEm: "stacking",
-        sub: "Combina planos focales para macro y producto con nitidez extendida. Próximamente en Génesis.",
+        sub: "Combina planos focales para macro y producto con nitidez extendida. Requiere pipeline propio; aún no disponible en el estudio.",
         hero: "/assets/effects/effects/effect_bloom.jpg",
         lovablePath: "/focus-stacking",
+        futureModule: true,
     },
     stub_ref_colecciones: {
         eyebrow: "Referentes · Colecciones",
@@ -61,9 +66,10 @@ export const LOVABLE_STUBS = {
         eyebrow: "Proyectos",
         title: "Proyectos",
         titleEm: "proyectos",
-        sub: "Organiza producciones, briefings y entregables en un solo espacio. Próximamente.",
+        sub: "Organiza producciones, briefings y entregables en un solo espacio. Hub de proyectos planificado — requiere motor y modelo de datos dedicados.",
         hero: "/assets/ui-references/ui-references/example_director.jpg",
         lovablePath: "/projects",
+        futureModule: true,
     },
     stub_story_bible: {
         eyebrow: "Proyectos · Story Bible",
@@ -87,17 +93,19 @@ export const LOVABLE_STUBS = {
         eyebrow: "Proyectos · Export",
         title: "Export Studio",
         titleEm: "export",
-        sub: "Paquetes finales, metadatos y entrega a cliente. UI preview sin motor.",
+        sub: "Paquetes finales, metadatos y entrega a cliente. Export Studio está en roadmap — sin empaquetado batch en el estudio actual.",
         hero: "/assets/presets/presets/preset_cinema.jpg",
         lovablePath: "/export",
+        futureModule: true,
     },
     stub_books: {
         eyebrow: "Proyectos · Libros",
         title: "Libros ilustrados",
         titleEm: "libros",
-        sub: "Maquetación, spreads y series coherentes para álbumes editoriales. Próximamente.",
+        sub: "Maquetación, spreads y series coherentes para álbumes editoriales. Motor editorial planificado para una fase futura.",
         hero: "/assets/ui-references/ui-references/illus_woodblock.jpg",
         lovablePath: "/books",
+        futureModule: true,
     },
     stub_craft_library: {
         eyebrow: "Biblioteca · Oficio",
@@ -121,9 +129,10 @@ export const LOVABLE_STUBS = {
         eyebrow: "Biblioteca · Marketplace",
         title: "LoRAs / Marketplace",
         titleEm: "marketplace",
-        sub: "Descubre e instala estilos entrenados y packs de identidad. Próximamente.",
+        sub: "Descubre e instala estilos entrenados y packs de identidad. Marketplace en diseño — sin catálogo ni instalación activa aún.",
         hero: "/assets/characters/characters/example_training.jpg",
         lovablePath: "/marketplace",
+        futureModule: true,
     },
     stub_queue: {
         eyebrow: "Sistema · Cola",
@@ -155,9 +164,10 @@ export const LOVABLE_STUBS = {
         eyebrow: "Sistema · Academia",
         title: "Academia",
         titleEm: "academia",
-        sub: "Tutoriales, flujos recomendados y buenas prácticas del estudio. UI preview.",
+        sub: "Tutoriales, flujos recomendados y buenas prácticas del estudio. Academia en preparación — contenido y guías llegarán más adelante.",
         hero: "/assets/ui-references/ui-references/illus_pencil.jpg",
         lovablePath: "/academia",
+        futureModule: true,
     },
 };
 
