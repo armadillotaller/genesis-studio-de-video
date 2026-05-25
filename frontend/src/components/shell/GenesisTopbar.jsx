@@ -28,13 +28,13 @@ export default function GenesisTopbar({
                 <span className="lov-topbar__name">Génesis</span>
             </button>
 
-            <div className="lov-topbar__search">
+            <div className="lov-topbar__search" title="Búsqueda global · próximamente">
                 <Search size={14} strokeWidth={1.5} aria-hidden="true" />
                 <input
                     type="search"
                     className="lov-topbar__search-input"
                     placeholder="Buscar en Génesis Studio…"
-                    aria-label="Buscar"
+                    aria-label="Buscar (próximamente)"
                     readOnly
                     tabIndex={-1}
                 />
@@ -73,13 +73,19 @@ export default function GenesisTopbar({
                     type="button"
                     className="lov-topbar__icon-btn"
                     onClick={onOpenAppearance}
-                    aria-label="Apariencia"
-                    title="Apariencia (preview)"
+                    aria-label="Apariencia · preview UI"
+                    title="Apariencia · preview UI (tema real: icono sol/luna)"
                 >
                     <SlidersHorizontal size={15} strokeWidth={1.5} />
                 </button>
 
-                <button type="button" className="lov-topbar__icon-btn lov-topbar__icon-btn--bell" aria-label="Notificaciones">
+                <button
+                    type="button"
+                    className="lov-topbar__icon-btn lov-topbar__icon-btn--bell"
+                    aria-label="Notificaciones"
+                    title="Próximamente"
+                    disabled
+                >
                     <Bell size={15} strokeWidth={1.5} />
                     <span className="lov-topbar__bell-dot" />
                 </button>

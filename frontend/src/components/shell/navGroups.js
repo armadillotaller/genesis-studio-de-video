@@ -93,7 +93,9 @@ export const NAV_GROUPS = [
         id: "sistema",
         title: "Sistema",
         icon: Settings2,
+        /** Flyout «Ajustes» sigue en stub; clic en icono del grupo abre motor real. */
         defaultViewId: "stub_settings",
+        defaultClick: "engine_dialog",
         items: NAV_EQUIVALENCE.filter(r => r.block === "Sistema"),
     },
 ];
