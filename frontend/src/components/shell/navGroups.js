@@ -10,7 +10,7 @@ import {
 
 /** Tabla plana view id ↔ bloque (referencia / docs). */
 export const NAV_EQUIVALENCE = [
-    { block: "Crear",       viewId: "i2v",              lovablePath: "/",              label: "Inicio",             icon: Home },
+    { block: "Crear",       viewId: "home",             lovablePath: "/",              label: "Inicio",             icon: Home },
     { block: "Crear",       viewId: "foto",             lovablePath: "/foto",          label: "Crear Fotografía",   icon: Aperture },
     { block: "Crear",       viewId: "stub_soul_portrait", lovablePath: "/soul-portrait", label: "Retrato con alma",   icon: Sparkles, mock: true, stub: true },
     { block: "Crear",       viewId: "stub_oneiric",       lovablePath: "/oneiric",       label: "Onírico",            icon: Wand2, mock: true, stub: true },
@@ -79,7 +79,7 @@ export const NAV_GROUPS = [
         id: "proyectos",
         title: "Proyectos",
         icon: FolderOpen,
-        defaultViewId: null,
+        defaultViewId: "stub_projects",
         items: NAV_EQUIVALENCE.filter(r => r.block === "Proyectos"),
     },
     {
@@ -93,7 +93,7 @@ export const NAV_GROUPS = [
         id: "sistema",
         title: "Sistema",
         icon: Settings2,
-        defaultViewId: null,
+        defaultViewId: "stub_settings",
         items: NAV_EQUIVALENCE.filter(r => r.block === "Sistema"),
     },
 ];

@@ -36,8 +36,9 @@ import PageNav from "./components/studio/PageNav";
 import { HOME_VIEW, parentViewFor } from "./lib/navigation";
 import HubHomePanel from "./components/HubHomePanel";
 import LovableStubPanel from "./components/LovableStubPanel";
-import BrandLogo from "./components/shell/BrandLogo";
+import GenesisTopbar from "./components/shell/GenesisTopbar";
 import { isStubView } from "./lib/lovableStubRegistry";
+import { shouldShowPreviewRail } from "./lib/shellLayout";
 
 const ILLUSTRATION_ICONS = { Landmark, Scroll, BookOpen, Layers, PenLine };
 
@@ -238,7 +239,7 @@ function ThemeToggle({ theme, onToggle }) {
 
 export default function App() {
     const [theme,        setTheme]        = useState(() => localStorage.getItem("theme") || "light");
-    const [view,         setView]         = useState("i2v");
+    const [view,         setView]         = useState(HOME_VIEW);
     const [engineStatus, setEngineStatus] = useState(null);
     const [dialogOpen,   setDialogOpen]   = useState(false);
     const [jobs,         setJobs]         = useState([]);
@@ -507,19 +508,47 @@ export default function App() {
     const eLabel = eMode === "hf_space" ? "HF Space" : eMode === "local_comfyui" ? "ComfyUI" : "Demo";
     const EIcon  = eMode === "hf_space" ? Cloud : eMode === "local_comfyui" ? Cpu : Sparkles;
 
-    const activeMode = useMemo(() => {
-        return MODE_TABS.find(t => t.match.includes(view))?.id || "video";
-    }, [view]);
-
     const recent = jobs.filter(shouldShowJobInHistory).slice(0, 8);
     const isComposerView = ["i2v", "t2v", "extend", "img_gen"].includes(view);
-    /** Stubs Lovable: panel central a ancho completo, sin preview rail. */
-    const isFullPage = isStubView(view);
-    const hero = HERO_COPY[view] || HERO_COPY.i2v;
+    const showPreviewRail = shouldShowPreviewRail(view);
+    const hubProps = {
+        onNavigate: id => (id === "characters" ? openCharacters("char_lib") : setView(id)),
+        onPresetT2v: id => {
+            const hint = PRESET_PROMPTS[id] || "";
+            if (hint) {
+                setPromptPrefill({ text: hint, nonce: Date.now() });
+                setView("t2v");
+            }
+        },
+        onEffect: id => {
+            setImageLabEffectId(id);
+            setView("effects");
+        },
+        onIllustration: id => {
+            const styleId = ILLUSTRATION_CAROUSEL_TO_STYLE[id] || "";
+            const hint = ILLUSTRATION_PROMPTS[id] || "";
+            if (styleId) {
+                setIllusStylePrefill({ id: styleId, nonce: Date.now() });
+                setPromptPrefill({ text: "", nonce: Date.now() });
+                setView("img_gen");
+            } else if (hint) {
+                setPromptPrefill({ text: hint, nonce: Date.now() });
+                setView("t2v");
+            }
+        },
+        presets: PRESETS,
+        effects: EFFECTS,
+        illustrationPresets: ILLUSTRATION_PRESETS,
+        quickActions: QUICK_ACTIONS,
+        recentJobs: recent.map(j => ({
+            ...j,
+            thumbnail_url: j.thumbnail_url ? absUrl(j.thumbnail_url) : null,
+        })),
+    };
 
     return (
         <>
-        <StudioShell showAside={!isFullPage}>
+        <StudioShell showAside={showPreviewRail}>
 
             <StudioTopbar>
             {apiError && (
@@ -531,64 +560,19 @@ export default function App() {
                 </div>
             )}
 
-            {/* ═══════════════════ TOPBAR ═══════════════════ */}
-            <header className="g2-topbar" data-testid="topbar">
-                <div className="g2-topbar__brand">
-                    <BrandLogo className="g2-topbar__logo" size={32} alt="Génesis" />
-                    <div>
-                        <div className="g2-topbar__name">Génesis</div>
-                        <div className="g2-topbar__tag">Studio · IA creativa</div>
-                    </div>
-                </div>
-
-                <nav className="g2-topbar__nav">
-                    {TOP_MENU.map(item => {
-                        const Icon = item.icon;
-                        const active =
-                            view === item.view ||
-                            (item.id === "home" && ["i2v", "t2v", "extend"].includes(view));
-                        return (
-                            <button
-                                key={item.id}
-                                className={`g2-topnav-item${active ? " g2-topnav-item--active" : ""}`}
-                                onClick={() => (item.id === "characters" ? openCharacters("char_lib") : setView(item.view))}
-                                data-testid={`top-${item.id}`}
-                            >
-                                <Icon size={15} />
-                                <span>{item.label}</span>
-                            </button>
-                        );
-                    })}
-                </nav>
-
-                <div className="g2-topbar__actions">
-                    {engineStatus && (
-                        <button
-                            className="g2-engine g2-engine--top"
-                            onClick={() => setDialogOpen(true)}
-                            style={{ borderColor: eColor }}
-                            data-testid="engine-badge"
-                            title={engineStatus.detail}
-                        >
-                            <span
-                                className={`g2-engine__dot ${engineStatus.connected ? "g2-pulse" : ""}`}
-                                style={{ background: engineStatus.connected ? eColor : "var(--err)" }}
-                            />
-                            <EIcon size={12} />
-                            <span style={{ color: eColor }}>{eLabel}</span>
-                        </button>
-                    )}
-                    <ThemeToggle theme={theme} onToggle={() => setTheme(t => t === "dark" ? "light" : "dark")} />
-                    <button
-                        className="g2-icon-btn g2-icon-btn--ring"
-                        onClick={() => setDialogOpen(true)}
-                        title="Ajustes y motor"
-                        data-testid="topbar-settings"
-                    >
-                        <Settings2 size={16} />
-                    </button>
-                </div>
-            </header>
+            <GenesisTopbar
+                view={view}
+                onHome={goHome}
+                onNewProject={() => setView("foto")}
+                onOpenSettings={() => setDialogOpen(true)}
+                onOpenAppearance={() => setView("stub_appearance")}
+                engineStatus={engineStatus}
+                engineColor={eColor}
+                engineLabel={eLabel}
+                EngineIcon={EIcon}
+                theme={theme}
+                onToggleTheme={() => setTheme(t => t === "dark" ? "light" : "dark")}
+            />
             </StudioTopbar>
 
             <StudioSidebar>
@@ -599,321 +583,74 @@ export default function App() {
             </StudioSidebar>
 
                 {/* ═══════════════════ CONTENT ═══════════════════ */}
-                <div className={`g2-content studio-shell__main${isFullPage ? " g2-content--full" : ""}`}>
+                <div className={`g2-content studio-shell__main${showPreviewRail ? "" : " studio-shell__main--wide"}`}>
 
                     <main className="g2-main" data-testid="main">
 
-                        {/* HERO + COMPOSER (vistas creativas) */}
+                        {view === HOME_VIEW && (
+                            <div className="page page--home-wide">
+                                <HubHomePanel {...hubProps} />
+                            </div>
+                        )}
+
                         {isComposerView && (
-                            <div className={`g2-composer-shell${view !== "i2v" ? " g2-composer-shell--no-hub" : ""}`}>
-                                <header className="studio-page__head g2-composer-page-head">
-                                    <div className="studio-page__titles">
-                                        <h1 className="studio-page__title">{hero.title}</h1>
-                                        <p className="studio-page__sub">{hero.sub}</p>
-                                    </div>
-                                </header>
-                                <div className="g2-segmented-wrap">
-                                    <div className="g2-segmented" role="tablist">
-                                        {MODE_TABS.map(m => {
-                                            const Icon = m.icon;
-                                            const isActive = activeMode === m.id;
-                                            return (
-                                                <button
-                                                    key={m.id}
-                                                    className={`g2-segmented__item${isActive ? " g2-segmented__item--active" : ""}${m.highlight && !isActive ? " g2-segmented__item--highlight" : ""}`}
-                                                    onClick={() => setView(m.target)}
-                                                    role="tab"
-                                                    data-testid={`mode-${m.id}`}
-                                                    style={m.highlight && !isActive ? { borderColor: "var(--accent)", color: "var(--accent)" } : {}}
-                                                >
-                                                    <Icon size={16} />
-                                                    {m.label}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-
-                                <section className="g2-creator">
-                                    <div className="g2-creator__glow" aria-hidden />
-                                    <div className="g2-creator__body">
-                                        {view === "i2v"    && (
-                                            <Img2VidPanel
-                                                onSubmit={p => submit("i2v",    p)}
-                                                submitting={submitting}
-                                                onUploadError={setApiError}
-                                                initialPrompt={promptPrefill.text}
-                                                initialPromptNonce={promptPrefill.nonce}
-                                            />
-                                        )}
-                                        {view === "t2v"    && (
-                                            <Text2VidPanel
-                                                onSubmit={p => submit("t2v",    p)}
-                                                submitting={submitting}
-                                                initialPrompt={promptPrefill.text}
-                                                initialPromptNonce={promptPrefill.nonce}
-                                            />
-                                        )}
-                                        {view === "extend" && <ExtendPanel   onSubmit={p => submit("extend", p)} submitting={submitting} onUploadError={setApiError} />}
-                                        {view === "img_gen" && (
-                                            <>
-                                                <ImageLabPanel
-                                                    variant="studio"
-                                                    engineStatus={engineStatus}
-                                                    onError={setApiError}
-                                                    onFluxSubmit={(p) => submit("flux-image", p)}
-                                                    submitting={submitting}
-                                                    initialIllustrationStyleId={illusStylePrefill.id}
-                                                    initialIllustrationStyleNonce={illusStylePrefill.nonce}
-                                                />
-                                                <p className="g2-muted-sm" style={{ marginTop: "0.75rem" }}>
-                                                    <button type="button" className="g2-link" onClick={() => setView("narrative_prompt")}>
-                                                        Director de prompts (IA textual)
-                                                    </button>
-                                                    {" · "}
-                                                    Briefings y prompts para foto/serie antes del laboratorio.
-                                                </p>
-                                            </>
-                                        )}
-                                    </div>
-                                </section>
-
-                                {view === HOME_VIEW ? (
-                                    <HubHomePanel
-                                        onNavigate={id => (id === "characters" ? openCharacters("char_lib") : setView(id))}
-                                        onPresetT2v={id => {
-                                            const hint = PRESET_PROMPTS[id] || "";
-                                            if (hint) {
-                                                setPromptPrefill({ text: hint, nonce: Date.now() });
-                                                setView("t2v");
-                                            }
-                                        }}
-                                        onEffect={id => {
-                                            setImageLabEffectId(id);
-                                            setView("effects");
-                                        }}
-                                        onIllustration={id => {
-                                            const styleId = ILLUSTRATION_CAROUSEL_TO_STYLE[id] || "";
-                                            const hint = ILLUSTRATION_PROMPTS[id] || "";
-                                            if (styleId) {
-                                                setIllusStylePrefill({ id: styleId, nonce: Date.now() });
-                                                setPromptPrefill({ text: "", nonce: Date.now() });
-                                                setView("img_gen");
-                                            } else if (hint) {
-                                                setPromptPrefill({ text: hint, nonce: Date.now() });
-                                                setView("t2v");
-                                            }
-                                        }}
-                                        presets={PRESETS}
-                                        effects={EFFECTS}
-                                        illustrationPresets={ILLUSTRATION_PRESETS}
-                                        quickActions={QUICK_ACTIONS}
-                                        recentJobs={recent.map(j => ({
-                                            ...j,
-                                            thumbnail_url: j.thumbnail_url ? absUrl(j.thumbnail_url) : null,
-                                        }))}
+                            <div className="page page--tool">
+                                {view === "i2v" && (
+                                    <Img2VidPanel
+                                        onSubmit={p => submit("i2v", p)}
+                                        submitting={submitting}
+                                        onUploadError={setApiError}
+                                        initialPrompt={promptPrefill.text}
+                                        initialPromptNonce={promptPrefill.nonce}
                                     />
-                                ) : (
-                                <>
-                                {/* QUICK ACTIONS (vistas compositor excepto hub inicio) */}
-                                <section className="g2-quick">
-                                    {QUICK_ACTIONS.map(qa => {
-                                        const Icon = qa.icon;
-                                        const active = view === qa.view;
-                                        return (
-                                            <button
-                                                key={qa.id}
-                                                className={`g2-quick__item${active ? " g2-quick__item--active" : ""}`}
-                                                onClick={() => (qa.view === "characters" ? openCharacters("char_lib") : setView(qa.view))}
-                                                data-testid={`quick-${qa.id}`}
-                                            >
-                                                <Icon size={15} />
-                                                {qa.label}
-                                            </button>
-                                        );
-                                    })}
-                                </section>
-
-                                {/* CARRUSELES */}
-                                <HorizontalCarousel title="Presets" testid="carousel-presets">
-                                    {PRESETS.map((p) => {
-                                        const Icon = p.icon;
-                                        const hint = PRESET_PROMPTS[p.id] || "";
-                                        return (
-                                            <button
-                                                key={p.id}
-                                                type="button"
-                                                className={`g2-preset g2-preset--t${p.tone}`}
-                                                onClick={() => {
-                                                    if (hint) {
-                                                        setPromptPrefill({ text: hint, nonce: Date.now() });
-                                                        setView("t2v");
-                                                    }
-                                                }}
-                                                title={hint ? "Abrir Texto → Vídeo con este estilo en el prompt" : ""}
-                                            >
-                                                {p.thumb ? (
-                                                    <div className="g2-preset__thumb" aria-hidden>
-                                                        <img src={p.thumb} alt="" loading="lazy" decoding="async" />
-                                                    </div>
-                                                ) : null}
-                                                <div className="g2-preset__icon"><Icon size={22} strokeWidth={1.7} /></div>
-                                                <div className="g2-preset__title">{p.title}</div>
-                                                <div className="g2-preset__desc">{p.desc}</div>
-                                            </button>
-                                        );
-                                    })}
-                                </HorizontalCarousel>
-
-                                <HorizontalCarousel title="Efectos fotográficos" testid="carousel-effects">
-                                    {EFFECTS.map((p) => {
-                                        const Icon = p.icon;
-                                        return (
-                                            <button
-                                                key={p.id}
-                                                type="button"
-                                                className={`g2-preset g2-preset--t${p.tone}`}
-                                                onClick={() => {
-                                                    setImageLabEffectId(p.id);
-                                                    setView("effects");
-                                                }}
-                                                title="Abrir laboratorio de efectos con este filtro"
-                                            >
-                                                {p.thumb ? (
-                                                    <div className="g2-preset__thumb" aria-hidden>
-                                                        <img src={p.thumb} alt="" loading="lazy" decoding="async" />
-                                                    </div>
-                                                ) : null}
-                                                <div className="g2-preset__icon"><Icon size={22} strokeWidth={1.7} /></div>
-                                                <div className="g2-preset__title">{p.title}</div>
-                                                <div className="g2-preset__desc">{p.desc}</div>
-                                            </button>
-                                        );
-                                    })}
-                                </HorizontalCarousel>
-
-                                <HorizontalCarousel title="Illustration Styles" testid="carousel-illustration">
-                                    {ILLUSTRATION_PRESETS.map((p) => {
-                                        const Icon = ILLUSTRATION_ICONS[p.iconKey] || BookOpen;
-                                        const hint = ILLUSTRATION_PROMPTS[p.id] || "";
-                                        const styleId = ILLUSTRATION_CAROUSEL_TO_STYLE[p.id] || "";
-                                        return (
-                                            <button
-                                                key={p.id}
-                                                type="button"
-                                                className={`g2-preset g2-preset--t${p.tone}`}
-                                                onClick={() => {
-                                                    if (styleId) {
-                                                        setIllusStylePrefill({ id: styleId, nonce: Date.now() });
-                                                        setPromptPrefill({ text: "", nonce: Date.now() });
-                                                        setView("img_gen");
-                                                    } else if (hint) {
-                                                        setPromptPrefill({ text: hint, nonce: Date.now() });
-                                                        setView("t2v");
-                                                    }
-                                                }}
-                                                title={
-                                                    styleId
-                                                        ? "Laboratorio de imagen · Illustration Styles (Fooocus)"
-                                                        : hint
-                                                          ? "Texto → Vídeo con hint visual"
-                                                          : ""
-                                                }
-                                            >
-                                                {p.thumb ? (
-                                                    <div className="g2-preset__thumb" aria-hidden>
-                                                        <img src={p.thumb} alt="" loading="lazy" decoding="async" />
-                                                    </div>
-                                                ) : null}
-                                                <div className="g2-preset__icon"><Icon size={22} strokeWidth={1.7} /></div>
-                                                <div className="g2-preset__title">{p.title}</div>
-                                                <div className="g2-preset__desc">{p.desc}</div>
-                                            </button>
-                                        );
-                                    })}
-                                </HorizontalCarousel>
-
-                                <HorizontalCarousel title="Herramientas" testid="carousel-tools">
-                                    {TOOLS.map(t => {
-                                        const Icon = t.icon;
-                                        return (
-                                            <button
-                                                key={t.id}
-                                                className="g2-tool"
-                                                onClick={() => (t.view === "characters" ? openCharacters("char_lib") : setView(t.view))}
-                                                data-testid={`tool-${t.id}`}
-                                            >
-                                                <div className="g2-tool__icon"><Icon size={22} strokeWidth={1.7} /></div>
-                                                <div>
-                                                    <div className="g2-tool__title">{t.title}</div>
-                                                    <div className="g2-tool__desc">{t.desc}</div>
-                                                </div>
-                                            </button>
-                                        );
-                                    })}
-                                </HorizontalCarousel>
-
-                                {recent.length > 0 && (
-                                    <HorizontalCarousel
-                                        title="Generaciones recientes"
-                                        action={
-                                            <button className="g2-link" onClick={() => setView("gallery")}>
-                                                Ver todo
-                                            </button>
-                                        }
-                                        testid="carousel-recent"
-                                    >
-                                        {recent.map(j => {
-                                            const thumb = absUrl(j.thumbnail_url);
-                                            const url   = absUrl(j.video_url);
-                                            return (
-                                                <button
-                                                    key={j.id}
-                                                    className="g2-recent"
-                                                    onClick={() => setCurrentJob(j)}
-                                                    data-testid={`recent-${j.id}`}
-                                                >
-                                                    <div className="g2-recent__thumb">
-                                                        {url ? (
-                                                            <video src={url} muted preload="metadata" playsInline />
-                                                        ) : thumb ? (
-                                                            <img src={thumb} alt="" />
-                                                        ) : (
-                                                            <div className="g2-recent__placeholder"><Play size={16}/></div>
-                                                        )}
-                                                    </div>
-                                                    <div className="g2-recent__meta">
-                                                        <span className="g2-recent__type">{j.type}</span>
-                                                        <span className="g2-recent__prompt">
-                                                            {(j.prompt || "Sin prompt").slice(0, 36)}
-                                                        </span>
-                                                    </div>
-                                                </button>
-                                            );
-                                        })}
-                                    </HorizontalCarousel>
                                 )}
-                                </>
+                                {view === "t2v" && (
+                                    <Text2VidPanel
+                                        onSubmit={p => submit("t2v", p)}
+                                        submitting={submitting}
+                                        initialPrompt={promptPrefill.text}
+                                        initialPromptNonce={promptPrefill.nonce}
+                                    />
+                                )}
+                                {view === "extend" && (
+                                    <ExtendPanel
+                                        onSubmit={p => submit("extend", p)}
+                                        submitting={submitting}
+                                        onUploadError={setApiError}
+                                    />
+                                )}
+                                {view === "img_gen" && (
+                                    <>
+                                        <ImageLabPanel
+                                            variant="studio"
+                                            engineStatus={engineStatus}
+                                            onError={setApiError}
+                                            onFluxSubmit={(p) => submit("flux-image", p)}
+                                            submitting={submitting}
+                                            initialIllustrationStyleId={illusStylePrefill.id}
+                                            initialIllustrationStyleNonce={illusStylePrefill.nonce}
+                                        />
+                                        <p className="g2-muted-sm page--tool__note">
+                                            <button type="button" className="g2-link" onClick={() => setView("narrative_prompt")}>
+                                                Director de prompts (IA textual)
+                                            </button>
+                                            {" · "}
+                                            Briefings y prompts para foto/serie antes del laboratorio.
+                                        </p>
+                                    </>
                                 )}
                             </div>
                         )}
 
                         {isStubView(view) && (
-                            <LovableStubPanel stubId={view} onNavigate={setView} />
+                            <div className="page page--stub-full">
+                                <LovableStubPanel stubId={view} onNavigate={setView} />
+                            </div>
                         )}
 
                         {/* PÁGINAS COMPLETAS */}
                         {view === "gallery" && (
-                            <section className="g2-page" data-testid="page-gallery">
-                                <header className="g2-page__head">
-                                    <div>
-                                        <h2 className="g2-page__title">Historial · Galería</h2>
-                                        <p className="g2-page__sub">Vídeos e imágenes FLUX de esta sesión.</p>
-                                    </div>
-                                    <button className="g2-btn g2-btn--ghost" onClick={() => setView("i2v")}>
-                                        ← Volver al creador
-                                    </button>
-                                </header>
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-gallery">
                                 <Gallery
                                     variant="grid"
                                     jobs={jobs}
@@ -929,14 +666,10 @@ export default function App() {
                         )}
 
                         {view === "foto" && (
-                            <section className="g2-page" data-testid="page-foto">
-                                <header className="g2-page__head">
-                                    <div>
-                                        <h2 className="g2-page__title">Crear Fotografía</h2>
-                                        <p className="g2-page__sub">Texto + referencias de modelo, pose, lugar y estilo → imagen real con FLUX</p>
-                                    </div>
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-foto">
+                                <div className="page--lov-panel__nav">
                                     <PageNav onHome={goHome} onBack={goBack} />
-                                </header>
+                                </div>
                                 <div className="studio-workspace-card">
                                 <CrearFotografiaPanel
                                     onSubmit={submitPhoto}
@@ -960,19 +693,13 @@ export default function App() {
                         )}
 
                         {view === "characters" && (
-                            <section className="g2-page g2-page--flush" data-testid="page-characters">
-                                <header className="g2-page__head">
-                                    <div>
-                                        <h2 className="g2-page__title">{HERO_COPY.characters.title}</h2>
-                                        <p className="g2-page__sub">{HERO_COPY.characters.sub}</p>
-                                    </div>
-                                    <div className="flex gap-2 flex-wrap">
-                                        <PageNav onHome={goHome} onBack={goBack} />
-                                        <button type="button" className="g2-btn g2-btn--primary" onClick={() => openCharacters("char_create")}>
-                                            Crear personaje
-                                        </button>
-                                    </div>
-                                </header>
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-characters">
+                                <div className="page--lov-panel__nav page--lov-panel__nav--row">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                    <button type="button" className="g2-btn g2-btn--primary" onClick={() => openCharacters("char_create")}>
+                                        Crear personaje
+                                    </button>
+                                </div>
                                 <div className="g2-assets-bar">
                                     <button type="button" className="g2-chip-action" onClick={() => setView("personalizador")}>
                                         <FolderOpen size={14} /> Personalizador / carpetas
@@ -996,14 +723,10 @@ export default function App() {
                         )}
 
                         {view === "effects" && (
-                            <section className="g2-page g2-page--studio" data-testid="page-effects">
-                                <header className="g2-page__head g2-page__head--studio">
-                                    <div className="min-w-0 flex-1">
-                                        <h2 className="g2-page__title">{hero.title}</h2>
-                                        <p className="g2-page__sub">{hero.sub}</p>
-                                    </div>
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-effects">
+                                <div className="page--lov-panel__nav">
                                     <PageNav onHome={goHome} onBack={goBack} />
-                                </header>
+                                </div>
                                 <ImageLabPanel
                                     variant="effects"
                                     initialEffectId={imageLabEffectId}
@@ -1014,14 +737,10 @@ export default function App() {
                         )}
 
                         {view === "upscale" && (
-                            <section className="g2-page g2-page--studio" data-testid="page-upscale">
-                                <header className="g2-page__head g2-page__head--studio">
-                                    <div className="min-w-0 flex-1">
-                                        <h2 className="g2-page__title">{hero.title}</h2>
-                                        <p className="g2-page__sub">{hero.sub}</p>
-                                    </div>
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-upscale">
+                                <div className="page--lov-panel__nav">
                                     <PageNav onHome={goHome} onBack={goBack} />
-                                </header>
+                                </div>
                                 <ImageLabPanel variant="upscale" engineStatus={engineStatus} onError={setApiError} />
                             </section>
                         )}
@@ -1105,14 +824,10 @@ export default function App() {
                         )}
 
                         {view === "artist_styles" && (
-                            <section className="g2-page g2-page--flush" data-testid="page-artist-styles">
-                                <header className="g2-page__head">
-                                    <div>
-                                        <h2 className="g2-page__title">{HERO_COPY.artist_styles.title}</h2>
-                                        <p className="g2-page__sub">{HERO_COPY.artist_styles.sub}</p>
-                                    </div>
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-artist-styles">
+                                <div className="page--lov-panel__nav">
                                     <PageNav onHome={goHome} onBack={goBack} />
-                                </header>
+                                </div>
                                 <ArtistStylePanel onError={setApiError} engineStatus={engineStatus} />
                             </section>
                         )}
@@ -1122,7 +837,7 @@ export default function App() {
                     {/* ═══════════════════ ASIDE pequeño ═══════════════════ */}
                 </div>
 
-                {!isFullPage && (
+                {showPreviewRail && (
                     <StudioPreviewRail>
                         <aside className="g2-aside" data-testid="aside">
                             <div className="g2-aside__card">

@@ -5,7 +5,7 @@ import "./stub-lovable.css";
 
 const PLACEHOLDER_CARDS = [
     "/assets/ui-references/ui-references/illus_18c.jpg",
-    "/assets/ui-references/ui-references/paint_watercolor_botanical.jpg",
+    "/assets/photo/photo/paint_watercolor_botanical.jpg",
     "/assets/ui-references/ui-references/illus_ballpoint_blue.jpg",
 ];
 
