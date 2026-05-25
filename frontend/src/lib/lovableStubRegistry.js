@@ -8,9 +8,11 @@ export const LOVABLE_STUBS = {
         eyebrow: "Crear · Retrato con alma",
         title: "Retrato con alma",
         titleEm: "alma",
-        sub: "Realza piel, volumen y atmósfera en retratos editoriales. Herramientas de luz, mirada y acabado pictórico.",
+        sub: "Realza piel, volumen y atmósfera en retratos editoriales. Motor dedicado pendiente — usa Crear Fotografía como base de retrato.",
         hero: "/assets/photo/photo/example_foto.jpg",
         lovablePath: "/soul-portrait",
+        recommendedViewId: "foto",
+        recommendedViewLabel: "Usar Crear Fotografía como base de retrato",
     },
     stub_oneiric: {
         eyebrow: "Crear · Onírico",
