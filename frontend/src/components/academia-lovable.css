@@ -1,0 +1,122 @@
+/* Academia — hub de aprendizaje estático (shell Lovable) */
+
+.cf-academia-lov {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.cf-academia-hero {
+    border-radius: 18px;
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+    background:
+        radial-gradient(90% 80% at 0% 100%, hsl(var(--lov-accent) / 0.1), transparent 55%),
+        hsl(var(--lov-panel));
+    padding: 1.25rem 1.35rem;
+}
+
+.cf-academia-hero__eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+    margin-bottom: 0.35rem;
+}
+
+.cf-academia-hero__title {
+    font-size: 1.35rem;
+    font-weight: 650;
+    color: hsl(var(--lov-text));
+    margin: 0 0 0.4rem;
+}
+
+.cf-academia-hero__sub {
+    font-size: 13px;
+    line-height: 1.55;
+    color: hsl(var(--lov-muted));
+    margin: 0;
+    max-width: 44rem;
+}
+
+.cf-academia-section__title {
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+    margin: 0 0 0.65rem;
+}
+
+.cf-academia-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 0.65rem;
+}
+
+.cf-academia-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.45rem;
+    padding: 0.85rem 0.95rem;
+    border-radius: 14px;
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+    background: hsl(var(--lov-panel));
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.cf-academia-card:hover {
+    border-color: hsl(var(--lov-accent) / 0.35);
+    background: hsl(var(--lov-elev) / 0.35);
+}
+
+.cf-academia-card__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: hsl(var(--lov-accent) / 0.12);
+    color: hsl(var(--lov-accent));
+}
+
+.cf-academia-card__title {
+    font-size: 13px;
+    font-weight: 650;
+    color: hsl(var(--lov-text));
+}
+
+.cf-academia-card__desc {
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-academia-card__link {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: hsl(var(--lov-accent));
+    margin-top: auto;
+}
+
+.cf-academia-tips {
+    border-radius: 14px;
+    border: 1px solid hsl(var(--lov-border) / 0.4);
+    background: hsl(var(--lov-panel));
+    padding: 1rem 1.1rem;
+}
+
+.cf-academia-tips ul {
+    margin: 0;
+    padding-left: 1.1rem;
+    color: hsl(var(--lov-muted));
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+
+.cf-academia-tips li + li {
+    margin-top: 0.35rem;
+}

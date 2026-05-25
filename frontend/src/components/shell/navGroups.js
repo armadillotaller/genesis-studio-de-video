@@ -43,7 +43,7 @@ export const NAV_EQUIVALENCE = [
     { block: "Sistema",     viewId: "stub_queue",         lovablePath: "/queue",         label: "Cola de motores",    icon: Layers, mock: true, stub: true },
     { block: "Sistema",     viewId: "stub_settings",      lovablePath: "/settings",      label: "Ajustes",            icon: Settings2, mock: true, stub: true },
     { block: "Sistema",     viewId: "stub_appearance",    lovablePath: "/appearance",    label: "Apariencia",         icon: SlidersHorizontal, mock: true, stub: true },
-    { block: "Sistema",     viewId: "stub_academia",      lovablePath: "/academia",      label: "Academia",           icon: GraduationCap, mock: true, stub: true },
+    { block: "Sistema",     viewId: "academia",           lovablePath: "/academia",      label: "Academia",           icon: GraduationCap },
 ];
 
 export const NAV_GROUPS = [

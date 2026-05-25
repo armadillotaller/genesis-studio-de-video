@@ -16,6 +16,7 @@ import TrainingPanel from "./components/TrainingPanel";
 import ArtistStylePanel from "./components/ArtistStylePanel";
 import LoraMarketplace from "./components/LoraMarketplace";
 import ExportStudioPanel from "./components/ExportStudioPanel";
+import AcademiaHubPanel from "./components/AcademiaHubPanel";
 import AssistantTripleMenu from "./components/assistant/AssistantTripleMenu";
 import StudioShell from "./components/shell/StudioShell";
 import StudioTopbar from "./components/shell/StudioTopbar";
@@ -867,6 +868,17 @@ export default function App() {
                                 <ExportStudioPanel
                                     jobs={jobs}
                                     onCopyPrompt={j => navigator.clipboard?.writeText(j.prompt || "")}
+                                />
+                            </section>
+                        )}
+
+                        {view === "academia" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-academia-shell">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <AcademiaHubPanel
+                                    onNavigate={id => (id === "characters" ? openCharacters("char_lib") : setView(id))}
                                 />
                             </section>
                         )}

@@ -24,7 +24,7 @@ const NO_ASIDE = new Set([
     "stub_queue",
     "stub_settings",
     "stub_appearance",
-    "stub_academia",
+    "academia",
 ]);
 
 export function shouldShowPreviewRail(view) {
