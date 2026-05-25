@@ -26,15 +26,6 @@ export const LOVABLE_STUBS = {
         lovablePath: "/focus-stacking",
         futureModule: true,
     },
-    stub_continuidad: {
-        eyebrow: "Personajes · Continuidad",
-        title: "Continuidad visual",
-        titleEm: "continuidad",
-        sub: "Mantén identidad, vestuario y luz entre planos y escenas. Motor de continuidad pendiente.",
-        hero: "/assets/characters/characters/example_sculptor.jpg",
-        lovablePath: "/continuidad",
-        recommendedViewId: "extend",
-    },
     stub_story_bible: {
         eyebrow: "Proyectos · Story Bible",
         title: "Story Bible",

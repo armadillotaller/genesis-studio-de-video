@@ -28,11 +28,11 @@ export const VIEW_PARENT = {
     books: HOME_VIEW,
     projects: HOME_VIEW,
     oneiric: HOME_VIEW,
+    continuity: HOME_VIEW,
 };
 
 [
     "stub_soul_portrait", "stub_focus_stacking",
-    "stub_continuidad",
     "stub_story_bible", "stub_review",
     "stub_craft_library", "stub_assets",
     "stub_queue", "stub_settings", "stub_appearance",

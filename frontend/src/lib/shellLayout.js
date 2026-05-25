@@ -12,7 +12,7 @@ const NO_ASIDE = new Set([
     "ref_collections",
     "ref_movements",
     "stub_focus_stacking",
-    "stub_continuidad",
+    "continuity",
     "projects",
     "stub_story_bible",
     "stub_review",
