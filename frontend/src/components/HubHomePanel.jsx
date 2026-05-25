@@ -1,5 +1,6 @@
 import { ArrowUpRight, Film, Palette, Sparkles, Video, Wand2 } from "lucide-react";
 import { absUrl } from "../lib/api";
+import { displayJobTitle } from "../lib/jobDisplay";
 import "./hub-lovable.css";
 
 const HUB_HERO = "/assets/photo/photo/example_foto.jpg";
@@ -198,7 +199,7 @@ export default function HubHomePanel({
                                     ) : null}
                                 </div>
                                 <div className="cf-hub-card__body">
-                                    <div className="cf-hub-card__title">{(j.prompt || j.type || "Job").slice(0, 32)}</div>
+                                    <div className="cf-hub-card__title">{displayJobTitle(j, 32)}</div>
                                     <div className="cf-hub-card__desc">{j.type} · {j.status}</div>
                                 </div>
                             </button>

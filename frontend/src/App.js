@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, absUrl, formatAxiosDetail, isUnserviceableLocalVideoPath, shouldShowJobInHistory } from "./lib/api";
+import { displayJobTitle } from "./lib/jobDisplay";
 import { saveLoraPack } from "./lib/genesisLoraPack";
 import EngineDialog from "./components/EngineDialog";
 import { Img2VidPanel, Text2VidPanel, ExtendPanel } from "./components/Panels";
@@ -23,6 +24,7 @@ import {
     BookOpen, Bot, Brush, Camera, ChevronLeft, ChevronRight, Cloud, Cpu, Download, Film, FolderOpen,
     GraduationCap, History, Home, Image as ImageIcon, Landmark, Layers, Loader2, Maximize2, Moon, Palette,
     PenLine, Play, Scroll, Settings2, SlidersHorizontal, Sparkles, Sun, Trash2, Users, Video, Wand2, X, Zap,
+    Aperture,
 } from "lucide-react";
 import {
     EFFECT_THUMBS,
@@ -87,6 +89,8 @@ const MODE_TABS = [
 ];
 
 const QUICK_ACTIONS = [
+    { id: "foto", label: "Crear fotografía", icon: Aperture, view: "foto" },
+    { id: "img_gen", label: "Generar imagen", icon: Wand2, view: "img_gen" },
     { id: "i2v",         label: "Imagen → Vídeo",  icon: Video,     view: "i2v" },
     { id: "t2v",         label: "Texto → Vídeo",   icon: Sparkles,  view: "t2v" },
     { id: "extend",      label: "Extender clip",   icon: Film,      view: "extend" },
@@ -97,6 +101,8 @@ const QUICK_ACTIONS = [
     { id: "personalizador", label: "Personalizador", icon: SlidersHorizontal, view: "personalizador" },
     { id: "upscale",     label: "Upscale 4K",      icon: Maximize2, view: "upscale" },
     { id: "effects",     label: "Efectos",         icon: Palette,   view: "effects" },
+    { id: "gallery",     label: "Historial",       icon: History,   view: "gallery" },
+    { id: "artist_styles", label: "Artistas",      icon: Landmark,  view: "artist_styles" },
 ];
 
 const PRESETS = [
@@ -623,6 +629,7 @@ export default function App() {
                                     <>
                                         <ImageLabPanel
                                             variant="studio"
+                                            initialTab="flux"
                                             engineStatus={engineStatus}
                                             onError={setApiError}
                                             onFluxSubmit={(p) => submit("flux-image", p)}
@@ -975,7 +982,7 @@ export default function App() {
                                                         </div>
                                                         <div className="g2-mini-row__meta">
                                                             <span className="g2-mini-row__title">
-                                                                {(j.prompt || "Sin prompt").slice(0, 30) || "Sin prompt"}
+                                                                {displayJobTitle(j, 30)}
                                                             </span>
                                                             <span className="g2-mini-row__sub">
                                                                 {j.type} · {j.status}
