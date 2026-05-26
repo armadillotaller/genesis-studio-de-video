@@ -167,6 +167,30 @@ export function buildContinuityExtendApplication(profile) {
 }
 
 /**
+ * Objeto `continuity` para POST /narrative-prompt/* (7D, opcional).
+ * @param {ContinuityProfile | null | undefined} profile
+ */
+export function buildContinuityDirectorPayload(profile) {
+    const p = clean(profile);
+    if (!p) return undefined;
+    const payload = {
+        profile_id: p.id,
+        profile_name: p.name,
+        character_name: p.characterName || "",
+        style_prompt: p.stylePrompt || "",
+        palette_notes: p.paletteNotes || "",
+        locks: continuityLockStatus(p),
+        reference_url: p.referenceImageUrl || "",
+        negative_notes: p.negativeNotes || "",
+    };
+    const seedRaw = String(p.seed || "").trim();
+    if (seedRaw && /^\d+$/.test(seedRaw)) {
+        payload.seed = parseInt(seedRaw, 10);
+    }
+    return payload;
+}
+
+/**
  * Campos opcionales para POST /generate/* (7B) — backward-compatible.
  * @param {ContinuityProfile | null | undefined} profile
  */

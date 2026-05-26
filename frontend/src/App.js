@@ -1083,6 +1083,11 @@ export default function App() {
                                             ? continuityPrefill.nonce
                                             : 0
                                     }
+                                    initialContinuityProfileId={
+                                        continuityPrefill.target === "narrative_prompt"
+                                            ? continuityPrefill.profileId
+                                            : ""
+                                    }
                                 />
                             </section>
                         )}
