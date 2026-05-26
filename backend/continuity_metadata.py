@@ -63,6 +63,14 @@ def attach_continuity_to_params(params: dict, req: Any) -> dict:
     return params
 
 
+def continuity_seed_from_params(params: dict) -> Optional[int]:
+    """Seed de continuidad ya normalizado en params['continuity']['seed']."""
+    cont = params.get("continuity")
+    if not isinstance(cont, dict):
+        return None
+    return parse_continuity_seed(cont.get("seed"))
+
+
 def attach_continuity_from_dict(params: dict) -> dict:
     """Same as attach_continuity_to_params when params came from model_dump()."""
     block: dict = {}
