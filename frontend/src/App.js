@@ -819,6 +819,9 @@ export default function App() {
                         {/* PÁGINAS COMPLETAS */}
                         {view === "gallery" && (
                             <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-gallery">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
                                 <Gallery
                                     variant="grid"
                                     jobs={jobs}
@@ -930,14 +933,10 @@ export default function App() {
                         )}
 
                         {view === "personalizador" && (
-                            <section className="g2-page g2-page--flush" data-testid="page-personalizador">
-                                <header className="g2-page__head">
-                                    <div>
-                                        <h2 className="g2-page__title">Personalizador</h2>
-                                        <p className="g2-page__sub">{HERO_COPY.personalizador.sub}</p>
-                                    </div>
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-personalizador">
+                                <div className="page--lov-panel__nav">
                                     <PageNav onHome={goHome} onBack={goBack} />
-                                </header>
+                                </div>
                                 <PersonalizadorPanel
                                     onApplyT2v={applyPersonalizadorT2v}
                                     onApplyI2v={applyPersonalizadorI2v}
@@ -947,45 +946,31 @@ export default function App() {
                         )}
 
                         {view === "sculptor" && (
-                            <section className="g2-page g2-page--flush" data-testid="page-sculptor">
-                                <header className="g2-page__head">
-                                    <div>
-                                        <h2 className="g2-page__title">{HERO_COPY.sculptor.title}</h2>
-                                        <p className="g2-page__sub">{HERO_COPY.sculptor.sub}</p>
-                                    </div>
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-sculptor">
+                                <div className="page--lov-panel__nav">
                                     <PageNav onHome={goHome} onBack={goBack} />
-                                </header>
+                                </div>
                                 <SculptorPanel onError={setApiError} engineStatus={engineStatus} />
                             </section>
                         )}
 
                         {view === "camera_ia" && (
-                            <section className="g2-page g2-page--flush" data-testid="page-camera-ia">
-                                <header className="g2-page__head">
-                                    <div>
-                                        <h2 className="g2-page__title">{HERO_COPY.camera_ia.title}</h2>
-                                        <p className="g2-page__sub">{HERO_COPY.camera_ia.sub}</p>
-                                    </div>
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-camera-ia">
+                                <div className="page--lov-panel__nav">
                                     <PageNav onHome={goHome} onBack={goBack} />
-                                </header>
+                                </div>
                                 <CameraAnglePanel onError={setApiError} engineStatus={engineStatus} />
                             </section>
                         )}
 
                         {view === "narrative_prompt" && (
-                            <section className="g2-page g2-page--flush" data-testid="page-narrative-prompt">
-                                <header className="g2-page__head">
-                                    <div>
-                                        <h2 className="g2-page__title">{HERO_COPY.narrative_prompt.title}</h2>
-                                        <p className="g2-page__sub">{HERO_COPY.narrative_prompt.sub}</p>
-                                    </div>
-                                    <div className="flex gap-2 flex-wrap items-center">
-                                        <PageNav onHome={goHome} onBack={goBack} />
-                                        <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("img_gen")}>
-                                            Laboratorio imagen
-                                        </button>
-                                    </div>
-                                </header>
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-narrative-prompt">
+                                <div className="page--lov-panel__nav page--lov-panel__nav--row">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                    <button type="button" className="g2-btn g2-btn--ghost" onClick={() => setView("img_gen")}>
+                                        Laboratorio imagen
+                                    </button>
+                                </div>
                                 {continuityGuide?.target === "narrative_prompt" && (
                                     <ContinuityGuideBanner
                                         guide={continuityGuide}
@@ -1017,14 +1002,10 @@ export default function App() {
                         )}
 
                         {view === "training" && (
-                            <section className="g2-page g2-page--flush" data-testid="page-training">
-                                <header className="g2-page__head">
-                                    <div>
-                                        <h2 className="g2-page__title">{HERO_COPY.training.title}</h2>
-                                        <p className="g2-page__sub">{HERO_COPY.training.sub}</p>
-                                    </div>
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-training">
+                                <div className="page--lov-panel__nav">
                                     <PageNav onHome={goHome} onBack={() => setView("characters")} backLabel="Personajes" />
-                                </header>
+                                </div>
                                 <TrainingPanel onError={setApiError} />
                             </section>
                         )}
