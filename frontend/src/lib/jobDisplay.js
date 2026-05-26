@@ -88,6 +88,17 @@ function continuityRefLabel(c) {
     return "ref metadata";
 }
 
+function continuityVideoRefLabel(c) {
+    if (!c.continuity_video_reference_available) return "";
+    if (c.continuity_video_reference_applied) return "vid ref OK";
+    const mode = c.continuity_video_reference_mode || "";
+    if (mode === "secondary_ref") return "vid ref 2ª";
+    if (mode === "skipped_no_slot") return "vid ref sin slot";
+    if (mode === "skipped_missing_dependency") return "vid ref pendiente";
+    if (mode === "metadata_only") return "vid ref metadata";
+    return "";
+}
+
 /** Sufijo «continuidad: Nombre · seed N · ref…» para Gallery / Queue / Export. */
 export function jobContinuitySuffix(job) {
     const c = getJobContinuityMeta(job);
@@ -98,6 +109,8 @@ export function jobContinuitySuffix(job) {
     if (c.seed != null && c.seed !== "") parts.push(`seed ${c.seed}`);
     const ref = continuityRefLabel(c);
     if (ref) parts.push(ref);
+    const vref = continuityVideoRefLabel(c);
+    if (vref) parts.push(vref);
     return parts.join(" · ");
 }
 
@@ -119,6 +132,10 @@ export function buildContinuityExportPayload(job) {
         reference_applied: c.reference_applied ?? null,
         continuity_reference_available: c.continuity_reference_available ?? null,
         reference_warning: c.reference_warning || "",
+        continuity_video_reference_available: c.continuity_video_reference_available ?? null,
+        continuity_video_reference_applied: c.continuity_video_reference_applied ?? null,
+        continuity_video_reference_mode: c.continuity_video_reference_mode ?? null,
+        continuity_video_reference_warning: c.continuity_video_reference_warning || "",
     };
     const seedApplied = fluxMeta.continuity_seed_applied;
     if (seedApplied != null && seedApplied !== "") {
