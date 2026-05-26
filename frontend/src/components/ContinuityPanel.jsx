@@ -30,8 +30,10 @@ const EMPTY_FORM = {
 const LOCKS = [
     { key: "character", title: "Personaje", desc: "Identidad y vestuario coherentes.", icon: User },
     { key: "seed", title: "Seed", desc: "Semilla reproducible del motor.", icon: Hash },
+    { key: "style", title: "Estilo", desc: "Tono, luz y materia del prompt.", icon: Sparkles },
+    { key: "palette", title: "Paleta", desc: "Notas cromáticas y ambiente.", icon: Palette },
     { key: "reference", title: "Referencia", desc: "URL o ruta de imagen guía.", icon: ImageIcon },
-    { key: "style", title: "Estilo / paleta", desc: "Tono visual y notas cromáticas.", icon: Palette },
+    { key: "negative", title: "Negativo", desc: "Qué evitar en todas las tomas.", icon: PenLine },
 ];
 
 function formatDate(iso) {

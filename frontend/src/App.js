@@ -26,11 +26,14 @@ import ContinuityPanel from "./components/ContinuityPanel";
 import QueuePanel from "./components/QueuePanel";
 import AssetsRepositoryPanel from "./components/AssetsRepositoryPanel";
 import {
-    buildContinuityDirectorPrefill,
-    buildContinuityFotoNarrative,
-    buildContinuityGuideText,
-    setSelectedContinuityProfileId,
-} from "./lib/continuityStore";
+    buildContinuityDirectorApplication,
+    buildContinuityExtendApplication,
+    buildContinuityFotoApplication,
+    buildContinuityGuide,
+    buildContinuitySummary,
+    continuityLockStatus,
+} from "./lib/continuityEngine";
+import { setSelectedContinuityProfileId } from "./lib/continuityStore";
 import "./components/continuity-lovable.css";
 import AssistantTripleMenu from "./components/assistant/AssistantTripleMenu";
 import StudioShell from "./components/shell/StudioShell";
@@ -62,12 +65,34 @@ import { shouldShowPreviewRail } from "./lib/shellLayout";
 
 const ILLUSTRATION_ICONS = { Landmark, Scroll, BookOpen, Layers, PenLine };
 
+const CONTINUITY_LOCK_LABELS = {
+    character: "Personaje",
+    seed: "Seed",
+    style: "Estilo",
+    palette: "Paleta",
+    reference: "Referencia",
+    negative: "Negativo",
+};
+
 function ContinuityGuideBanner({ guide, onDismiss, onCopy }) {
     if (!guide?.text) return null;
+    const activeLocks = guide.locks
+        ? Object.entries(guide.locks).filter(([, on]) => on).map(([k]) => CONTINUITY_LOCK_LABELS[k] || k)
+        : [];
     return (
         <div className="cf-continuity-banner" data-testid="continuity-guide-banner">
             <div className="cf-continuity-banner__body">
-                <p className="cf-continuity-banner__label">Guía de continuidad · {guide.name}</p>
+                <p className="cf-continuity-banner__label">
+                    Perfil activo · {guide.name}
+                    {guide.summary ? ` · ${guide.summary}` : ""}
+                </p>
+                {activeLocks.length > 0 && (
+                    <p className="cf-continuity-banner__locks" data-testid="continuity-guide-locks">
+                        {activeLocks.map((label) => (
+                            <span key={label} className="cf-continuity-banner__chip">{label}</span>
+                        ))}
+                    </p>
+                )}
                 <p className="cf-continuity-banner__text">{guide.text}</p>
             </div>
             <div className="cf-continuity-banner__actions">
@@ -304,6 +329,8 @@ export default function App() {
         nonce: 0,
         narrative: "",
         styleRef: "",
+        negativeAppend: "",
+        profileName: "",
         instruction: "",
         goal: "",
     });
@@ -343,29 +370,35 @@ export default function App() {
     const applyContinuityToMotor = useCallback((targetView, profile) => {
         if (!profile) return;
         setSelectedContinuityProfileId(profile.id);
-        const guide = buildContinuityGuideText(profile);
+        const guideText = buildContinuityGuide(profile);
         const nonce = Date.now();
-        if (targetView === "extend" && guide) {
-            setPromptPrefill({ text: guide, nonce });
+        if (targetView === "extend") {
+            const ext = buildContinuityExtendApplication(profile);
+            if (ext.prompt) setPromptPrefill({ text: ext.prompt, nonce });
         }
         if (targetView === "foto") {
+            const foto = buildContinuityFotoApplication(profile);
             setContinuityPrefill({
                 target: "foto",
                 nonce,
-                narrative: buildContinuityFotoNarrative(profile),
-                styleRef: profile.referenceImageUrl || "",
+                narrative: foto.narrative,
+                styleRef: foto.styleRef,
+                negativeAppend: foto.negativeAppend,
+                profileName: foto.profileName,
                 instruction: "",
                 goal: "",
             });
         } else if (targetView === "narrative_prompt") {
-            const { instruction, goal } = buildContinuityDirectorPrefill(profile);
+            const dir = buildContinuityDirectorApplication(profile);
             setContinuityPrefill({
                 target: "narrative_prompt",
                 nonce,
                 narrative: "",
                 styleRef: "",
-                instruction,
-                goal,
+                negativeAppend: "",
+                profileName: dir.profileName,
+                instruction: dir.instruction,
+                goal: dir.goal,
             });
         } else {
             setContinuityPrefill({
@@ -373,11 +406,23 @@ export default function App() {
                 nonce: 0,
                 narrative: "",
                 styleRef: "",
+                negativeAppend: "",
+                profileName: "",
                 instruction: "",
                 goal: "",
             });
         }
-        setContinuityGuide(guide ? { name: profile.name, text: guide, target: targetView } : null);
+        setContinuityGuide(
+            guideText
+                ? {
+                    name: profile.name,
+                    text: guideText,
+                    summary: buildContinuitySummary(profile),
+                    locks: continuityLockStatus(profile),
+                    target: targetView,
+                }
+                : null,
+        );
         setView(targetView);
     }, []);
 
@@ -435,6 +480,8 @@ export default function App() {
                 nonce: 0,
                 narrative: "",
                 styleRef: "",
+                negativeAppend: "",
+                profileName: "",
                 instruction: "",
                 goal: "",
             });
@@ -862,6 +909,12 @@ export default function App() {
                                     }
                                     initialContinuityStyleRef={
                                         continuityPrefill.target === "foto" ? continuityPrefill.styleRef : ""
+                                    }
+                                    initialContinuityNegativeAppend={
+                                        continuityPrefill.target === "foto" ? continuityPrefill.negativeAppend : ""
+                                    }
+                                    initialContinuityProfileName={
+                                        continuityPrefill.target === "foto" ? continuityPrefill.profileName : ""
                                     }
                                 />
                                 </div>

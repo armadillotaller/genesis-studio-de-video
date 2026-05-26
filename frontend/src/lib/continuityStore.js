@@ -1,4 +1,11 @@
 /** Perfiles de continuidad visual — solo localStorage, sin backend. */
+import {
+    buildContinuityDirectorApplication,
+    buildContinuityFotoApplication,
+    buildContinuityGuide,
+    continuityLockStatus as engineLockStatus,
+} from "./continuityEngine";
+
 export const CONTINUITY_STORAGE_KEY = "genesis_continuity_profiles_v1";
 export const SELECTED_CONTINUITY_KEY = "genesis_continuity_selected_v1";
 
@@ -113,50 +120,22 @@ export function getSelectedContinuityProfile() {
     return getContinuityProfile(getSelectedContinuityProfileId());
 }
 
-/** Texto guía para copiar o prefill visual en motores existentes. */
+/** @deprecated Use buildContinuityGuide from continuityEngine */
 export function buildContinuityGuideText(profile) {
-    if (!profile) return "";
-    const parts = [];
-    if (profile.characterName) parts.push(`Personaje: ${profile.characterName}`);
-    if (profile.seed) parts.push(`Seed: ${profile.seed}`);
-    if (profile.stylePrompt) parts.push(`Estilo: ${profile.stylePrompt}`);
-    if (profile.paletteNotes) parts.push(`Paleta: ${profile.paletteNotes}`);
-    if (profile.referenceImageUrl) parts.push(`Referencia: ${profile.referenceImageUrl}`);
-    if (profile.negativeNotes) parts.push(`Evitar: ${profile.negativeNotes}`);
-    return parts.join(". ");
+    return buildContinuityGuide(profile);
 }
 
 export function continuityLockStatus(profile) {
-    return {
-        character: Boolean(profile?.characterName),
-        seed: Boolean(profile?.seed),
-        reference: Boolean(profile?.referenceImageUrl),
-        style: Boolean(profile?.stylePrompt || profile?.paletteNotes),
-    };
+    return engineLockStatus(profile);
 }
 
-/** Relato/prompt para Crear Fotografía — sin cambiar payloads del backend. */
+/** @deprecated Use buildContinuityFotoApplication */
 export function buildContinuityFotoNarrative(profile) {
-    if (!profile) return "";
-    const parts = [];
-    if (profile.characterName) parts.push(profile.characterName);
-    if (profile.stylePrompt) parts.push(profile.stylePrompt);
-    if (profile.paletteNotes) parts.push(profile.paletteNotes);
-    if (profile.seed) parts.push(`seed ${profile.seed}`);
-    if (profile.negativeNotes) parts.push(`Evitar: ${profile.negativeNotes}`);
-    return parts.filter(Boolean).join(". ");
+    return buildContinuityFotoApplication(profile).narrative;
 }
 
-/** Briefing para Director — instruction + goal de continuidad. */
+/** @deprecated Use buildContinuityDirectorApplication */
 export function buildContinuityDirectorPrefill(profile) {
-    if (!profile) return { instruction: "", goal: "" };
-    const goalParts = [];
-    if (profile.characterName) goalParts.push(`Personaje fijo: ${profile.characterName}`);
-    if (profile.seed) goalParts.push(`Seed: ${profile.seed}`);
-    if (profile.paletteNotes) goalParts.push(`Paleta: ${profile.paletteNotes}`);
-    if (profile.referenceImageUrl) goalParts.push(`Referencia: ${profile.referenceImageUrl}`);
-    if (profile.negativeNotes) goalParts.push(`Evitar: ${profile.negativeNotes}`);
-    const instruction = profile.stylePrompt || buildContinuityGuideText(profile);
-    const goal = goalParts.length ? goalParts.join(". ") : profile.name;
-    return { instruction, goal };
+    const app = buildContinuityDirectorApplication(profile);
+    return { instruction: app.instruction, goal: app.goal };
 }
