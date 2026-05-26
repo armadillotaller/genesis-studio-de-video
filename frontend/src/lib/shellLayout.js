@@ -19,7 +19,7 @@ const NO_ASIDE = new Set([
     "export_studio",
     "books",
     "stub_craft_library",
-    "stub_assets",
+    "assets",
     "marketplace",
     "queue",
     "stub_settings",
