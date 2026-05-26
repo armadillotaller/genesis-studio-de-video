@@ -770,7 +770,26 @@ async def _generate_extend_via_i2v(params: dict, progress_cb) -> dict:
     last_frame = _extract_last_video_frame(video_path)
     wh = _probe_video_dimensions(video_path)
 
-    i2v_params = {**params, "image_path": last_frame, "job_type": "i2v"}
+    from continuity_metadata import (
+        continuity_reference_url_from_params,
+        mark_continuity_video_reference,
+    )
+
+    if continuity_reference_url_from_params(params):
+        mark_continuity_video_reference(
+            params,
+            "extend",
+            applied=False,
+            mode="skipped_no_slot",
+            warning="Último fotograma del clip es imagen principal; reference_url no sustituye la base",
+        )
+
+    i2v_params = {
+        **params,
+        "image_path": last_frame,
+        "job_type": "i2v",
+        "_continuity_video_origin": "extend",
+    }
     i2v_params.pop("video_path", None)
     if wh:
         i2v_params["_force_video_wh"] = wh
@@ -864,6 +883,9 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             await progress_cb(stage="uploading", message="Subiendo imagen a ComfyUI...", progress=8)
             uploaded = await _comfy_upload_image(cli, base, params["image_path"])
             _inject_source_image(workflow, uploaded)
+
+        if job_type in {"i2v", "t2v"} and workflow is not None:
+            await _apply_continuity_video_reference(cli, base, workflow, params, job_type, progress_cb)
         if job_type == "extend" and params.get("video_path"):
             wh = _probe_video_dimensions(params["video_path"])
             if wh:
@@ -1187,6 +1209,81 @@ def _extract_comfy_output_url(base: str, outputs: dict, job_type: str) -> str:
     if prefer_image:
         return found_image or found_video
     return found_video or found_image
+
+
+# ---------------------------------------------------------------------------
+# Continuity video reference (7E — sin tocar workflows; slot secundario si existe)
+# ---------------------------------------------------------------------------
+
+async def _apply_continuity_video_reference(
+    cli: httpx.AsyncClient,
+    base: str,
+    workflow: dict,
+    params: dict,
+    job_type: str,
+    progress_cb,
+) -> None:
+    from continuity_metadata import (
+        append_continuity_video_prompt_hint,
+        continuity_reference_url_from_params,
+        mark_continuity_video_reference,
+        workflow_has_secondary_image_slot,
+    )
+
+    cref = continuity_reference_url_from_params(params)
+    if not cref:
+        return
+
+    origin = (params.get("_continuity_video_origin") or job_type or "").strip()
+
+    if origin == "extend":
+        append_continuity_video_prompt_hint(params, job_type="extend")
+        return
+
+    if job_type == "t2v":
+        mark_continuity_video_reference(
+            params,
+            "t2v",
+            applied=False,
+            mode="metadata_only",
+            warning="T2V sin slot de imagen; continuidad en metadata y prompt",
+        )
+        append_continuity_video_prompt_hint(params, job_type="t2v")
+        return
+
+    if job_type != "i2v":
+        return
+
+    if workflow_has_secondary_image_slot(workflow):
+        server_base = params.get("_server_base", "http://127.0.0.1:8000")
+        local = await _download_ref_image(cref, base_url=server_base)
+        if local and Path(local).exists():
+            await progress_cb(
+                stage="uploading",
+                message="Subiendo referencia de continuidad (secundaria)...",
+                progress=9,
+            )
+            uploaded = await _comfy_upload_image(cli, base, local)
+            _inject_ref_image(workflow, uploaded)
+            mark_continuity_video_reference(params, "i2v", applied=True, mode="secondary_ref")
+        else:
+            mark_continuity_video_reference(
+                params,
+                "i2v",
+                applied=False,
+                mode="skipped_missing_dependency",
+                warning="No se pudo obtener la imagen de referencia de continuidad",
+            )
+    else:
+        mark_continuity_video_reference(
+            params,
+            "i2v",
+            applied=False,
+            mode="skipped_no_slot",
+            warning="Workflow I2V sin nodo LoadImage de referencia secundaria",
+        )
+
+    append_continuity_video_prompt_hint(params, job_type="i2v")
 
 
 # ---------------------------------------------------------------------------

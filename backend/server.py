@@ -34,7 +34,11 @@ import lora_inspector
 import lora_params
 import tagger_service
 from continuity_director_context import build_director_continuity_extra, merge_continuity_style_url
-from continuity_metadata import apply_continuity_reference_to_photo_params, attach_continuity_from_dict
+from continuity_metadata import (
+    apply_continuity_reference_to_photo_params,
+    attach_continuity_from_dict,
+    prime_continuity_video_reference_metadata,
+)
 import trainer_engine
 import flux_anatomy_lora_bootstrap
 import narrative_ollama
@@ -2131,6 +2135,7 @@ async def generate_i2v(req: GenerateI2VRequest, background: BackgroundTasks):
     await _reload_engine_from_db()
     params = lora_params.merge_lora_params(req.model_dump())
     attach_continuity_from_dict(params)
+    prime_continuity_video_reference_metadata(params, "i2v")
     image_urls = [u for u in (req.image_urls or []) if u]
     if not image_urls:
         image_urls = [req.image_url]
@@ -2148,6 +2153,7 @@ async def generate_t2v(req: GenerateT2VRequest, background: BackgroundTasks):
     await _reload_engine_from_db()
     params = lora_params.merge_lora_params(req.model_dump())
     attach_continuity_from_dict(params)
+    prime_continuity_video_reference_metadata(params, "t2v")
     params["prompt"] = "\n".join(req.prompts) if req.prompts else ""
     job = await _create_job("t2v", params["prompt"], params)
     background.add_task(_run_generation, job["id"], "t2v", params)
@@ -2159,6 +2165,7 @@ async def generate_extend(req: GenerateExtendRequest, background: BackgroundTask
     await _reload_engine_from_db()
     params = lora_params.merge_lora_params(req.model_dump())
     attach_continuity_from_dict(params)
+    prime_continuity_video_reference_metadata(params, "extend")
     params["video_path"] = _abs_path_from_url(req.video_url)
     vp = Path(params["video_path"])
     if not vp.is_file():

@@ -237,3 +237,107 @@ def mark_continuity_reference_upload_failed(params: dict) -> None:
         mode="metadata_only",
         warning="no se pudo descargar o subir la imagen de referencia",
     )
+
+
+def _set_continuity_video_reference_status(
+    params: dict,
+    *,
+    applied: bool,
+    mode: str,
+    warning: str = "",
+) -> None:
+    cont = params.setdefault("continuity", {})
+    cref = continuity_reference_url_from_params(params)
+    cont["continuity_video_reference_available"] = bool(cref)
+    cont["continuity_video_reference_applied"] = applied
+    cont["continuity_video_reference_mode"] = mode
+    if warning:
+        cont["continuity_video_reference_warning"] = warning
+    elif "continuity_video_reference_warning" in cont:
+        cont.pop("continuity_video_reference_warning", None)
+
+
+def mark_continuity_video_reference(
+    params: dict,
+    job_type: str,
+    *,
+    applied: bool,
+    mode: str,
+    warning: str = "",
+) -> None:
+    _set_continuity_video_reference_status(
+        params,
+        applied=applied,
+        mode=mode,
+        warning=warning,
+    )
+    logger.info(
+        "continuity video ref job_type=%s mode=%s applied=%s",
+        job_type,
+        mode,
+        applied,
+    )
+
+
+def prime_continuity_video_reference_metadata(params: dict, job_type: str) -> None:
+    """Marca disponibilidad de ref en jobs de vídeo antes de la generación."""
+    if not continuity_reference_url_from_params(params):
+        return
+    if job_type == "t2v":
+        mark_continuity_video_reference(
+            params,
+            job_type,
+            applied=False,
+            mode="metadata_only",
+            warning="T2V no tiene slot de imagen; continuidad solo en prompt/metadata",
+        )
+        return
+    cont = params.setdefault("continuity", {})
+    cont["continuity_video_reference_available"] = True
+
+
+def workflow_has_secondary_image_slot(workflow: dict) -> bool:
+    """True si hay LoadImage distinto del nodo de entrada principal (I2V Input Image)."""
+    primary_titles = ("input image", "input", "source", "init")
+    for node in workflow.values():
+        if not isinstance(node, dict) or node.get("class_type") != "LoadImage":
+            continue
+        title = (node.get("_meta", {}).get("title", "") or "").lower()
+        if any(p in title for p in primary_titles):
+            continue
+        if "reference" in title or "ref" in title or "style" in title or "secondary" in title:
+            return True
+    return False
+
+
+def continuity_video_prompt_hint(params: dict, *, job_type: str = "") -> str:
+    """Sufijo textual cuando no hay slot visual (no sustituye imagen base)."""
+    if not continuity_reference_url_from_params(params):
+        return ""
+    cont = params.get("continuity") or {}
+    mode = cont.get("continuity_video_reference_mode") or ""
+    if mode == "secondary_ref":
+        return ""
+    parts = []
+    pname = (cont.get("profile_name") or cont.get("profile_id") or "").strip()
+    if pname:
+        parts.append(f"maintain visual continuity from profile «{pname}»")
+    neg = (cont.get("negative_notes") or "").strip()
+    if neg and neg.lower() not in str(params.get("prompt") or "").lower():
+        parts.append(f"avoid: {neg}")
+    if job_type == "extend":
+        parts.append("preserve identity from the input clip last frame; do not change subject")
+    if not parts:
+        return ""
+    return ". " + ", ".join(parts)
+
+
+def append_continuity_video_prompt_hint(params: dict, *, job_type: str = "") -> None:
+    """Añade hint textual al prompt (no sustituye image_path / último frame)."""
+    hint = continuity_video_prompt_hint(params, job_type=job_type)
+    if not hint:
+        return
+    base = str(params.get("prompt") or "").strip()
+    if hint.strip().lower() in base.lower():
+        return
+    params["prompt"] = (base + hint) if base else hint.lstrip(". ")
