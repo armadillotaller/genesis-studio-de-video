@@ -8,6 +8,7 @@ import {
 import "./foto-lovable.css";
 import { ILLUSTRATION_PROMPTS } from "../stylePresetCatalog";
 import { api, absUrl, formatAxiosDetail } from "../lib/api";
+import { mergeContinuityNegative } from "../lib/continuityEngine";
 import ModelPicker from "./ModelPicker";
 import LoraRecommender from "./LoraRecommender";
 import FooocusStylePicker from "./FooocusStylePicker";
@@ -306,6 +307,8 @@ export default function CrearFotografiaPanel({
     initialContinuityNarrative = "",
     initialContinuityNarrativeNonce = 0,
     initialContinuityStyleRef = "",
+    initialContinuityNegativeAppend = "",
+    initialContinuityProfileName = "",
 }) {
     const [narrative, setNarrative] = useState("");
     const [subjectRefs, setSubjectRefs] = useState([]);
@@ -333,6 +336,7 @@ export default function CrearFotografiaPanel({
     const [resultImages, setResultImages] = useState([]); // array de URLs
     const [upscaling, setUpscaling] = useState(false);
     const [upscaleResult, setUpscaleResult] = useState(null);
+    const [continuityNegative, setContinuityNegative] = useState("");
 
     useEffect(() => {
         api.get("/engine/models").then(r => {
@@ -351,7 +355,13 @@ export default function CrearFotografiaPanel({
                     : [...prev, initialContinuityStyleRef]
             ));
         }
-    }, [initialContinuityNarrativeNonce, initialContinuityNarrative, initialContinuityStyleRef]);
+        if (initialContinuityNegativeAppend) setContinuityNegative(initialContinuityNegativeAppend);
+    }, [
+        initialContinuityNarrativeNonce,
+        initialContinuityNarrative,
+        initialContinuityStyleRef,
+        initialContinuityNegativeAppend,
+    ]);
 
     const aspectObj = ASPECT_OPTIONS.find(a => a.id === aspect) || ASPECT_OPTIONS[0];
 
@@ -386,7 +396,10 @@ export default function CrearFotografiaPanel({
             style_refs: styleRefs,
             style_preset: stylePreset || (colorMode === "bw" ? "bw" : ""),
             painting_style_prompt: fooocusSuffix || paintingStyleSuffix,
-            painting_negative_prompt: fooocusStyle?.negative_prompt || "",
+            painting_negative_prompt: mergeContinuityNegative(
+                fooocusStyle?.negative_prompt || "",
+                continuityNegative,
+            ),
             fooocus_style_name: fooocusStyle?.name || "",
             color_mode: colorMode,
             aspect_ratio: aspect,
@@ -541,6 +554,23 @@ export default function CrearFotografiaPanel({
             <div className="cf-foto-main">
 
             <div className="cf-foto-composer">
+                {initialContinuityProfileName && initialContinuityNarrativeNonce > 0 && (
+                    <div className="cf-foto-continuity-active" data-testid="foto-continuity-active">
+                        <span className="cf-foto-continuity-active__name">
+                            Perfil de continuidad: {initialContinuityProfileName}
+                        </span>
+                        {initialContinuityStyleRef && (
+                            <span className="cf-foto-continuity-active__ref" title={initialContinuityStyleRef}>
+                                Referencia visual en estilo
+                            </span>
+                        )}
+                        {continuityNegative && (
+                            <span className="cf-foto-continuity-active__neg">
+                                Negativos del perfil aplicados al generar
+                            </span>
+                        )}
+                    </div>
+                )}
                 <div className="cf-foto-composer__top">
                     <div className="cf-foto-composer__label"><Sparkles size={13} /> Prompt</div>
                     <button type="button" className="cf-foto-chip" title="Próximamente" disabled>

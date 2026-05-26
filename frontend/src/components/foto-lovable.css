@@ -126,6 +126,30 @@
     top: 1rem;
 }
 
+.cf-foto-continuity-active {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin-bottom: 0.65rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 10px;
+    border: 1px dashed hsl(var(--lov-accent) / 0.35);
+    background: hsl(var(--lov-accent) / 0.06);
+    font-size: 11px;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-foto-continuity-active__name {
+    font-weight: 600;
+    color: hsl(var(--lov-accent));
+}
+
+.cf-foto-continuity-active__ref,
+.cf-foto-continuity-active__neg {
+    opacity: 0.9;
+}
+
 /* ── Composer ── */
 .cf-foto-composer {
     border-radius: 18px;
