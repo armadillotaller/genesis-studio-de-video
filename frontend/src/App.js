@@ -24,6 +24,7 @@ import CollectionsHubPanel from "./components/CollectionsHubPanel";
 import MovementsHubPanel from "./components/MovementsHubPanel";
 import ContinuityPanel from "./components/ContinuityPanel";
 import QueuePanel from "./components/QueuePanel";
+import AssetsRepositoryPanel from "./components/AssetsRepositoryPanel";
 import {
     buildContinuityDirectorPrefill,
     buildContinuityFotoNarrative,
@@ -1103,6 +1104,24 @@ export default function App() {
                                 <ContinuityPanel
                                     onNavigate={setView}
                                     onApplyToMotor={applyContinuityToMotor}
+                                />
+                            </section>
+                        )}
+
+                        {view === "assets" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-assets-shell">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <AssetsRepositoryPanel
+                                    jobs={jobs}
+                                    onNavigate={setView}
+                                    onRefreshParent={refreshJobs}
+                                    onCopyPrompt={j => navigator.clipboard?.writeText(j.prompt || "")}
+                                    onOpenJob={(j) => {
+                                        setCurrentJob(j);
+                                        setView(j.type === "flux_image" ? "img_gen" : "gallery");
+                                    }}
                                 />
                             </section>
                         )}

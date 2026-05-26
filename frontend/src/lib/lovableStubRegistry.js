@@ -53,15 +53,6 @@ export const LOVABLE_STUBS = {
         lovablePath: "/biblioteca-oficio",
         recommendedViewId: "personalizador",
     },
-    stub_assets: {
-        eyebrow: "Biblioteca · Activos",
-        title: "Activos",
-        titleEm: "activos",
-        sub: "Gestión de referencias, LoRAs, presets y material reutilizable. Motor pendiente.",
-        hero: "/assets/presets/presets/preset_wide.jpg",
-        lovablePath: "/assets",
-        recommendedViewId: "gallery",
-    },
     stub_settings: {
         eyebrow: "Sistema · Ajustes",
         title: "Ajustes",
