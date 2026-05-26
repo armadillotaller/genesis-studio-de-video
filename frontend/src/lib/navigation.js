@@ -4,6 +4,7 @@ export const HOME_VIEW = "home";
 /** Vista padre sugerida al pulsar «Volver» (no historial de pila). */
 export const VIEW_PARENT = {
     foto: HOME_VIEW,
+    i2v: HOME_VIEW,
     t2v: HOME_VIEW,
     extend: HOME_VIEW,
     img_gen: HOME_VIEW,
