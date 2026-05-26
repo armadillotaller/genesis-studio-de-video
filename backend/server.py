@@ -33,6 +33,7 @@ import lora_civitai_sync
 import lora_inspector
 import lora_params
 import tagger_service
+from continuity_director_context import build_director_continuity_extra, merge_continuity_style_url
 from continuity_metadata import apply_continuity_reference_to_photo_params, attach_continuity_from_dict
 import trainer_engine
 import flux_anatomy_lora_bootstrap
@@ -377,6 +378,22 @@ class NarrativeChatBody(BaseModel):
     model_override: str = Field("", description="Si no vacío, sustituye al primario (sin pasar por .env)")
 
 
+class ContinuityDirectorInput(BaseModel):
+    """Perfil de continuidad opcional para contexto server-side del Director (7D)."""
+
+    profile_id: str = ""
+    profile_name: str = ""
+    character_name: str = ""
+    style_prompt: str = ""
+    palette_notes: str = ""
+    locks: dict[str, bool] = Field(default_factory=dict)
+    seed: Optional[int] = Field(None, ge=0)
+    reference_url: str = ""
+    negative_notes: str = ""
+    reference_mode: Optional[str] = None
+    reference_applied: Optional[bool] = None
+
+
 class NarrativePromptVisualBody(BaseModel):
     """Entradas comunes del Prompt Director (fotografía / serie / briefings)."""
 
@@ -386,6 +403,7 @@ class NarrativePromptVisualBody(BaseModel):
     location_context_urls: list[str] = Field(default_factory=list)
     model: str = Field("", description="Vacío → NARRATIVE_PROMPT_MODEL_ID")
     character_id: Optional[str] = Field(None, description="Opcional: añade image_urls de la ficha personaje como sujeto")
+    continuity: Optional[ContinuityDirectorInput] = None
 
 
 class NarrativePromptGenerateBody(BaseModel):
@@ -1933,6 +1951,22 @@ async def narrative_chat_route(body: NarrativeChatBody):
     }
 
 
+def _continuity_dict_from_body(body: NarrativePromptVisualBody) -> dict:
+    if not body.continuity:
+        return {}
+    return body.continuity.model_dump(exclude_unset=True)
+
+
+def _director_continuity_bundle(body: NarrativePromptVisualBody) -> tuple[str, dict]:
+    cont = _continuity_dict_from_body(body)
+    goal = (getattr(body, "goal", None) or "").strip()
+    return build_director_continuity_extra(
+        cont,
+        instruction=(body.instruction or "").strip(),
+        goal=goal,
+    )
+
+
 async def _merge_character_subject_urls(character_id: Optional[str], subject: list[str]) -> list[str]:
     if not character_id:
         return list(subject or [])
@@ -1977,66 +2011,93 @@ async def narrative_prompt_generate(body: NarrativePromptGenerateBody):
 @api.post("/narrative-prompt/scene")
 async def narrative_prompt_scene(body: NarrativePromptSceneBody):
     subj = await _merge_character_subject_urls(body.character_id, body.subject_image_urls)
+    cont_extra, cont_meta = _director_continuity_bundle(body)
+    subj, style = merge_continuity_style_url(_continuity_dict_from_body(body), subj, list(body.style_reference_urls or []))
     extra = narrative_prompt_engine.scene_extra(body.tone, body.scene_count)
-    return await narrative_prompt_engine.run_director(
+    if cont_extra:
+        extra = f"{cont_extra}\n\n{extra}".strip()
+    out = await narrative_prompt_engine.run_director(
         "scene",
         model=body.model,
         instruction=body.instruction,
         subject_image_urls=subj,
-        style_reference_urls=list(body.style_reference_urls or []),
+        style_reference_urls=style,
         location_context_urls=list(body.location_context_urls or []),
         static_root=STATIC_DIR,
         extra_context=extra,
     )
+    if cont_meta:
+        out["continuity"] = cont_meta
+    return out
 
 
 @api.post("/narrative-prompt/series")
 async def narrative_prompt_series(body: NarrativePromptSeriesBody):
     subj = await _merge_character_subject_urls(body.character_id, body.subject_image_urls)
+    cont_extra, cont_meta = _director_continuity_bundle(body)
+    subj, style = merge_continuity_style_url(_continuity_dict_from_body(body), subj, list(body.style_reference_urls or []))
     extra = narrative_prompt_engine.series_extra(body.series_title, body.episodes_hint)
-    return await narrative_prompt_engine.run_director(
+    if cont_extra:
+        extra = f"{cont_extra}\n\n{extra}".strip()
+    out = await narrative_prompt_engine.run_director(
         "series",
         model=body.model,
         instruction=body.instruction,
         subject_image_urls=subj,
-        style_reference_urls=list(body.style_reference_urls or []),
+        style_reference_urls=style,
         location_context_urls=list(body.location_context_urls or []),
         static_root=STATIC_DIR,
         extra_context=extra,
     )
+    if cont_meta:
+        out["continuity"] = cont_meta
+    return out
 
 
 @api.post("/narrative-prompt/image-prompt")
 async def narrative_prompt_image_prompt(body: NarrativePromptImagePromptBody):
     subj = await _merge_character_subject_urls(body.character_id, body.subject_image_urls)
+    cont_extra, cont_meta = _director_continuity_bundle(body)
+    subj, style = merge_continuity_style_url(_continuity_dict_from_body(body), subj, list(body.style_reference_urls or []))
     instr = body.instruction.strip()
     if body.goal.strip():
         instr = (instr + "\n\nObjetivo creativo explícito:\n" + body.goal.strip()).strip()
-    return await narrative_prompt_engine.run_director(
+    out = await narrative_prompt_engine.run_director(
         "image_prompt",
         model=body.model,
         instruction=instr or body.goal or "serie fotográfica",
         subject_image_urls=subj,
-        style_reference_urls=list(body.style_reference_urls or []),
+        style_reference_urls=style,
         location_context_urls=list(body.location_context_urls or []),
         static_root=STATIC_DIR,
+        extra_context=cont_extra,
     )
+    if cont_meta:
+        out["continuity"] = cont_meta
+    return out
 
 
 @api.post("/narrative-prompt/video-prompt")
 async def narrative_prompt_video_prompt(body: NarrativePromptVideoPromptBody):
     subj = await _merge_character_subject_urls(body.character_id, body.subject_image_urls)
+    cont_extra, cont_meta = _director_continuity_bundle(body)
+    subj, style = merge_continuity_style_url(_continuity_dict_from_body(body), subj, list(body.style_reference_urls or []))
     extra = narrative_prompt_engine.video_extra(body.duration_seconds_hint)
-    return await narrative_prompt_engine.run_director(
+    if cont_extra:
+        extra = f"{cont_extra}\n\n{extra}".strip()
+    out = await narrative_prompt_engine.run_director(
         "video_prompt",
         model=body.model,
         instruction=body.instruction or "pieza audiovisual",
         subject_image_urls=subj,
-        style_reference_urls=list(body.style_reference_urls or []),
+        style_reference_urls=style,
         location_context_urls=list(body.location_context_urls or []),
         static_root=STATIC_DIR,
         extra_context=extra,
     )
+    if cont_meta:
+        out["continuity"] = cont_meta
+    return out
 
 
 # ---------------------------------------------------------------------------

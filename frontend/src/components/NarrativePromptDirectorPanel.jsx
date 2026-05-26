@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, absUrl, formatAxiosDetail } from "../lib/api";
+import { buildContinuityDirectorPayload } from "../lib/continuityEngine";
+import { getContinuityProfile } from "../lib/continuityStore";
 import {
     FileText,
     Image as ImageIcon,
@@ -40,6 +42,7 @@ export default function NarrativePromptDirectorPanel({
     initialContinuityInstruction = "",
     initialContinuityGoal = "",
     initialContinuityNonce = 0,
+    initialContinuityProfileId = "",
 }) {
     const [status, setStatus] = useState(null);
     const [presets, setPresets] = useState(null);
@@ -161,14 +164,24 @@ export default function NarrativePromptDirectorPanel({
         [model, onError]
     );
 
-    const payloadCommon = () => ({
-        instruction: instruction.trim(),
-        subject_image_urls: subjectUrls,
-        style_reference_urls: styleUrls,
-        location_context_urls: locUrls,
-        model: model.trim(),
-        character_id: characterId || undefined,
-    });
+    const continuityPayload = useMemo(() => {
+        if (!initialContinuityProfileId) return undefined;
+        const profile = getContinuityProfile(initialContinuityProfileId);
+        return buildContinuityDirectorPayload(profile);
+    }, [initialContinuityProfileId]);
+
+    const payloadCommon = () => {
+        const body = {
+            instruction: instruction.trim(),
+            subject_image_urls: subjectUrls,
+            style_reference_urls: styleUrls,
+            location_context_urls: locUrls,
+            model: model.trim(),
+            character_id: characterId || undefined,
+        };
+        if (continuityPayload) body.continuity = continuityPayload;
+        return body;
+    };
 
     return (
         <div className="cf-director-lov" data-testid="narrative-prompt-director">
