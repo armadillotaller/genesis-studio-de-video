@@ -137,6 +137,12 @@ const QUICK_ACTIONS = [
     { id: "effects",     label: "Efectos",         icon: Palette,   view: "effects" },
     { id: "gallery",     label: "Historial",       icon: History,   view: "gallery" },
     { id: "artist_styles", label: "Artistas",      icon: Landmark,  view: "artist_styles" },
+    { id: "projects",    label: "Proyectos",       icon: FolderOpen, view: "projects" },
+    { id: "continuity",  label: "Continuidad",     icon: Film,      view: "continuity" },
+    { id: "assets",      label: "Activos",         icon: FolderOpen, view: "assets" },
+    { id: "queue",       label: "Cola",            icon: Layers,    view: "queue" },
+    { id: "oneiric",     label: "Onírico",         icon: Wand2,     view: "oneiric" },
+    { id: "marketplace", label: "Marketplace",     icon: Sparkles,  view: "marketplace" },
 ];
 
 const PRESETS = [
@@ -720,7 +726,14 @@ export default function App() {
                         )}
 
                         {isComposerView && (
-                            <div className="page page--tool">
+                            <section
+                                className="g2-page g2-page--flush page page--lov-panel"
+                                data-testid={`page-composer-${view}`}
+                            >
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <div className="page page--tool">
                                 {view === "i2v" && (
                                     <Img2VidPanel
                                         onSubmit={p => submit("i2v", p)}
@@ -779,19 +792,28 @@ export default function App() {
                                         </p>
                                     </>
                                 )}
-                            </div>
+                                </div>
+                            </section>
                         )}
 
                         {isStubView(view) && (
-                            <div className="page page--stub-full">
-                                <LovableStubPanel
-                                    stubId={view}
-                                    onNavigate={setView}
-                                    onOpenEngineSettings={() => setDialogOpen(true)}
-                                    onToggleTheme={() => setTheme(t => t === "dark" ? "light" : "dark")}
-                                    theme={theme}
-                                />
-                            </div>
+                            <section
+                                className="g2-page g2-page--flush page page--lov-panel page--stub-shell"
+                                data-testid={`page-${view}`}
+                            >
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <div className="page page--stub-full">
+                                    <LovableStubPanel
+                                        stubId={view}
+                                        onNavigate={setView}
+                                        onOpenEngineSettings={() => setDialogOpen(true)}
+                                        onToggleTheme={() => setTheme(t => t === "dark" ? "light" : "dark")}
+                                        theme={theme}
+                                    />
+                                </div>
+                            </section>
                         )}
 
                         {/* PÁGINAS COMPLETAS */}

@@ -14,7 +14,15 @@ export default function LovableStubPanel({ stubId, onNavigate, onOpenEngineSetti
     if (!cfg) {
         return (
             <div className="cf-stub-lov" data-testid="lovable-stub-unknown">
-                <p className="cf-stub-hero__sub">Pantalla preview no encontrada.</p>
+                <p className="cf-stub-hero__sub">Pantalla no registrada en el inventario de navegación.</p>
+                <p className="cf-stub-future-note">{FUTURE_MODULE_NOTE}</p>
+                <button
+                    type="button"
+                    className="cf-stub-btn-primary cf-stub-btn-primary--link"
+                    onClick={() => onNavigate?.(HOME_VIEW)}
+                >
+                    <ArrowLeft size={13} /> Volver al Hub
+                </button>
             </div>
         );
     }
@@ -42,13 +50,11 @@ export default function LovableStubPanel({ stubId, onNavigate, onOpenEngineSetti
                         </h1>
                         <p className="cf-stub-hero__sub">{cfg.sub}</p>
                         <span className="cf-stub-badge">
-                            <Clock size={12} /> UI preview · motor pendiente
+                            <Clock size={12} /> UI preview · sin motor dedicado
                         </span>
-                        {cfg.futureModule && (
-                            <p className="cf-stub-future-note" data-testid="stub-future-module-note">
-                                {FUTURE_MODULE_NOTE}
-                            </p>
-                        )}
+                        <p className="cf-stub-future-note" data-testid="stub-future-module-note">
+                            {FUTURE_MODULE_NOTE}
+                        </p>
                         <div className="cf-stub-links">
                             {cfg.recommendedViewId ? (
                                 <button
