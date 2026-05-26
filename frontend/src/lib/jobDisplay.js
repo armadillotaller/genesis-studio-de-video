@@ -28,6 +28,105 @@ function basenameFromPath(path) {
     return name.replace(/\.[^.]+$/, "") || name;
 }
 
+/** Metadata de continuidad en job.params.continuity (servidor 7B+). */
+export function getJobContinuityMeta(job) {
+    const c = job?.params?.continuity;
+    if (!c || typeof c !== "object") return null;
+    return c;
+}
+
+/** True si el job guardó perfil o campos de continuidad. */
+export function hasJobContinuity(job) {
+    const c = getJobContinuityMeta(job);
+    if (!c) return false;
+    return Boolean(
+        c.profile_id
+        || c.profile_name
+        || (c.seed != null && c.seed !== "")
+        || c.reference_url
+        || (c.locks && Object.keys(c.locks).length > 0)
+        || c.negative_notes,
+    );
+}
+
+/** Perfiles distintos presentes en una lista de jobs (para filtros Gallery). */
+export function collectContinuityProfilesFromJobs(jobs) {
+    const map = new Map();
+    for (const job of jobs || []) {
+        const c = getJobContinuityMeta(job);
+        if (!c) continue;
+        const id = (c.profile_id || c.profile_name || "").trim();
+        if (!id) continue;
+        if (!map.has(id)) {
+            map.set(id, {
+                id: c.profile_id || id,
+                name: (c.profile_name || c.profile_id || id).trim(),
+            });
+        }
+    }
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}
+
+export function matchesContinuityFilter(job, filterId) {
+    if (!filterId || filterId === "all") return true;
+    if (filterId === "with") return hasJobContinuity(job);
+    if (filterId === "without") return !hasJobContinuity(job);
+    const c = getJobContinuityMeta(job);
+    if (!c) return false;
+    const pid = (c.profile_id || "").trim();
+    const pname = (c.profile_name || "").trim();
+    return filterId === pid || filterId === pname;
+}
+
+function continuityRefLabel(c) {
+    if (!c) return "";
+    if (c.reference_applied) return "ref continuidad";
+    if (!c.reference_url) return "";
+    const mode = c.reference_mode || "";
+    if (mode === "skipped_missing_dependency") return "ref pendiente motor";
+    if (mode === "metadata_only") return "ref metadata";
+    return "ref metadata";
+}
+
+/** Sufijo «continuidad: Nombre · seed N · ref…» para Gallery / Queue / Export. */
+export function jobContinuitySuffix(job) {
+    const c = getJobContinuityMeta(job);
+    if (!c) return "";
+    const parts = [];
+    const name = c.profile_name || c.profile_id;
+    if (name) parts.push(`continuidad: ${name}`);
+    if (c.seed != null && c.seed !== "") parts.push(`seed ${c.seed}`);
+    const ref = continuityRefLabel(c);
+    if (ref) parts.push(ref);
+    return parts.join(" · ");
+}
+
+/** JSON exportable de continuidad para un job (Export Studio). */
+export function buildContinuityExportPayload(job) {
+    const c = getJobContinuityMeta(job);
+    if (!c) return null;
+    const fluxMeta = job?.params?.flux_meta || {};
+    const payload = {
+        job_id: job.id,
+        job_type: job.type || "",
+        profile_id: c.profile_id || "",
+        profile_name: c.profile_name || "",
+        locks: c.locks || {},
+        seed: c.seed ?? null,
+        reference_url: c.reference_url || "",
+        negative_notes: c.negative_notes || "",
+        reference_mode: c.reference_mode ?? null,
+        reference_applied: c.reference_applied ?? null,
+        continuity_reference_available: c.continuity_reference_available ?? null,
+        reference_warning: c.reference_warning || "",
+    };
+    const seedApplied = fluxMeta.continuity_seed_applied;
+    if (seedApplied != null && seedApplied !== "") {
+        payload.continuity_seed_applied = seedApplied;
+    }
+    return payload;
+}
+
 /** Título legible para jobs en Gallery, Hub y preview rail (sin tocar backend). */
 export function displayJobTitle(job, maxLen = 48) {
     const p = String(job?.prompt || "").trim();
@@ -42,23 +141,4 @@ export function displayJobTitle(job, maxLen = 48) {
         return title.length > maxLen ? `${title.slice(0, maxLen)}…` : title;
     }
     return `${label} · ${String(job?.id || "").slice(0, 8)}`;
-}
-
-/** Sufijo opcional «continuidad: Nombre · seed N» para metadatos en historial/export. */
-export function jobContinuitySuffix(job) {
-    const c = job?.params?.continuity;
-    if (!c || typeof c !== "object") return "";
-    const parts = [];
-    const name = c.profile_name || c.profile_id;
-    if (name) parts.push(`continuidad: ${name}`);
-    const seed = c.seed;
-    if (seed != null && seed !== "") parts.push(`seed ${seed}`);
-    if (c.reference_applied) {
-        parts.push("ref continuidad");
-    } else if (c.reference_url) {
-        const mode = c.reference_mode || "";
-        if (mode === "skipped_missing_dependency") parts.push("ref pendiente motor");
-        else if (mode === "metadata_only") parts.push("ref metadata");
-    }
-    return parts.join(" · ");
 }

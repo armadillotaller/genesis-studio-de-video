@@ -4,7 +4,7 @@ import {
     RotateCw, ScrollText, Trash2, X,
 } from "lucide-react";
 import { api } from "../lib/api";
-import { displayJobTitle } from "../lib/jobDisplay";
+import { displayJobTitle, jobContinuitySuffix } from "../lib/jobDisplay";
 import { getJobAssetUrl } from "./ExportStudioPanel";
 import "./queue-lovable.css";
 
@@ -278,6 +278,7 @@ export default function QueuePanel({ onNavigate, onOpenJob, onRefreshParent, onC
                                         {" · "}
                                         {formatJobDate(job.created_at)}
                                         {job.engine ? ` · ${job.engine}` : ""}
+                                        {jobContinuitySuffix(job) ? ` · ${jobContinuitySuffix(job)}` : ""}
                                     </p>
                                     {job.prompt && (
                                         <p className="cf-queue-row__prompt" title={job.prompt}>
