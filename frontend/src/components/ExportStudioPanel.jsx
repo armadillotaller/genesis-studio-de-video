@@ -3,7 +3,7 @@ import {
     Archive, Copy, Download, ExternalLink, FileImage, Layers, Package, ScrollText, Sparkles,
 } from "lucide-react";
 import { absUrl, isPlayableVideoUrl, shouldShowJobInHistory } from "../lib/api";
-import { displayJobTitle } from "../lib/jobDisplay";
+import { displayJobTitle, jobContinuitySuffix } from "../lib/jobDisplay";
 import "./export-lovable.css";
 
 const PRO_ACTIONS = [
@@ -39,6 +39,8 @@ export function isExportableJob(job) {
 
 function jobMetaLine(job) {
     const parts = [job.type, job.status];
+    const cont = jobContinuitySuffix(job);
+    if (cont) parts.push(cont);
     if (job.created_at) parts.push(String(job.created_at).slice(0, 10));
     return parts.filter(Boolean).join(" · ");
 }

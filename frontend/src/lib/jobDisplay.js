@@ -43,3 +43,11 @@ export function displayJobTitle(job, maxLen = 48) {
     }
     return `${label} · ${String(job?.id || "").slice(0, 8)}`;
 }
+
+/** Sufijo opcional «continuidad: Nombre» para metadatos en historial/export. */
+export function jobContinuitySuffix(job) {
+    const c = job?.params?.continuity;
+    if (!c || typeof c !== "object") return "";
+    const name = c.profile_name || c.profile_id;
+    return name ? `continuidad: ${name}` : "";
+}

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { absUrl } from "../lib/api";
-import { displayJobTitle } from "../lib/jobDisplay";
+import { displayJobTitle, jobContinuitySuffix } from "../lib/jobDisplay";
 import { Download, Trash2, Copy, Play, Search, Grid3x3, List } from "lucide-react";
 import "./gallery-lovable.css";
 
@@ -111,6 +111,7 @@ function GalleryTile({ job, isActive, previewSrc, isFlux, onSelect, onDelete, on
                 <div className="cf-gallery-tile__meta">
                     <span className={`cf-gallery-tile__status-dot ${statusDotClass(job.status)}`} />
                     {job.type} · {job.status}
+                    {jobContinuitySuffix(job) ? ` · ${jobContinuitySuffix(job)}` : ""}
                 </div>
             </div>
         </div>
@@ -138,7 +139,10 @@ function GalleryRow({ job, isActive, previewSrc, onSelect }) {
             </div>
             <div className="cf-gallery-row__copy">
                 <div className="cf-gallery-row__title">{jobTitle(job)}</div>
-                <div className="cf-gallery-row__meta">{job.type} · {job.status}</div>
+                <div className="cf-gallery-row__meta">
+                    {job.type} · {job.status}
+                    {jobContinuitySuffix(job) ? ` · ${jobContinuitySuffix(job)}` : ""}
+                </div>
             </div>
             <span className={`cf-gallery-tile__status-dot ${statusDotClass(job.status)}`} />
         </button>

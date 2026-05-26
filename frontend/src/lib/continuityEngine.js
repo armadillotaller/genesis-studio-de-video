@@ -166,6 +166,41 @@ export function buildContinuityExtendApplication(profile) {
     };
 }
 
+/**
+ * Campos opcionales para POST /generate/* (7B) — backward-compatible.
+ * @param {ContinuityProfile | null | undefined} profile
+ */
+export function buildContinuityJobMetadata(profile) {
+    const p = clean(profile);
+    if (!p) return {};
+    const meta = {
+        continuity_profile_id: p.id,
+        continuity_profile_name: p.name,
+        continuity_locks: continuityLockStatus(p),
+    };
+    const seedRaw = String(p.seed || "").trim();
+    if (seedRaw && /^\d+$/.test(seedRaw)) {
+        meta.continuity_seed = parseInt(seedRaw, 10);
+    }
+    if (p.referenceImageUrl) meta.continuity_reference_url = p.referenceImageUrl;
+    if (p.negativeNotes) meta.continuity_negative_notes = p.negativeNotes;
+    return meta;
+}
+
+/** Metadata de continuidad guardada en job.params.continuity (servidor). */
+export function getJobContinuityMeta(job) {
+    const c = job?.params?.continuity;
+    if (!c || typeof c !== "object") return null;
+    return c;
+}
+
+/** Etiqueta corta para Gallery / Export. */
+export function formatJobContinuityLabel(job) {
+    const c = getJobContinuityMeta(job);
+    if (!c) return "";
+    return c.profile_name || c.profile_id || "";
+}
+
 /** Fusionar negative de continuidad con negative existente (Fooocus, etc.). */
 export function mergeContinuityNegative(existing, continuityAppend) {
     const a = String(existing || "").trim();

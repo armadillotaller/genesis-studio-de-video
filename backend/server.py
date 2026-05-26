@@ -33,6 +33,7 @@ import lora_civitai_sync
 import lora_inspector
 import lora_params
 import tagger_service
+from continuity_metadata import attach_continuity_from_dict
 import trainer_engine
 import flux_anatomy_lora_bootstrap
 import narrative_ollama
@@ -84,7 +85,18 @@ class EngineConfigUpdate(BaseModel):
     hf_api_name: Optional[str] = None
 
 
-class GenerateI2VRequest(BaseModel):
+class ContinuityMetadataFields(BaseModel):
+    """Metadata opcional de perfil de continuidad (7B) — no altera generación si está vacío."""
+
+    continuity_profile_id: str = ""
+    continuity_profile_name: str = ""
+    continuity_locks: dict[str, bool] = Field(default_factory=dict)
+    continuity_seed: Optional[int] = Field(None, ge=0)
+    continuity_reference_url: str = ""
+    continuity_negative_notes: str = ""
+
+
+class GenerateI2VRequest(ContinuityMetadataFields):
     image_url: str  # path/URL from /api/upload
     image_urls: list[str] = Field(default_factory=list)
     prompt: str = ""
@@ -102,7 +114,7 @@ class GenerateI2VRequest(BaseModel):
     unet_low: Optional[str] = None
 
 
-class GenerateT2VRequest(BaseModel):
+class GenerateT2VRequest(ContinuityMetadataFields):
     prompts: list[str] = Field(default_factory=list)
     resolution: int = 512
     seconds_per_scene: int = 3
@@ -117,7 +129,7 @@ class GenerateT2VRequest(BaseModel):
     unet_low: Optional[str] = None
 
 
-class GenerateExtendRequest(BaseModel):
+class GenerateExtendRequest(ContinuityMetadataFields):
     video_url: str
     prompt: str = ""
     seconds_per_scene: int = 3
@@ -153,7 +165,7 @@ class GenerateFluxImageRequest(BaseModel):
     )
 
 
-class GeneratePhotoRequest(BaseModel):
+class GeneratePhotoRequest(ContinuityMetadataFields):
     """Módulo Crear Fotografía — texto + referencias múltiples → imagen."""
 
     prompt: str = ""
@@ -2057,6 +2069,7 @@ async def generate_i2v(req: GenerateI2VRequest, background: BackgroundTasks):
     )
     await _reload_engine_from_db()
     params = lora_params.merge_lora_params(req.model_dump())
+    attach_continuity_from_dict(params)
     image_urls = [u for u in (req.image_urls or []) if u]
     if not image_urls:
         image_urls = [req.image_url]
@@ -2073,6 +2086,7 @@ async def generate_i2v(req: GenerateI2VRequest, background: BackgroundTasks):
 async def generate_t2v(req: GenerateT2VRequest, background: BackgroundTasks):
     await _reload_engine_from_db()
     params = lora_params.merge_lora_params(req.model_dump())
+    attach_continuity_from_dict(params)
     params["prompt"] = "\n".join(req.prompts) if req.prompts else ""
     job = await _create_job("t2v", params["prompt"], params)
     background.add_task(_run_generation, job["id"], "t2v", params)
@@ -2083,6 +2097,7 @@ async def generate_t2v(req: GenerateT2VRequest, background: BackgroundTasks):
 async def generate_extend(req: GenerateExtendRequest, background: BackgroundTasks):
     await _reload_engine_from_db()
     params = lora_params.merge_lora_params(req.model_dump())
+    attach_continuity_from_dict(params)
     params["video_path"] = _abs_path_from_url(req.video_url)
     vp = Path(params["video_path"])
     if not vp.is_file():
@@ -2524,6 +2539,7 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         "style": req.style_refs,
         "hints": ref_hints,
     }
+    attach_continuity_from_dict(params)
     # Batch: si output_count > 1 se crean N jobs
     if req.output_count > 1:
         jobs_created = []

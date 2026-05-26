@@ -30,10 +30,11 @@ import {
     buildContinuityExtendApplication,
     buildContinuityFotoApplication,
     buildContinuityGuide,
+    buildContinuityJobMetadata,
     buildContinuitySummary,
     continuityLockStatus,
 } from "./lib/continuityEngine";
-import { setSelectedContinuityProfileId } from "./lib/continuityStore";
+import { getContinuityProfile, setSelectedContinuityProfileId } from "./lib/continuityStore";
 import "./components/continuity-lovable.css";
 import AssistantTripleMenu from "./components/assistant/AssistantTripleMenu";
 import StudioShell from "./components/shell/StudioShell";
@@ -331,6 +332,7 @@ export default function App() {
         styleRef: "",
         negativeAppend: "",
         profileName: "",
+        profileId: "",
         instruction: "",
         goal: "",
     });
@@ -385,6 +387,7 @@ export default function App() {
                 styleRef: foto.styleRef,
                 negativeAppend: foto.negativeAppend,
                 profileName: foto.profileName,
+                profileId: profile.id,
                 instruction: "",
                 goal: "",
             });
@@ -397,8 +400,21 @@ export default function App() {
                 styleRef: "",
                 negativeAppend: "",
                 profileName: dir.profileName,
+                profileId: profile.id,
                 instruction: dir.instruction,
                 goal: dir.goal,
+            });
+        } else if (targetView === "extend") {
+            setContinuityPrefill({
+                target: "extend",
+                nonce,
+                narrative: "",
+                styleRef: "",
+                negativeAppend: "",
+                profileName: profile.name,
+                profileId: profile.id,
+                instruction: "",
+                goal: "",
             });
         } else {
             setContinuityPrefill({
@@ -408,6 +424,7 @@ export default function App() {
                 styleRef: "",
                 negativeAppend: "",
                 profileName: "",
+                profileId: "",
                 instruction: "",
                 goal: "",
             });
@@ -482,11 +499,23 @@ export default function App() {
                 styleRef: "",
                 negativeAppend: "",
                 profileName: "",
+                profileId: "",
                 instruction: "",
                 goal: "",
             });
         }
     }, [view, continuityPrefill.target]);
+
+    const mergeContinuityIntoPayload = useCallback((payload, motorTarget) => {
+        if (continuityPrefill.target !== motorTarget || !continuityPrefill.profileId) {
+            return payload;
+        }
+        const profile = getContinuityProfile(continuityPrefill.profileId);
+        if (!profile) return payload;
+        const meta = buildContinuityJobMetadata(profile);
+        if (!Object.keys(meta).length) return payload;
+        return { ...payload, ...meta };
+    }, [continuityPrefill.target, continuityPrefill.profileId]);
 
     useEffect(() => {
         setPreviewMediaError(false);
@@ -553,11 +582,14 @@ export default function App() {
         setSubmitting(true);
         const path = `/generate/${endpoint}`;
         const fullUrl = `${api.defaults.baseURL || ""}${path}`;
+        const body = endpoint === "extend"
+            ? mergeContinuityIntoPayload(payload, "extend")
+            : payload;
         if (endpoint === "i2v") {
             console.info("[I2V] POST", fullUrl, "method=POST");
         }
         try {
-            const r = await api.post(path, payload);
+            const r = await api.post(path, body);
             if (endpoint === "i2v") {
                 console.info("[I2V] backend response", { id: r.data?.id, status: r.data?.status, stage: r.data?.stage });
                 console.info("[I2V] backend response data", r.data);
@@ -582,8 +614,9 @@ export default function App() {
     async function submitPhoto(payload, onResult) {
         setApiError(null);
         setSubmitting(true);
+        const body = mergeContinuityIntoPayload(payload, "foto");
         try {
-            const r = await api.post("/generate/photo", payload);
+            const r = await api.post("/generate/photo", body);
             const job = r.data;
             setCurrentJob(job);
             setJobs(prev => [job, ...prev]);
