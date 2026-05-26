@@ -156,6 +156,27 @@
     gap: 0.35rem;
 }
 
+.cf-gallery-filters--continuity {
+    width: 100%;
+    align-items: center;
+    padding-top: 0.15rem;
+}
+
+.cf-gallery-filters__label {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+    margin-right: 0.25rem;
+}
+
+.cf-gallery-filter--profile {
+    max-width: 11rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .cf-gallery-filter {
     padding: 0.35rem 0.7rem;
     border-radius: 999px;

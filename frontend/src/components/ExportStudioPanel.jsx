@@ -3,7 +3,12 @@ import {
     Archive, Copy, Download, ExternalLink, FileImage, Layers, Package, ScrollText, Sparkles,
 } from "lucide-react";
 import { absUrl, isPlayableVideoUrl, shouldShowJobInHistory } from "../lib/api";
-import { displayJobTitle, jobContinuitySuffix } from "../lib/jobDisplay";
+import {
+    buildContinuityExportPayload,
+    displayJobTitle,
+    hasJobContinuity,
+    jobContinuitySuffix,
+} from "../lib/jobDisplay";
 import "./export-lovable.css";
 
 const PRO_ACTIONS = [
@@ -90,6 +95,12 @@ export default function ExportStudioPanel({ jobs = [], onCopyPrompt }) {
             created_at: job.created_at || null,
             asset_url: getJobAssetUrl(job),
         };
+        navigator.clipboard?.writeText(JSON.stringify(payload, null, 2));
+    }
+
+    function copyContinuityJson(job) {
+        const payload = buildContinuityExportPayload(job);
+        if (!payload) return;
         navigator.clipboard?.writeText(JSON.stringify(payload, null, 2));
     }
 
@@ -204,6 +215,16 @@ export default function ExportStudioPanel({ jobs = [], onCopyPrompt }) {
                                     >
                                         <Copy size={12} /> Metadatos
                                     </button>
+                                    {hasJobContinuity(job) && (
+                                        <button
+                                            type="button"
+                                            className="cf-export-action"
+                                            onClick={() => copyContinuityJson(job)}
+                                            data-testid={`export-copy-continuity-${job.id}`}
+                                        >
+                                            <Copy size={12} /> JSON continuidad
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                         );

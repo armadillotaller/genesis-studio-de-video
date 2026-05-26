@@ -1,6 +1,12 @@
 import { useMemo, useState } from "react";
 import { absUrl } from "../lib/api";
-import { displayJobTitle, jobContinuitySuffix } from "../lib/jobDisplay";
+import {
+    collectContinuityProfilesFromJobs,
+    displayJobTitle,
+    hasJobContinuity,
+    jobContinuitySuffix,
+    matchesContinuityFilter,
+} from "../lib/jobDisplay";
 import { Download, Trash2, Copy, Play, Search, Grid3x3, List } from "lucide-react";
 import "./gallery-lovable.css";
 
@@ -149,21 +155,42 @@ function GalleryRow({ job, isActive, previewSrc, onSelect }) {
     );
 }
 
+const CONTINUITY_FILTERS = [
+    { id: "all", label: "Todos" },
+    { id: "with", label: "Con continuidad" },
+    { id: "without", label: "Sin continuidad" },
+];
+
 function GalleryGridLovable({ jobs, onDelete, onSelect, onCopyPrompt, selectedId }) {
     const [search, setSearch] = useState("");
     const [typeFilter, setTypeFilter] = useState("all");
+    const [continuityFilter, setContinuityFilter] = useState("all");
     const [layout, setLayout] = useState("grid");
+
+    const continuityProfiles = useMemo(
+        () => collectContinuityProfilesFromJobs(jobs),
+        [jobs],
+    );
+    const showContinuityFilters = useMemo(
+        () => jobs.length > 0 && (jobs.some(hasJobContinuity) || continuityProfiles.length > 0),
+        [jobs, continuityProfiles.length],
+    );
 
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
         return jobs.filter(j => {
             if (typeFilter === "foto" && j.type !== "flux_image") return false;
             if (typeFilter === "video" && j.type === "flux_image") return false;
+            if (!matchesContinuityFilter(j, continuityFilter)) return false;
             if (!q) return true;
-            const hay = `${j.prompt || ""} ${j.type || ""} ${j.status || ""}`.toLowerCase();
+            const c = j.params?.continuity;
+            const contHay = c
+                ? `${c.profile_name || ""} ${c.profile_id || ""}`.toLowerCase()
+                : "";
+            const hay = `${j.prompt || ""} ${j.type || ""} ${j.status || ""} ${contHay}`.toLowerCase();
             return hay.includes(q);
         });
-    }, [jobs, search, typeFilter]);
+    }, [jobs, search, typeFilter, continuityFilter]);
 
     return (
         <div className="cf-gallery-lov" data-testid="gallery-panel-lov">
@@ -208,6 +235,37 @@ function GalleryGridLovable({ jobs, onDelete, onSelect, onCopyPrompt, selectedId
                         </button>
                     ))}
                 </div>
+                {showContinuityFilters && (
+                    <div
+                        className="cf-gallery-filters cf-gallery-filters--continuity"
+                        data-testid="gallery-continuity-filters"
+                    >
+                        <span className="cf-gallery-filters__label">Continuidad</span>
+                        {CONTINUITY_FILTERS.map(f => (
+                            <button
+                                key={f.id}
+                                type="button"
+                                className={`cf-gallery-filter${continuityFilter === f.id ? " cf-gallery-filter--active" : ""}`}
+                                onClick={() => setContinuityFilter(f.id)}
+                                data-testid={`gallery-continuity-${f.id}`}
+                            >
+                                {f.label}
+                            </button>
+                        ))}
+                        {continuityProfiles.map(p => (
+                            <button
+                                key={p.id}
+                                type="button"
+                                className={`cf-gallery-filter cf-gallery-filter--profile${continuityFilter === p.id ? " cf-gallery-filter--active" : ""}`}
+                                onClick={() => setContinuityFilter(p.id)}
+                                data-testid={`gallery-continuity-profile-${p.id}`}
+                                title={p.name}
+                            >
+                                {p.name.length > 22 ? `${p.name.slice(0, 22)}…` : p.name}
+                            </button>
+                        ))}
+                    </div>
+                )}
                 <div className="cf-gallery-view-toggle">
                     <button
                         type="button"
