@@ -53,5 +53,12 @@ export function jobContinuitySuffix(job) {
     if (name) parts.push(`continuidad: ${name}`);
     const seed = c.seed;
     if (seed != null && seed !== "") parts.push(`seed ${seed}`);
+    if (c.reference_applied) {
+        parts.push("ref continuidad");
+    } else if (c.reference_url) {
+        const mode = c.reference_mode || "";
+        if (mode === "skipped_missing_dependency") parts.push("ref pendiente motor");
+        else if (mode === "metadata_only") parts.push("ref metadata");
+    }
     return parts.join(" · ");
 }
