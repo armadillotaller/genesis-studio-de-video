@@ -904,7 +904,8 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             _inject_steps_cfg(workflow, params)
         if params.get("denoise_strength") is not None:
             _inject_denoise(workflow, float(params["denoise_strength"]))
-        _randomize_seeds(workflow)
+        _inject_continuity_seed(workflow, params)
+        _randomize_seeds(workflow, respect_fixed=True)
 
         # 3. Submit
         client_id = uuid.uuid4().hex
@@ -934,11 +935,23 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                     await progress_cb(stage="complete", message="ComfyUI completó", progress=100)
                     is_image_job = job_type in {"flux_image", "upscale", "sculptor"}
                     result_key = "image_url" if is_image_job else "video_url"
-                    return {result_key: media_url,
-                            "video_url": media_url,  # compatibilidad legacy
-                            "meta": {"engine": "local_comfyui", "prompt_id": prompt_id,
-                                     "comfyui_url": base, "outputs_nodes": list(outputs.keys()),
-                                     "job_type": job_type}}
+                    meta_out: dict = {
+                        "engine": "local_comfyui",
+                        "prompt_id": prompt_id,
+                        "comfyui_url": base,
+                        "outputs_nodes": list(outputs.keys()),
+                        "job_type": job_type,
+                    }
+                    from continuity_metadata import continuity_seed_from_params as _cseed_fp
+
+                    cseed = _cseed_fp(params)
+                    if cseed is not None:
+                        meta_out["continuity_seed_applied"] = cseed
+                    return {
+                        result_key: media_url,
+                        "video_url": media_url,  # compatibilidad legacy
+                        "meta": meta_out,
+                    }
                 if data.get("status", {}).get("status_str") == "error":
                     msgs = data.get("status", {}).get("messages", [])
                     raise RuntimeError(f"ComfyUI error: {msgs}")
@@ -1506,7 +1519,30 @@ def _inject_loras(workflow: dict, params: dict) -> None:
 
 
 
-def _randomize_seeds(workflow: dict) -> None:
+def _inject_continuity_seed(workflow: dict, params: dict) -> int | None:
+    """Fija KSampler/WanVideoSampler seed desde params.continuity.seed (7C-1)."""
+    from continuity_metadata import continuity_seed_from_params
+
+    seed = continuity_seed_from_params(params)
+    if seed is None:
+        return None
+    applied = 0
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        inp = node.get("inputs")
+        if not isinstance(inp, dict) or "seed" not in inp:
+            continue
+        inp["seed"] = seed
+        applied += 1
+    if applied:
+        logger.info("continuity seed %s → %d workflow node(s)", seed, applied)
+    else:
+        logger.warning("continuity seed %s ignored: no seed slot in workflow", seed)
+    return seed if applied else None
+
+
+def _randomize_seeds(workflow: dict, *, respect_fixed: bool = False) -> None:
     for node in workflow.values():
         if not isinstance(node, dict):
             continue
@@ -1514,6 +1550,8 @@ def _randomize_seeds(workflow: dict) -> None:
         inp = node.get("inputs", {})
         if "Seed" in ct or "seed" in inp:
             cur = inp.get("seed")
+            if respect_fixed and cur not in (-1, 0, None):
+                continue
             if cur in (-1, 0, None):
                 inp["seed"] = random.randint(1, 2**31 - 1)
 

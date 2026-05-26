@@ -31,6 +31,7 @@ from typing import Any
 import httpx
 
 import flux_hf_circuit
+from continuity_metadata import continuity_seed_from_params
 
 logger = logging.getLogger(__name__)
 
@@ -59,9 +60,17 @@ def _truthy_env(name: str, default: bool = True) -> bool:
     return v not in ("0", "false", "no", "off")
 
 
-def _hf_build_parameters(width: int, height: int, steps: int, model_id: str = "") -> dict[str, Any]:
+def _hf_build_parameters(
+    width: int,
+    height: int,
+    steps: int,
+    model_id: str = "",
+    seed: int | None = None,
+) -> dict[str, Any]:
     """Parámetros para el cuerpo `parameters` del Inference API (ampliables por env)."""
     params_dict: dict[str, Any] = {"width": width, "height": height}
+    if seed is not None:
+        params_dict["seed"] = seed
     mid = (model_id or "").lower()
     bfl_official = mid.startswith("black-forest-labs/") or "/flux.1" in mid
     if steps and steps != 4 and not bfl_official:
@@ -101,6 +110,7 @@ async def _generate_hf_bytes(
     model_id: str,
     steps: int,
     progress_cb: Callable[[str, str, int], Awaitable[None]] | None = None,
+    seed: int | None = None,
 ) -> bytes:
     token = _hf_token()
     if not token:
@@ -128,7 +138,7 @@ async def _generate_hf_bytes(
                     progress=48,
                 )
             for attempt in range(max_attempts):
-                params_dict = _hf_build_parameters(width, height, steps, mid)
+                params_dict = _hf_build_parameters(width, height, steps, mid, seed=seed)
                 payload = {"inputs": prompt, "parameters": params_dict}
                 r = None
                 urls = _hf_inference_urls(mid)
@@ -211,7 +221,14 @@ async def _generate_hf_bytes(
     )
 
 
-def _generate_local_bytes(prompt: str, width: int, height: int, model_id: str, steps: int) -> bytes:
+def _generate_local_bytes(
+    prompt: str,
+    width: int,
+    height: int,
+    model_id: str,
+    steps: int,
+    seed: int | None = None,
+) -> bytes:
     try:
         import torch
         from diffusers import FluxPipeline
@@ -261,13 +278,18 @@ def _generate_local_bytes(prompt: str, width: int, height: int, model_id: str, s
     else:
         pipe.to("cpu")
     steps = max(1, min(int(steps), 50))
-    image = pipe(
-        prompt,
-        width=max(256, min(int(width), 1536)),
-        height=max(256, min(int(height), 1536)),
-        num_inference_steps=steps,
-        guidance_scale=0.0,
-    ).images[0]
+    pipe_kw: dict[str, Any] = {
+        "prompt": prompt,
+        "width": max(256, min(int(width), 1536)),
+        "height": max(256, min(int(height), 1536)),
+        "num_inference_steps": steps,
+        "guidance_scale": 0.0,
+    }
+    if seed is not None:
+        gen_device = "cuda" if torch.cuda.is_available() else "cpu"
+        pipe_kw["generator"] = torch.Generator(device=gen_device).manual_seed(seed)
+        logger.info("FLUX local continuity seed=%s", seed)
+    image = pipe(**pipe_kw).images[0]
     buf = io.BytesIO()
     image.save(buf, format="PNG")
     return buf.getvalue()
@@ -311,20 +333,25 @@ async def run_flux_job(
     steps = int(params.get("steps") or 4)
     hf_model = (params.get("hf_model") or DEFAULT_HF_MODEL).strip()
     local_model = (params.get("local_model") or DEFAULT_LOCAL_MODEL).strip()
+    continuity_seed = continuity_seed_from_params(params)
 
     await progress_cb(stage="flux", message="Generando con FLUX…", progress=12)
 
     if mode == "hf_api":
         await flux_hf_circuit.hf_circuit_check_or_raise()
         try:
-            raw = await _generate_hf_bytes(prompt, w, h, hf_model, steps, progress_cb=progress_cb)
+            raw = await _generate_hf_bytes(
+                prompt, w, h, hf_model, steps, progress_cb=progress_cb, seed=continuity_seed,
+            )
             await flux_hf_circuit.hf_circuit_on_success()
         except Exception as e:
             if flux_hf_circuit.is_transient_hf_error(str(e)):
                 await flux_hf_circuit.hf_circuit_on_transient_failure()
             raise
     else:
-        raw = await asyncio.to_thread(_generate_local_bytes, prompt, w, h, local_model, steps)
+        raw = await asyncio.to_thread(
+            _generate_local_bytes, prompt, w, h, local_model, steps, continuity_seed,
+        )
 
     if len(raw) < 100:
         raise RuntimeError("Respuesta demasiado pequeña; no parece una imagen PNG.")
@@ -341,6 +368,8 @@ async def run_flux_job(
     url = f"/static/uploads/{name}"
     await progress_cb(stage="complete", message="Listo", progress=100)
     meta: dict[str, Any] = {"engine": f"flux_{mode}", "model": hf_model if mode == "hf_api" else local_model}
+    if continuity_seed is not None:
+        meta["continuity_seed_applied"] = continuity_seed
     if illustration_meta:
         meta.update(illustration_meta)
     return {
