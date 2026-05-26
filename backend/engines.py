@@ -721,6 +721,41 @@ async def _fetch_media_url_to_file(url: str, dest: Path) -> None:
         dest.write_bytes(r.content)
 
 
+async def _comfy_ipadapter_ref_ready(cli: httpx.AsyncClient, base: str, models: dict) -> bool:
+    """True si ComfyUI expone nodos IPAdapter usados por flux_image_ref*.json."""
+    for node_cls in ("easy ipadapterApply", "IPAdapterModelLoader", "IPAdapterAdvanced"):
+        try:
+            r = await cli.get(f"{base}/object_info/{node_cls}")
+            if r.status_code == 200 and r.json().get(node_cls):
+                return True
+        except Exception:
+            continue
+    return bool(models.get("ipadapters"))
+
+
+def _select_flux_image_workflow_path(wf_dir: Path, params: dict) -> Path:
+    refs = params.get("_photo_refs", {})
+    subject_refs = refs.get("subject", [])
+    pose_refs = refs.get("pose", [])
+    style_refs = refs.get("style", [])
+    location_refs = refs.get("location", [])
+    has_subject = bool(subject_refs)
+    has_pose = bool(pose_refs or location_refs)
+    has_style = bool(style_refs)
+    lora_name = (params.get("lora_name") or "").strip()
+    has_lora = bool(lora_name and lora_name.lower() != "none")
+
+    if has_subject and has_pose and has_style and (wf_dir / "flux_image_ref_full.json").exists():
+        return wf_dir / "flux_image_ref_full.json"
+    if has_subject and has_pose and (wf_dir / "flux_image_ref_pose.json").exists():
+        return wf_dir / "flux_image_ref_pose.json"
+    if has_subject and (wf_dir / "flux_image_ref.json").exists():
+        return wf_dir / "flux_image_ref.json"
+    if has_lora and (wf_dir / "flux_image_lora.json").exists():
+        return wf_dir / "flux_image_lora.json"
+    return wf_dir / "flux_image.json"
+
+
 async def _generate_extend_via_i2v(params: dict, progress_cb) -> dict:
     """Extender clip: último frame → I2V → concatenar con el original."""
     video_path = params.get("video_path")
@@ -782,49 +817,47 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
     if job_type == "extend":
         return await _generate_extend_via_i2v(params, progress_cb)
 
-    # Para flux_image: selector automático de workflow según referencias y LoRA
+    workflow: dict | None = None
     if job_type == "flux_image":
-        refs = params.get("_photo_refs", {})
-        subject_refs  = refs.get("subject", [])
-        pose_refs     = refs.get("pose", [])
-        style_refs    = refs.get("style", [])
-        location_refs = refs.get("location", [])
-        has_subject = bool(subject_refs)
-        has_pose    = bool(pose_refs or location_refs)
-        has_style   = bool(style_refs)
-
-        # LoRA válida = nombre no vacío y no "none"
-        lora_name = (params.get("lora_name") or "").strip()
-        has_lora = bool(lora_name and lora_name.lower() != "none")
-
-        wf_dir = Path(__file__).parent / "workflows"
-
-        # Prioridad: workflows con referencias IPAdapter
-        if has_subject and has_pose and has_style and (wf_dir / "flux_image_ref_full.json").exists():
-            template_path = wf_dir / "flux_image_ref_full.json"
-        elif has_subject and has_pose and (wf_dir / "flux_image_ref_pose.json").exists():
-            template_path = wf_dir / "flux_image_ref_pose.json"
-        elif has_subject and (wf_dir / "flux_image_ref.json").exists():
-            template_path = wf_dir / "flux_image_ref.json"
-        # Sin referencias: elegir según si hay LoRA o no
-        elif has_lora and (wf_dir / "flux_image_lora.json").exists():
-            template_path = wf_dir / "flux_image_lora.json"
-        else:
-            template_path = wf_dir / "flux_image.json"
-
-        logger.info("flux_image workflow=%s has_lora=%s subject=%d pose=%d style=%d",
-                    template_path.name, has_lora, len(subject_refs), len(pose_refs), len(style_refs))
+        template_path = None
     else:
         template_path = Path(__file__).parent / "workflows" / f"{job_type}.json"
-
-    if not template_path.exists():
-        raise FileNotFoundError(f"Workflow template no encontrado: {template_path}")
-    workflow = json.loads(template_path.read_text())
-    # Remove _comment field if present (ComfyUI rejects unknown keys)
-    workflow.pop("_comment", None)
+        if not template_path.exists():
+            raise FileNotFoundError(f"Workflow template no encontrado: {template_path}")
+        workflow = json.loads(template_path.read_text())
+        workflow.pop("_comment", None)
 
     async with httpx.AsyncClient(timeout=120.0) as cli:
         models = await _fetch_models(cli, base)
+
+        if job_type == "flux_image":
+            from continuity_metadata import (
+                continuity_reference_url_from_params,
+                mark_continuity_reference_applied,
+                mark_continuity_reference_upload_failed,
+                strip_continuity_subject_ref_for_comfy,
+            )
+
+            if continuity_reference_url_from_params(params) and not await _comfy_ipadapter_ref_ready(
+                cli, base, models
+            ):
+                strip_continuity_subject_ref_for_comfy(params)
+
+            wf_dir = Path(__file__).parent / "workflows"
+            template_path = _select_flux_image_workflow_path(wf_dir, params)
+            if not template_path.exists():
+                raise FileNotFoundError(f"Workflow template no encontrado: {template_path}")
+            workflow = json.loads(template_path.read_text())
+            workflow.pop("_comment", None)
+            refs = params.get("_photo_refs", {})
+            logger.info(
+                "flux_image workflow=%s subject=%d pose=%d style=%d continuity_ref=%s",
+                template_path.name,
+                len(refs.get("subject") or []),
+                len(refs.get("pose") or []),
+                len(refs.get("style") or []),
+                bool(continuity_reference_url_from_params(params)),
+            )
 
         # 1. Upload media to ComfyUI input/
         if job_type in {"i2v", "sculptor"} and params.get("image_path"):
@@ -854,11 +887,22 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                 return None
 
             # Sujeto / identidad
+            from continuity_metadata import (
+                continuity_reference_url_from_params,
+                mark_continuity_reference_applied,
+                mark_continuity_reference_upload_failed,
+            )
+
             subject_refs = refs.get("subject", [])
+            cref = continuity_reference_url_from_params(params)
             if subject_refs:
                 up = await _upload_first_ref(subject_refs, "sujeto")
                 if up:
                     _inject_node_image(workflow, up, title_keyword="subject")
+                    if cref and cref in subject_refs:
+                        mark_continuity_reference_applied(params)
+                elif cref and cref in subject_refs:
+                    mark_continuity_reference_upload_failed(params)
 
             # Pose / composición — si no hay pose usar location como fallback
             pose_refs = refs.get("pose", []) or refs.get("location", [])

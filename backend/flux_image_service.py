@@ -31,7 +31,7 @@ from typing import Any
 import httpx
 
 import flux_hf_circuit
-from continuity_metadata import continuity_seed_from_params
+from continuity_metadata import continuity_seed_from_params, mark_continuity_reference_metadata_only
 
 logger = logging.getLogger(__name__)
 
@@ -334,6 +334,7 @@ async def run_flux_job(
     hf_model = (params.get("hf_model") or DEFAULT_HF_MODEL).strip()
     local_model = (params.get("local_model") or DEFAULT_LOCAL_MODEL).strip()
     continuity_seed = continuity_seed_from_params(params)
+    mark_continuity_reference_metadata_only(params)
 
     await progress_cb(stage="flux", message="Generando con FLUX…", progress=12)
 

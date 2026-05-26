@@ -33,7 +33,7 @@ import lora_civitai_sync
 import lora_inspector
 import lora_params
 import tagger_service
-from continuity_metadata import attach_continuity_from_dict
+from continuity_metadata import apply_continuity_reference_to_photo_params, attach_continuity_from_dict
 import trainer_engine
 import flux_anatomy_lora_bootstrap
 import narrative_ollama
@@ -2540,6 +2540,7 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         "hints": ref_hints,
     }
     attach_continuity_from_dict(params)
+    apply_continuity_reference_to_photo_params(params)
     # Batch: si output_count > 1 se crean N jobs
     if req.output_count > 1:
         jobs_created = []
