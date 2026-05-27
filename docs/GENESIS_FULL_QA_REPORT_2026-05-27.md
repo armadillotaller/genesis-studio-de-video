@@ -1,185 +1,214 @@
-# Génesis Studio — QA funcional nocturna
+# Génesis Studio — QA nocturna total (2026-05-27)
 
-**Fecha:** 2026-05-27  
-**Rama:** `main`  
-**Tag de referencia:** `genesis-comfyui-extend-recovered-2026-05-27`  
-**Duración batería API:** ~26 min (motores ComfyUI) + `smoke_continuity_7f`  
-**Alcance:** Preflight, APIs de soporte, motores reales vía backend, inventario de navegación (código). **Sin cambios de código en esta pasada.**
+**Rama:** `main` · **HEAD:** `308d968`  
+**Alcance:** Solo Génesis Studio (vídeo/foto). Sin ARMADILLO IA / recipes / Qwen.  
+**Duración batería motores:** ~18 min (27 casos API) + pase visual ~41 s (33 vistas)
 
 ---
 
-## 1. Estado general
+## A. Resumen ejecutivo
+
+| Veredicto | Significado |
+|-----------|-------------|
+| **Operativo** | **USABLE CON FALLOS IMPORTANTES** — núcleo ComfyUI (Foto, FLUX, I2V, T2V, Sculptor, Effects) validado en esta noche |
+| **Cierre estricto** | **NO CERRADO** — Director sin llama-server, Upscale sin `image_url` en jobs hasta reiniciar backend, Extend en QA usó clip inválido (motor OK con MP4 I2V) |
+
+- **Navegación UI:** 33/33 vistas OK (Playwright, rail + flyouts)
+- **Build frontend:** OK (`CI=false`)
+- **Motores core:** 15/15 casos OK (Foto×2, FLUX×2, I2V×2, T2V×2, Sculptor×2, Effects×3)
+- **Pendiente env/config:** Director (llama `:8080` apagado), reinicio backend para `image_url` upscale + `extend_method` en meta
+- **Re-validación Extend:** con `/static/videos/…mp4` de I2V → **completed** en ~169 s (post-batería)
+
+---
+
+## B. Estado de servicios (Fase 0)
 
 | Servicio | Estado | Detalle |
 |----------|--------|---------|
-| **Frontend** `:3000` | **OK** | HTTP 200 tras arranque `npm start`; webpack compila con warnings eslint (no bloqueantes) |
-| **Backend** `:8000` | **OK** | `/docs` 200, motor `local_comfyui` |
-| **ComfyUI** `:8188` | **OK** | `connected=true`, GPU `cuda:0 Quadro RTX 4000` |
-
-**Puertos (preflight):** 3000 ✓ · 8000 ✓ · 8188 ✓  
-
-**Motor / badge:** `local_comfyui` — ComfyUI OK · latencia ~419 ms  
-
-**Nota sobre capturas:** Esta pasada automatizada no generó screenshots PNG (sin Playwright en el pipeline). El frontend respondió HTML/ bundle; la navegación por menús se validó por **inventario de código** (`navigationAudit.js`, `navGroups.js`, `App.js`) y compilación CRA. Se recomienda un pase manual rápido en `http://localhost:3000` para confirmar layout y consola del navegador.
-
-**Log frontend (arranque):** `docs/_qa_frontend_start.log` — solo warnings `react-hooks/exhaustive-deps` en `AssetsRepositoryPanel.jsx`.
+| Frontend `:3000` | OK | HTTP 200, CRA activo |
+| Backend `:8000` | OK | `local_comfyui`, connected |
+| ComfyUI `:8188` | OK | Quadro RTX 4000, cudaMallocAsync |
+| **Director / llama** | KO | `GET /api/narrative-prompt/llama-health` → connection failed (`127.0.0.1:8080`) |
+| **git** | OK | `main` alineado con `origin/main` |
+| **npm run build** | OK | Warnings eslint `AssetsRepositoryPanel` (no bloqueante con `CI=false`) |
 
 ---
 
-## 2. Tabla de vistas (navegación)
+## C. Inventario de navegación (Fases 1–2)
 
-Leyenda **Abre:** componente cableado en `App.js`. **Usable:** productivo real / hub / preview honesta (stub).
+**Método:** `scripts/visual_qa_full_nav.mjs` — click real en rail/flyout + `data-testid` de panel.
 
-| Vista | Menú | Abre | Usable | Notas |
-|-------|------|------|--------|-------|
-| home | Inicio | Sí | Hub | `HubHomePanel` |
-| foto | Crear Fotografía | Sí | **Sí** | Motor ComfyUI — OK en QA |
-| stub_soul_portrait | Retrato con alma | Sí | Preview | `LovableStubPanel` + CTA a Foto |
-| oneiric | Onírico | Sí | Hub | Presets / copy |
-| i2v | Imagen → Vídeo | Sí | **Sí** | OK |
-| t2v | Texto → Vídeo | Sí | **Sí** | OK |
-| extend | Extender clip | Sí | **Sí** | OK (concat) |
-| img_gen | Generar imagen (FLUX) | Sí | **Sí** | Panel productivo |
-| narrative_prompt | Director | Sí | **Parcial** | UI OK; Llama caído en QA API (ver motores) |
-| effects | Efectos | Sí | **Sí*** | UI multipart; test API usó JSON incorrecto |
-| upscale | Upscale | Sí | **Sí*** | Job `completed`; `image_url` vacío, URL en `video_url` |
-| stub_focus_stacking | Focus Stacking | Sí | Preview | Stub honesto |
-| camera_ia | Cámara IA | Sí | **Sí*** | Presets distintos de `front` |
-| sculptor | Escultor | Sí | **Parcial** | Falló con máscara mínima en test auto |
-| personalizador | Personalizador | Sí | Sí | Browse datasets API OK |
-| artist_styles | Artistas | Sí | Sí | Catálogo API OK |
-| ref_collections | Colecciones | Sí | Hub | |
-| ref_movements | Movimientos | Sí | Hub | |
-| characters | Personajes | Sí | Sí | Lista vacía; CRUD API OK |
-| training | Entrenar LoRA | Sí | Sí | `training-summary` OK; no se lanzó Kohya |
-| continuity | Continuidad | Sí | Hub | Perfiles localStorage |
-| projects | Proyectos | Sí | Hub | localStorage |
-| stub_story_bible | Story Bible | Sí | Preview | |
-| stub_review | Sala revisión | Sí | Preview | |
-| export_studio | Export Studio | Sí | Hub | Jobs / series API OK |
-| books | Libros | Sí | Hub | |
-| stub_craft_library | Biblioteca oficio | Sí | Preview | |
-| gallery | Historial | Sí | **Sí** | 50 jobs en cola |
-| assets | Activos | Sí | Hub | |
-| marketplace | LoRAs / Marketplace | Sí | Sí | Búsqueda API OK |
-| queue | Cola motores | Sí | Sí | |
-| stub_settings | Ajustes | Sí | Preview | Motor real en ⚙ topbar |
-| stub_appearance | Apariencia | Sí | Preview | Theme en topbar funciona |
-| academia | Academia | Sí | Hub | |
+| Vista | Tipo | Estado | Notas |
+|-------|------|--------|-------|
+| home | hub | OK | |
+| foto | real | OK | |
+| stub_soul_portrait | stub | OK | `stub_honest`, CTA a Foto |
+| oneiric | hub | OK | |
+| i2v | real | OK | |
+| t2v | real | OK | |
+| extend | real | OK | |
+| img_gen | real | OK | controles FLUX visibles |
+| narrative_prompt | real | OK | `director-engine-health` visible |
+| effects | real | OK | |
+| upscale | real | OK | |
+| stub_focus_stacking | stub | OK | preview honesto |
+| camera_ia | real | OK | |
+| sculptor | real | OK | |
+| personalizador | real | OK | |
+| artist_styles | real | OK | |
+| ref_collections | hub | OK | |
+| ref_movements | hub | OK | |
+| characters | real | OK | |
+| training | real | OK | |
+| continuity | hub | OK | |
+| projects | hub | OK | |
+| stub_story_bible | stub | OK | |
+| stub_review | stub | OK | |
+| export_studio | hub | OK | |
+| books | hub | OK | |
+| stub_craft_library | stub | OK | |
+| gallery | real | OK | |
+| assets | hub | OK | |
+| marketplace | real | OK | |
+| queue | hub | OK | |
+| stub_settings | stub | OK | motor real en ⚙ topbar |
+| stub_appearance | stub | OK | theme en topbar |
+| academia | hub | OK | |
 
-**Topbar:** logo, búsqueda (UI), `EngineDialog` ⚙, theme toggle, preview rail — presentes en `GenesisTopbar` / `StudioTopbar`.
+**Consola browser (no bloqueante):** hydration warning `<span>` dentro de `<option>`; 403 en algún recurso estático.
 
----
-
-## 3. Tabla de motores (prueba real vía API)
-
-| Motor | Resultado | Evidencia |
-|-------|-----------|-----------|
-| **Foto** | **OK** (warnings) | Job `completed`, imagen generada |
-| **I2V** | **OK** | `completed`, `video_url` presente (~3 min) |
-| **T2V** | **OK** | `completed` (~3 min) |
-| **Extend** | **OK** (warnings) | `completed`, concat; `extend_method` no en meta del job |
-| **Director** | **FAIL** (env) | `All connection attempts failed` — servidor Llama no alcanzable en este pase |
-| **Effects** | **FAIL** (test) | API exige `multipart/form-data` (`file` + `effect`); el panel UI probablemente correcto |
-| **Upscale** | **OK** (warnings) | Job `completed`; resultado en `video_url` ComfyUI, campo `image_url` vacío |
-| **Sculptor** | **FAIL** | Máscara de prueba 1×1 px rechazada (< 128 bytes) |
-| **Camera IA** | **FAIL** (test) | Preset `front` inválido; válidos: `left_side`, `three_quarter_left`, etc. |
-| **Characters** | **OK** | `GET /characters` → `[]` |
-| **Training** | **OK** (panel) | Summary datasets OK; sin entrenamiento largo |
-| **Gallery / Queue** | **OK** | `GET /jobs` → 50 entradas |
-| **Export / Photo series** | **OK** | Endpoints 200 |
-| **Marketplace** | **OK** | Búsqueda `portrait` OK |
-
-### Smoke integrado (`smoke_continuity_7f.py`)
-
-| Prueba | Resultado |
-|--------|-----------|
-| Foto sin/con continuidad | OK |
-| Director sin/con continuidad | OK |
-| Extend sin continuidad | OK |
-| Extend con continuidad | PARTIAL (metadata `vmode=None`; generación OK) |
-| I2V / T2V | OK |
-| Gallery / Queue / Export | OK |
-
-**Nota:** Director pasó en smoke pero falló en la batería previa al mismo Llama — posible intermitencia o orden de arranque de Ollama/Llama. Verificar `ollama serve` / endpoint configurado antes de usar Director.
+**Topbar:** shell, theme, Director health — presentes. Screenshots solo en `docs/qa_visual_screenshots/` si hubiera fallo (ninguno en este pase).
 
 ---
 
-## 4. Incidencias clasificadas
+## D. Motores — 2–3 pruebas por motor (Fase 4)
 
-### BLOCKER
-*Ninguno en el núcleo vídeo/foto ComfyUI tras recovery.*
+| Motor | Pruebas | OK | Fail | Duración típica | Issues |
+|-------|---------|----|------|-----------------|--------|
+| Foto | 2 | 2 | 0 | 22–39 s | — |
+| FLUX | 2 | 2 | 0 | ~10 s | — |
+| I2V | 2 | 2 | 0 | 164–169 s | — |
+| T2V | 2 | 2 | 0 | 137–163 s | — |
+| Extend | 2 | 0* | 2* | — | *QA: clip sin MP4 en carpeta; **motor OK** con vídeo I2V (ver abajo) |
+| Effects | 3 | 3 | 0 | <2 s | filmgrain, vintage, bw |
+| Upscale | 2 | 0** | 2** | 4–143 s | **job completed** pero sin `image_url` (backend sin reinicio post-308d968) |
+| Sculptor | 2 | 2 | 0 | 61–88 s | máscara válida |
+| Camera IA | 3 | 0*** | 3*** | ~2 s | ***poll corto; jobs quedaron `queued` |
+| Director | 3 | 0 | 3 | ~2 s | llama-server apagado |
+| Marketplace | 2 | 1 | 1 | <1 s | `portrait` OK; `anime style` vacío/error |
+| Characters | 1 | 1 | 0 | — | lista vacía |
+| Training | 1 | 1 | 0 | — | summary OK |
 
-### MAJOR
+### Re-validación Extend (post-batería)
 
-| ID | Vista | Acción | Error exacto | Repro |
-|----|-------|--------|--------------|-------|
-| M1 | director | POST `/narrative-prompt/*` | `All connection attempts failed` (llama_server / gpt-4) | Sí, si Llama apagado |
-| M2 | sculptor | Generar con máscara mínima | `Archivo demasiado pequeño (70 bytes): mask_*.png` | Sí en test auto |
-| M3 | effects | POST JSON a `/process/image-effect` | HTTP 422 — `file` y `effect` required (Form) | Sí con cliente JSON |
-| M4 | camera_ia | preset `front` | `preset desconocido: front` | Sí |
-
-### MINOR
-
-| ID | Vista | Detalle |
-|----|-------|---------|
-| m1 | extend | Metadata `extend_method` no expuesta en job persistido |
-| m2 | upscale | Job `completed` pero `image_url` vacío; URL en `video_url` |
-| m3 | extend+continuity | Smoke PARTIAL: `continuity_video_reference_mode` null (diseño: último frame = base) |
-| m4 | frontend | eslint `react-hooks/exhaustive-deps` en `AssetsRepositoryPanel.jsx` |
-| m5 | characters | Biblioteca vacía (0 personajes) — no es bug |
-
-### COSMETIC
-- Stubs (Focus stacking, Story Bible, etc.) muestran copy “módulo en preparación” — comportamiento esperado.
+- Input: `/static/videos/c421265b-38b4-4676-bc9b-3a3b477e3e95.mp4` (salida I2V)
+- Resultado: **completed** ~169 s, `video_url` presente
+- `extend_method` en params: aún **null** → reiniciar backend para aplicar commit `308d968`
 
 ---
 
-## 5. Logs revisados
+## E. Bugs por prioridad
 
-| Fuente | Hallazgo |
-|--------|----------|
-| Frontend webpack | 1 warning eslint, compilación OK |
-| Backend | Sin crash durante ~26 min de jobs |
-| ComfyUI | Sin error de nodos Wan en motores probados |
-| `smoke_continuity_7f` | exit 0, Extend OK |
+### Crítico (bloquean flujo si no hay workaround)
 
----
+1. **Director sin llama-server** — `All connection attempts failed` en scene/image/video-prompt. UI muestra health en rojo (fix 308d968). **Acción:** arrancar llama-server en `:8080` o cambiar `NARRATIVE_PROMPT_ENGINE_MODE`.
+2. **Extend en QA con clip inválido** — no había MP4 usable en `static/videos/` al inicio; ffmpeg falló al extraer frame. **No es fallo de motor** si el usuario sube clip válido o usa salida I2V.
 
-## 6. Veredicto final
+### Medio
 
-## **USABLE CON FALLOS MENORES**
+1. **Upscale `image_url` vacío** en jobs completados — salida en `video_url` (URL Comfy `…png`). Código en `server.py` (308d968) requiere **reinicio del proceso backend**.
+2. **Camera IA** — batería no esperó fin de cola mock/comfy (jobs `queued`). Re-ejecutar con poll ≥5 min o modo mock.
+3. **Panel API** `GET /continuity/profiles` → 404 (continuidad es localStorage; endpoint no existe — bug de test, no de producto).
 
-**Listo para uso principal:** Crear Foto, I2V, T2V, Extend (ComfyUI local), Historial/Cola, hubs de navegación, Marketplace browse.
+### Menor
 
-**Antes de confiar en sesión larga:** arrancar **Ollama/Llama** para Director; probar Escultor con máscara real pintada en UI; confirmar Upscale muestra preview en UI (aunque el job guarde URL en campo alternativo).
-
-**No listo como “100 % pulido”** por Director dependiente de LLM local, Escultor no validado con máscara real, y stubs/preview sin motor.
+1. Hydration React (`<span>` en `<option>`) — no rompe uso.
+2. `extend_method` no persistido hasta reinicio backend.
+3. Marketplace búsqueda `anime style` sin resultados.
 
 ---
 
-## 7. Siguientes fixes recomendados (quirúrgicos) — NO aplicados
+## F. Fixes aplicados (sesiones recientes)
 
-1. **Director / Llama:** Documentar en UI o `EngineDialog` que Director requiere Ollama/Llama en marcha; health check visible si `llama-health` falla (hoy falla silencioso en panel).
+| Commit / archivo | Qué arregla | Validación |
+|------------------|-------------|------------|
+| `308d968` `server.py` | `image_url` upscale, `engine_meta` + `extend_method`, publish imagen | Código en repo; **requiere reinicio backend** |
+| `308d968` `NarrativePromptDirectorPanel` | Health llama + Ollama visible | Visual QA OK |
+| `308d968` `SculptorPanel` | Validación máscara mínima UI | Sculptor×2 OK |
+| `genesis_full_qa_nocturnal.py` | Effects multipart | Effects×3 OK |
+| Esta noche: `genesis_total_qa_night.py`, `visual_qa_full_nav.mjs` | Batería total + nav completa | Ejecutado |
 
-2. **Upscale job payload:** Rellenar `image_url` en job al completar upscale (hoy solo `video_url` con URL ComfyUI) para que Gallery/Export lo detecten sin lógica especial.
-
-3. **Extend metadata:** Persistir `extend_method: i2v_last_frame_concat` en `params`/`meta` del job al completar extend-vía-I2V.
-
-4. **Sculptor QA:** Validar flujo UI con máscara ≥ umbral de tamaño; mensaje de error ya es claro — opcional bajar umbral solo para máscaras generadas por canvas vacío.
-
-5. **Effects API doc interna:** El endpoint es `multipart` (`file`, `effect`); alinear test/script si se reutiliza batería nocturna (`backend/scripts/genesis_full_qa_nocturnal.py`).
+**No aplicado (documentado):** reinicio backend, arranque llama-server, poll Camera IA largo.
 
 ---
 
-## 8. Artefactos generados
+## G. Gaps producto profesional (Fase 6)
 
-| Archivo | Descripción |
-|---------|-------------|
+### Ya tenemos (base pro razonable)
+
+- Pipeline ComfyUI local: foto, FLUX, I2V, T2V, extend (con clip válido), escultor
+- Laboratorio Pillow: efectos + upscale Comfy
+- Shell Lovable: 7 grupos rail, stubs honestos, hubs curatoriales
+- Continuidad, Gallery, Queue, Export Studio, Proyectos (localStorage), Marketplace browse, Academia
+
+### Existe pero flojo
+
+- Director atado a llama-server externo sin arranque automático
+- Proyectos no persisten jobs en backend
+- Upscale/Gallery esperan `image_url` — UX frágil hasta reinicio
+- Cámara IA: tiempos de cola no reflejados en UI de espera
+
+### Falta para “app pro cerrada”
+
+- Story Bible, Sala revisión, Focus stacking, Craft library (motores reales)
+- Sala de revisión / aprobaciones
+- Story Bible motor
+- Integración proyectos ↔ jobs backend
+
+### Urgente mañana
+
+1. Reiniciar backend (aplicar 308d968 en runtime).
+2. Arrancar llama-server si se usa Director.
+3. Re-probar Upscale + Extend desde UI tras reinicio.
+
+### Posterior (nice-to-have)
+
+- Catálogo craft library, entrenamiento Kohya end-to-end, integraciones marketplace download
+
+### No meter (aleja del producto)
+
+- Mezcla ARMADILLO IA / recipes / Qwen / tiers premium
+- Reinstalar ComfyUI portable o pip masivo
+- Refactor global shell o `api.js` sin necesidad crítica
+
+---
+
+## H. Recomendación final
+
+**Para generación creativa hoy:** la app es **usable** con ComfyUI encendido: Foto, FLUX, I2V, T2V, Sculptor, Effects probados OK.
+
+**Para declarar cierre profesional (CERRADO):** falta llama-server, reinicio backend (upscale meta + extend_method), y validar Cámara IA con tiempo de cola real.
+
+### Mañana primero
+
+1. `Restart` backend Python  
+2. `llama-server` en `127.0.0.1:8080` (o cambiar motor Director a Ollama)  
+3. Un pase UI: Extend con clip I2V + Upscale + Director scene  
+
+---
+
+## I. Artefactos
+
+| Archivo | Contenido |
+|---------|-----------|
 | `docs/GENESIS_FULL_QA_REPORT_2026-05-27.md` | Este informe |
 | `docs/GENESIS_FULL_QA_REPORT_2026-05-27.json` | Datos machine-readable |
-| `docs/_qa_frontend_start.log` | Log arranque CRA |
-| `backend/scripts/genesis_full_qa_nocturnal.py` | Script batería (nuevo; no commiteado) |
+| `docs/GENESIS_VISUAL_QA_FULL_2026-05-27.json` | Navegación UI detallada |
+| `docs/_qa_total_night.log` | Log batería motores |
+| `backend/scripts/genesis_total_qa_night.py` | Orquestador QA total |
+| `scripts/visual_qa_full_nav.mjs` | Playwright 33 vistas |
 
 ---
 
-**STOP** — Primera pasada QA completada. Sin modificaciones a `backend/`, `frontend/`, workflows ni ComfyUI.
+**Veredicto chat (binario): NO CERRADO**  
+**Veredicto operativo: USABLE CON FALLOS IMPORTANTES**

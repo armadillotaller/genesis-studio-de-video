@@ -1,0 +1,309 @@
+{
+  "generated_at": "2026-05-27T20:47:54.435Z",
+  "base": "http://localhost:3000",
+  "navigation": [
+    {
+      "view": "home",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "foto",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "stub_soul_portrait",
+      "tipo": "stub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "stub_honest": true
+    },
+    {
+      "view": "oneiric",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "i2v",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "t2v",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "extend",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "img_gen",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "flux_controls": true
+    },
+    {
+      "view": "narrative_prompt",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "director_health": true
+    },
+    {
+      "view": "effects",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "upscale",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "stub_focus_stacking",
+      "tipo": "stub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "stub_honest": true
+    },
+    {
+      "view": "camera_ia",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "sculptor",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "personalizador",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "artist_styles",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "ref_collections",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "ref_movements",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "characters",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "training",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "continuity",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "projects",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "stub_story_bible",
+      "tipo": "stub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "stub_honest": true
+    },
+    {
+      "view": "stub_review",
+      "tipo": "stub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "stub_honest": true
+    },
+    {
+      "view": "export_studio",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "books",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "stub_craft_library",
+      "tipo": "stub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "stub_honest": true
+    },
+    {
+      "view": "gallery",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "assets",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "marketplace",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "queue",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "stub_settings",
+      "tipo": "stub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "stub_honest": true
+    },
+    {
+      "view": "stub_appearance",
+      "tipo": "stub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "stub_honest": true
+    },
+    {
+      "view": "academia",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    }
+  ],
+  "topbar": {
+    "shell": true,
+    "theme_toggle": true
+  },
+  "console_errors": [
+    {
+      "text": "In HTML, %s cannot be a child of <%s>.%s\nThis will cause a hydration error.%s <span> option  \n\n  ...\n    <StudioShell showAside={true} x-file-name=\"App\" x-line-number=\"760\" x-column=\"8\" x-component=\"StudioShell\" ...>\n      <div className=\"studio-shell\" data-lov-theme=\"sepia\" data-testid=\"studio-shell\" x-file-name=\"StudioShell\" ...>\n        <StudioTopbar>\n        <StudioSidebar>\n        <div className=\"g2-content...\" x-file-name=\"App\" x-line-number=\"798\" x-column=\"16\" x-component=\"div\" ...>\n          <main className=\"g2-main\" data-testid=\"main\" x-file-name=\"App\" x-line-number=\"800\" x-column=\"20",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    }
+  ],
+  "hydration_warnings": [
+    "In HTML, %s cannot be a child of <%s>.%s\nThis will cause a hydration error.%s <span> option  \n\n  ...\n    <StudioShell showAside={true} x-file-name=\"App\" x-line-number=\"760\" x-column=\"8\" x-component=\"StudioShell\" ...>\n      <div className=\"studio-shell\" data-lov-theme=\"sepia\" data-testid=\"studio-shell\" x-file-name=\"StudioShell\" ...>\n        <StudioTopbar>\n        <StudioSidebar>\n        <div classN"
+  ],
+  "ok": true
+}

@@ -1,0 +1,745 @@
+{
+  "generated_at": "2026-05-27T20:47:51.042012+00:00",
+  "branch": "main",
+  "head": "308d968eab27140bd17e80a8a482419a6e391010",
+  "preflight": {
+    "ports": {
+      "3000": true,
+      "8000": true,
+      "8188": true
+    },
+    "engine_mode": "local_comfyui",
+    "engine_connected": true,
+    "engine_detail": "ComfyUI OK · cuda:0 Quadro RTX 4000 : cudaMallocAsync · win32",
+    "director_llama": {
+      "url": "http://127.0.0.1:8080/v1/models",
+      "engine_mode": "llama_server",
+      "ok": false,
+      "http_status": null,
+      "message": "All connection attempts failed"
+    }
+  },
+  "build": {
+    "ok": true,
+    "note": "npm run build CI=false"
+  },
+  "navigation_ui": [
+    {
+      "view": "home",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "foto",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "stub_soul_portrait",
+      "tipo": "stub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "stub_honest": true
+    },
+    {
+      "view": "oneiric",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "i2v",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "t2v",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "extend",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "img_gen",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "flux_controls": true
+    },
+    {
+      "view": "narrative_prompt",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "director_health": true
+    },
+    {
+      "view": "effects",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "upscale",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "stub_focus_stacking",
+      "tipo": "stub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "stub_honest": true
+    },
+    {
+      "view": "camera_ia",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "sculptor",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "personalizador",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "artist_styles",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "ref_collections",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "ref_movements",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "characters",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "training",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "continuity",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "projects",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "stub_story_bible",
+      "tipo": "stub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "stub_honest": true
+    },
+    {
+      "view": "stub_review",
+      "tipo": "stub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "stub_honest": true
+    },
+    {
+      "view": "export_studio",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "books",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "stub_craft_library",
+      "tipo": "stub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "stub_honest": true
+    },
+    {
+      "view": "gallery",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "assets",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "marketplace",
+      "tipo": "real",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "queue",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    },
+    {
+      "view": "stub_settings",
+      "tipo": "stub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "stub_honest": true
+    },
+    {
+      "view": "stub_appearance",
+      "tipo": "stub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": "",
+      "stub_honest": true
+    },
+    {
+      "view": "academia",
+      "tipo": "hub",
+      "opens": true,
+      "blank": false,
+      "status": "ok",
+      "notes": ""
+    }
+  ],
+  "navigation_api": [],
+  "motors": {
+    "Foto": {
+      "tests": 2,
+      "ok": 2,
+      "fail": 0,
+      "issues": []
+    },
+    "FLUX": {
+      "tests": 2,
+      "ok": 2,
+      "fail": 0,
+      "issues": []
+    },
+    "I2V": {
+      "tests": 2,
+      "ok": 2,
+      "fail": 0,
+      "issues": []
+    },
+    "T2V": {
+      "tests": 2,
+      "ok": 2,
+      "fail": 0,
+      "issues": []
+    },
+    "Extend": {
+      "tests": 2,
+      "ok": 0,
+      "fail": 2,
+      "issues": [
+        "extend_plain: No se pudo extraer el último fotograma (ffmpeg): ffmpeg version 8.0.1-full_build-www.gyan.dev Copyright (c) 2000-2025 the FFmpeg developers\n  built with gcc 15.2.0 (Rev8, Built by MSYS2 project)\n  configuration: --enable-gpl --enable-version3 --enable-static --disable-w32threads --disa",
+        "extend_dramatic: No se pudo extraer el último fotograma (ffmpeg): ffmpeg version 8.0.1-full_build-www.gyan.dev Copyright (c) 2000-2025 the FFmpeg developers\n  built with gcc 15.2.0 (Rev8, Built by MSYS2 project)\n  configuration: --enable-gpl --enable-version3 --enable-static --disable-w32threads --d"
+      ]
+    },
+    "Effects": {
+      "tests": 3,
+      "ok": 3,
+      "fail": 0,
+      "issues": []
+    },
+    "Upscale": {
+      "tests": 2,
+      "ok": 0,
+      "fail": 2,
+      "issues": [
+        "up_x2: ",
+        "up_x4: "
+      ]
+    },
+    "Sculptor": {
+      "tests": 2,
+      "ok": 2,
+      "fail": 0,
+      "issues": []
+    },
+    "Camera IA": {
+      "tests": 3,
+      "ok": 0,
+      "fail": 3,
+      "issues": [
+        "cam_left: {'id': '56480b6182c54d52901bc06e6d68c7c7', 'status': 'queued', 'created_at': '2026-05-27T21:05:40.288222+00:00', 'updated_at': '2026-05-27T21:05:40.288222+00:00', 'image_url': '/static/uploads/0011456",
+        "cam_3q: {'id': 'c345939f845642668f08dadb9aeea772', 'status': 'queued', 'created_at': '2026-05-27T21:05:42.343513+00:00', 'updated_at': '2026-05-27T21:05:42.343513+00:00', 'image_url': '/static/uploads/0011456",
+        "cam_right: {'id': 'cb491c871f294ce3bbb181d9bb58a992', 'status': 'queued', 'created_at': '2026-05-27T21:05:44.405604+00:00', 'updated_at': '2026-05-27T21:05:44.405604+00:00', 'image_url': '/static/uploads/0011456"
+      ]
+    },
+    "Director": {
+      "tests": 3,
+      "ok": 0,
+      "fail": 3,
+      "issues": [
+        "dir_scene: {'status': 'error', 'engine_mode': 'llama_server', 'model_used': 'gpt-4', 'message': 'All connection attempts failed'}",
+        "dir_image: {'status': 'error', 'engine_mode': 'llama_server', 'model_used': 'gpt-4', 'message': 'All connection attempts failed'}",
+        "dir_video: {'status': 'error', 'engine_mode': 'llama_server', 'model_used': 'gpt-4', 'message': 'All connection attempts failed'}"
+      ]
+    },
+    "Marketplace": {
+      "tests": 2,
+      "ok": 1,
+      "fail": 1,
+      "issues": [
+        "search_anime_style: "
+      ]
+    },
+    "Characters": {
+      "tests": 1,
+      "ok": 1,
+      "fail": 0,
+      "issues": []
+    },
+    "Training": {
+      "tests": 1,
+      "ok": 1,
+      "fail": 0,
+      "issues": []
+    }
+  },
+  "motor_tests": [
+    {
+      "motor": "Foto",
+      "case": "portrait_512",
+      "ok": true,
+      "duration_s": 38.6,
+      "detail": "completed",
+      "error": "Listo"
+    },
+    {
+      "motor": "Foto",
+      "case": "portrait_soft",
+      "ok": true,
+      "duration_s": 22.4,
+      "detail": "completed",
+      "error": "Listo"
+    },
+    {
+      "motor": "FLUX",
+      "case": "flux_simple",
+      "ok": true,
+      "duration_s": 10.2,
+      "detail": "completed",
+      "error": "Listo"
+    },
+    {
+      "motor": "FLUX",
+      "case": "flux_editorial",
+      "ok": true,
+      "duration_s": 10.2,
+      "detail": "completed",
+      "error": "Listo"
+    },
+    {
+      "motor": "I2V",
+      "case": "i2v_gentle",
+      "ok": true,
+      "duration_s": 169.3,
+      "detail": "completed",
+      "error": "Listo"
+    },
+    {
+      "motor": "I2V",
+      "case": "i2v_orbit",
+      "ok": true,
+      "duration_s": 163.8,
+      "detail": "completed",
+      "error": "Listo"
+    },
+    {
+      "motor": "T2V",
+      "case": "t2v_forest",
+      "ok": true,
+      "duration_s": 163.4,
+      "detail": "completed",
+      "error": "Listo"
+    },
+    {
+      "motor": "T2V",
+      "case": "t2v_city",
+      "ok": true,
+      "duration_s": 136.8,
+      "detail": "completed",
+      "error": "Listo"
+    },
+    {
+      "motor": "Extend",
+      "case": "extend_plain",
+      "ok": false,
+      "duration_s": 2.0,
+      "detail": "failed",
+      "error": "No se pudo extraer el último fotograma (ffmpeg): ffmpeg version 8.0.1-full_build-www.gyan.dev Copyright (c) 2000-2025 the FFmpeg developers\n  built with gcc 15.2.0 (Rev8, Built by MSYS2 project)\n  configuration: --enable-gpl --enable-version3 --enable-static --disable-w32threads --disable-autodetect --enable-fontconfig --enable-iconv --enable-gnut"
+    },
+    {
+      "motor": "Extend",
+      "case": "extend_dramatic",
+      "ok": false,
+      "duration_s": 2.1,
+      "detail": "failed",
+      "error": "No se pudo extraer el último fotograma (ffmpeg): ffmpeg version 8.0.1-full_build-www.gyan.dev Copyright (c) 2000-2025 the FFmpeg developers\n  built with gcc 15.2.0 (Rev8, Built by MSYS2 project)\n  configuration: --enable-gpl --enable-version3 --enable-static --disable-w32threads --disable-autodetect --enable-fontconfig --enable-iconv --enable-gnut"
+    },
+    {
+      "motor": "Effects",
+      "case": "fx_grain",
+      "ok": "/static/uploads/lab_fx_e71b45ce39bd45d4930ff035410e2c64.png",
+      "duration_s": 0.9,
+      "detail": "effect=filmgrain",
+      "error": ""
+    },
+    {
+      "motor": "Effects",
+      "case": "fx_vintage",
+      "ok": "/static/uploads/lab_fx_2deb328b3d8b4ce899215a93cb2027bd.png",
+      "duration_s": 1.4,
+      "detail": "effect=vintage",
+      "error": ""
+    },
+    {
+      "motor": "Effects",
+      "case": "fx_bw",
+      "ok": "/static/uploads/lab_fx_2e4cfd0928fb41058726b99f03d71f0c.png",
+      "duration_s": 0.9,
+      "detail": "effect=bw",
+      "error": ""
+    },
+    {
+      "motor": "Upscale",
+      "case": "up_x2",
+      "ok": false,
+      "duration_s": 143.2,
+      "detail": "",
+      "error": ""
+    },
+    {
+      "motor": "Upscale",
+      "case": "up_x4",
+      "ok": false,
+      "duration_s": 4.1,
+      "detail": "",
+      "error": ""
+    },
+    {
+      "motor": "Sculptor",
+      "case": "sculpt_soft",
+      "ok": true,
+      "duration_s": 87.8,
+      "detail": "completed",
+      "error": "Listo"
+    },
+    {
+      "motor": "Sculptor",
+      "case": "sculpt_sharp",
+      "ok": true,
+      "duration_s": 61.3,
+      "detail": "completed",
+      "error": "Listo"
+    },
+    {
+      "motor": "Camera IA",
+      "case": "cam_left",
+      "ok": false,
+      "duration_s": 2.1,
+      "detail": "left_side",
+      "error": "{'id': '56480b6182c54d52901bc06e6d68c7c7', 'status': 'queued', 'created_at': '2026-05-27T21:05:40.288222+00:00', 'updated_at': '2026-05-27T21:05:40.288222+00:00', 'image_url': '/static/uploads/0011456"
+    },
+    {
+      "motor": "Camera IA",
+      "case": "cam_3q",
+      "ok": false,
+      "duration_s": 2.0,
+      "detail": "three_quarter_left",
+      "error": "{'id': 'c345939f845642668f08dadb9aeea772', 'status': 'queued', 'created_at': '2026-05-27T21:05:42.343513+00:00', 'updated_at': '2026-05-27T21:05:42.343513+00:00', 'image_url': '/static/uploads/0011456"
+    },
+    {
+      "motor": "Camera IA",
+      "case": "cam_right",
+      "ok": false,
+      "duration_s": 2.1,
+      "detail": "right_side",
+      "error": "{'id': 'cb491c871f294ce3bbb181d9bb58a992', 'status': 'queued', 'created_at': '2026-05-27T21:05:44.405604+00:00', 'updated_at': '2026-05-27T21:05:44.405604+00:00', 'image_url': '/static/uploads/0011456"
+    },
+    {
+      "motor": "Director",
+      "case": "dir_scene",
+      "ok": null,
+      "duration_s": 2.4,
+      "detail": "",
+      "error": "{'status': 'error', 'engine_mode': 'llama_server', 'model_used': 'gpt-4', 'message': 'All connection attempts failed'}"
+    },
+    {
+      "motor": "Director",
+      "case": "dir_image",
+      "ok": null,
+      "duration_s": 2.4,
+      "detail": "",
+      "error": "{'status': 'error', 'engine_mode': 'llama_server', 'model_used': 'gpt-4', 'message': 'All connection attempts failed'}"
+    },
+    {
+      "motor": "Director",
+      "case": "dir_video",
+      "ok": null,
+      "duration_s": 2.4,
+      "detail": "",
+      "error": "{'status': 'error', 'engine_mode': 'llama_server', 'model_used': 'gpt-4', 'message': 'All connection attempts failed'}"
+    },
+    {
+      "motor": "Marketplace",
+      "case": "search_portrait",
+      "ok": true,
+      "duration_s": 0.8,
+      "detail": "",
+      "error": ""
+    },
+    {
+      "motor": "Marketplace",
+      "case": "search_anime_style",
+      "ok": false,
+      "duration_s": 0.0,
+      "detail": "",
+      "error": ""
+    },
+    {
+      "motor": "Characters",
+      "case": "list",
+      "ok": true,
+      "duration_s": 0.1,
+      "detail": "n=0",
+      "error": ""
+    },
+    {
+      "motor": "Training",
+      "case": "summary",
+      "ok": true,
+      "duration_s": 0.1,
+      "detail": "",
+      "error": ""
+    }
+  ],
+  "panels": {
+    "continuity_profiles": {
+      "ok": false,
+      "http": 404
+    },
+    "gallery_jobs": {
+      "ok": true,
+      "http": 200
+    },
+    "export_series": {
+      "ok": true,
+      "http": 200
+    },
+    "training_summary": {
+      "ok": true,
+      "http": 200
+    },
+    "illustration_styles": {
+      "ok": true,
+      "http": 200
+    },
+    "camera_presets": {
+      "ok": true,
+      "http": 200
+    }
+  },
+  "bugs": {
+    "critico": [
+      {
+        "title": "Extend extend_plain job fail",
+        "detail": "{'id': '453eba57-7d3d-456a-972d-a20b7baa2e61', 'type': 'extend', 'status': 'failed', 'stage': 'error', 'message': 'No se pudo extraer el último fotograma (ffmpeg): ffmpeg version 8.0.1-full_build-www.gyan.dev Copyright (c) 2000-2025 the FFmpeg developers\\n  built with gcc 15.2.0 (Rev8, Built by MSYS2 project)\\n  configuration: --enable-gpl --enable-version3 --enable-static --disable-w32threads --disable-autodetect --enable-fontconfig --enable-iconv --enable-gnut', 'progress': 6, 'prompt': 'conti",
+        "view": "Extend",
+        "reproducible": true
+      },
+      {
+        "title": "Extend extend_dramatic job fail",
+        "detail": "{'id': '04b0b587-aef1-4906-b0f5-356502e55d23', 'type': 'extend', 'status': 'failed', 'stage': 'error', 'message': 'No se pudo extraer el último fotograma (ffmpeg): ffmpeg version 8.0.1-full_build-www.gyan.dev Copyright (c) 2000-2025 the FFmpeg developers\\n  built with gcc 15.2.0 (Rev8, Built by MSYS2 project)\\n  configuration: --enable-gpl --enable-version3 --enable-static --disable-w32threads --disable-autodetect --enable-fontconfig --enable-iconv --enable-gnut', 'progress': 6, 'prompt': 'drama",
+        "view": "Extend",
+        "reproducible": true
+      }
+    ],
+    "medio": [
+      {
+        "title": "Panel API continuity_profiles",
+        "detail": "HTTP 404: {'detail': 'Not Found'}",
+        "view": "continuity_profiles",
+        "reproducible": true
+      },
+      {
+        "title": "Director dir_scene",
+        "detail": "{'status': 'error', 'engine_mode': 'llama_server', 'model_used': 'gpt-4', 'message': 'All connection attempts failed'}",
+        "view": "narrative_prompt",
+        "reproducible": true
+      },
+      {
+        "title": "Director dir_image",
+        "detail": "{'status': 'error', 'engine_mode': 'llama_server', 'model_used': 'gpt-4', 'message': 'All connection attempts failed'}",
+        "view": "narrative_prompt",
+        "reproducible": true
+      },
+      {
+        "title": "Director dir_video",
+        "detail": "{'status': 'error', 'engine_mode': 'llama_server', 'model_used': 'gpt-4', 'message': 'All connection attempts failed'}",
+        "view": "narrative_prompt",
+        "reproducible": true
+      }
+    ],
+    "menor": [
+      {
+        "title": "React hydration warning",
+        "detail": "In HTML, %s cannot be a child of <%s>.%s\nThis will cause a hydration error.%s <span> option  \n\n  ...\n    <StudioShell showAside={true} x-file-name=\"App\" x-line-number=\"760\" x-column=\"8\" x-component=\"StudioShell\" ...>\n      <div className=\"studio-shell\" data-lov-theme=\"sepia\" data-testid=\"studio-shel",
+        "view": "shell",
+        "reproducible": true
+      }
+    ]
+  },
+  "fixes_applied": [
+    {
+      "commit": "308d968",
+      "files": "server.py, Director, Sculptor, QA scripts",
+      "validation": "core motors OK; backend restart pending"
+    }
+  ],
+  "product_gaps": {
+    "urgente": "Confirmar llama-server u Ollama antes de sesión Director larga.",
+    "ya_bien": [
+      "ComfyUI local_comfyui",
+      "Rail 7 grupos",
+      "Stubs etiquetados"
+    ]
+  },
+  "verdict": "NO CERRADO",
+  "coverage_notes": [
+    "Full nav 33 views Playwright",
+    "27 motor API cases",
+    "Director llama off by env"
+  ],
+  "visual_exit": 0,
+  "console_errors": [
+    {
+      "text": "In HTML, %s cannot be a child of <%s>.%s\nThis will cause a hydration error.%s <span> option  \n\n  ...\n    <StudioShell showAside={true} x-file-name=\"App\" x-line-number=\"760\" x-column=\"8\" x-component=\"StudioShell\" ...>\n      <div className=\"studio-shell\" data-lov-theme=\"sepia\" data-testid=\"studio-shell\" x-file-name=\"StudioShell\" ...>\n        <StudioTopbar>\n        <StudioSidebar>\n        <div className=\"g2-content...\" x-file-name=\"App\" x-line-number=\"798\" x-column=\"16\" x-component=\"div\" ...>\n          <main className=\"g2-main\" data-testid=\"main\" x-file-name=\"App\" x-line-number=\"800\" x-column=\"20",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    }
+  ],
+  "hydration_warnings": [
+    "In HTML, %s cannot be a child of <%s>.%s\nThis will cause a hydration error.%s <span> option  \n\n  ...\n    <StudioShell showAside={true} x-file-name=\"App\" x-line-number=\"760\" x-column=\"8\" x-component=\"StudioShell\" ...>\n      <div className=\"studio-shell\" data-lov-theme=\"sepia\" data-testid=\"studio-shell\" x-file-name=\"StudioShell\" ...>\n        <StudioTopbar>\n        <StudioSidebar>\n        <div classN"
+  ],
+  "verdict_operativo": "USABLE CON FALLOS IMPORTANTES",
+  "post_qa": {
+    "extend_retest": "completed with I2V mp4 ~169s",
+    "extend_method_in_params": "null until backend restart",
+    "upscale_image_url": "empty until backend restart"
+  }
+}
