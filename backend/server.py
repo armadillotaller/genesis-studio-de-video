@@ -688,7 +688,9 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             await _update_job(job_id, **done)
             return
         result = await engines.generate(job_type, params, progress_cb)
+        meta = result.get("meta") or {}
         raw_video = (result.get("video_url") or "").strip()
+        raw_image = (result.get("image_url") or "").strip()
         pub_video = ""
         if raw_video and job_type in {"i2v", "t2v", "extend", "sculptor"}:
             try:
@@ -707,16 +709,33 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                     progress=100,
                 )
                 return
+        pub_image = ""
+        if raw_image or job_type in {"upscale", "sculptor"}:
+            img_src = raw_image or (raw_video if job_type == "upscale" else "")
+            if img_src:
+                try:
+                    pub_image = _publish_generation_asset(job_id, img_src)
+                except Exception as e:
+                    logger.warning("publish image asset job=%s: %s", job_id, e)
+                    pub_image = img_src if img_src.startswith("/static/") else ""
         done: dict = {
             "status": "completed",
             "stage": "complete",
             "message": result.get("message") or "Listo",
             "progress": 100,
             "video_url": pub_video or raw_video,
-            "engine": result.get("meta", {}).get("engine", engines.config.mode),
+            "engine": meta.get("engine", engines.config.mode),
         }
-        if result.get("thumbnail_url"):
+        if pub_image or raw_image:
+            done["image_url"] = pub_image or raw_image
+            done["thumbnail_url"] = done["image_url"]
+        elif result.get("thumbnail_url"):
             done["thumbnail_url"] = result["thumbnail_url"]
+        if meta:
+            merged_params = {**params, "engine_meta": meta}
+            if meta.get("extend_method"):
+                merged_params["extend_method"] = meta["extend_method"]
+            done["params"] = merged_params
         if job_type == "sculptor" and not (done.get("video_url") or "").strip():
             await _update_job(
                 job_id,

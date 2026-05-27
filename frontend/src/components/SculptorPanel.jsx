@@ -240,6 +240,26 @@ export default function SculptorPanel({ onError, engineStatus }) {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
     }
 
+    const MIN_MASK_PAINTED_PIXELS = 48;
+
+    function maskHasPaintedArea() {
+        const src = overlayRef.current;
+        if (!src?.width || !src?.height) return false;
+        const ctx = src.getContext("2d");
+        if (!ctx) return false;
+        const id = ctx.getImageData(0, 0, src.width, src.height);
+        let painted = 0;
+        for (let i = 0; i < id.data.length; i += 4) {
+            const a = id.data[i + 3];
+            if (a < 12) continue;
+            if (id.data[i] > 80 || id.data[i + 1] < 120) {
+                painted += 1;
+                if (painted >= MIN_MASK_PAINTED_PIXELS) return true;
+            }
+        }
+        return false;
+    }
+
     function getMaskDataUrl() {
         const src = overlayRef.current;
         if (!src) return "";
@@ -284,6 +304,17 @@ export default function SculptorPanel({ onError, engineStatus }) {
             onError?.(
                 "Motor HF Space: Escultor necesita ComfyUI local. En Ajustes → Motor elige local_comfyui y define COMFYUI_URL."
             );
+            return;
+        }
+        if (!maskHasPaintedArea()) {
+            onError?.(
+                "Pinta una máscara sobre la zona a modificar (mín. ~48 px). Sin máscara el servidor rechaza el archivo."
+            );
+            return;
+        }
+        const maskPreview = getMaskDataUrl();
+        if (!maskPreview || maskPreview.length < 400) {
+            onError?.("La máscara es demasiado pequeña. Usa el pincel sobre el rostro o la zona a retocar.");
             return;
         }
         setSubmitting(true);

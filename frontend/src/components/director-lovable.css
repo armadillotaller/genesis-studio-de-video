@@ -181,6 +181,36 @@
     padding: 1rem 1.1rem;
 }
 
+.cf-director-health-banner {
+    padding: 0.75rem 1rem;
+    border-radius: 14px;
+    border: 1px solid hsl(var(--lov-border) / 0.55);
+    background: hsl(var(--lov-panel) / 0.6);
+}
+
+.cf-director-health-banner--ok {
+    border-color: hsl(152 60% 52% / 0.35);
+}
+
+.cf-director-health-banner--warn {
+    border-color: hsl(38 90% 55% / 0.45);
+    background: hsl(38 90% 55% / 0.06);
+}
+
+.cf-director-health-banner__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.cf-director-health-banner__msg {
+    margin: 0.5rem 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: hsl(var(--lov-muted));
+}
+
 .cf-director-status {
     display: flex;
     flex-wrap: wrap;

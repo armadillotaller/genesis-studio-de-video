@@ -65,8 +65,8 @@ export default function NarrativePromptDirectorPanel({
     const [output, setOutput] = useState("");
     const [busy, setBusy] = useState(false);
     const [lastMeta, setLastMeta] = useState(null);
-    const [llamaHealth, setLlamaHealth] = useState(null);
-    const [llamaHealthBusy, setLlamaHealthBusy] = useState(false);
+    const [engineHealth, setEngineHealth] = useState(null);
+    const [engineHealthBusy, setEngineHealthBusy] = useState(false);
 
     const modelList = useMemo(() => {
         const p = presets?.model_profiles;
@@ -98,18 +98,71 @@ export default function NarrativePromptDirectorPanel({
         if (initialContinuityGoal) setGoal(initialContinuityGoal);
     }, [initialContinuityNonce, initialContinuityInstruction, initialContinuityGoal]);
 
-    const refreshLlamaHealth = useCallback(() => {
-        setLlamaHealthBusy(true);
-        api
-            .get("/narrative-prompt/llama-health")
-            .then((r) => setLlamaHealth(r.data))
-            .catch(() => setLlamaHealth({ ok: false, message: "No se pudo llamar a /narrative-prompt/llama-health" }))
-            .finally(() => setLlamaHealthBusy(false));
-    }, []);
+    const refreshEngineHealth = useCallback(() => {
+        if (!status?.engine_mode) return;
+        const mode = status.engine_mode;
+        setEngineHealthBusy(true);
+        if (mode === "llama_server") {
+            api
+                .get("/narrative-prompt/llama-health")
+                .then((r) =>
+                    setEngineHealth({
+                        ok: Boolean(r.data?.ok),
+                        label: "llama-server",
+                        message: r.data?.ok
+                            ? `Modelos: ${r.data?.models_reported ?? "?"} · ${r.data?.url || ""}`
+                            : r.data?.message || "Sin respuesta en llama-server",
+                    })
+                )
+                .catch(() =>
+                    setEngineHealth({
+                        ok: false,
+                        label: "llama-server",
+                        message: "No se pudo llamar a GET /api/narrative-prompt/llama-health",
+                    })
+                )
+                .finally(() => setEngineHealthBusy(false));
+            return;
+        }
+        if (mode === "ollama") {
+            api
+                .get("/narrative/ollama-health")
+                .then((r) => {
+                    const d = r.data || {};
+                    const ok = Boolean(d.primary_ok || d.fallback_ok);
+                    setEngineHealth({
+                        ok,
+                        label: "Ollama",
+                        message: ok
+                            ? `Modelo activo: ${d.effective_model || d.primary_model || "—"}`
+                            : [d.primary_error, d.fallback_error].filter(Boolean).join(" · ") ||
+                              "Ollama no responde — ejecuta «ollama serve»",
+                    });
+                })
+                .catch(() =>
+                    setEngineHealth({
+                        ok: false,
+                        label: "Ollama",
+                        message: "No se pudo llamar a GET /api/narrative/ollama-health",
+                    })
+                )
+                .finally(() => setEngineHealthBusy(false));
+            return;
+        }
+        setEngineHealth({
+            ok: mode === "mock",
+            label: mode,
+            message:
+                mode === "mock"
+                    ? "Modo mock: respuestas locales sin LLM"
+                    : `Motor «${mode}»: comprueba .env y reinicia el backend`,
+        });
+        setEngineHealthBusy(false);
+    }, [status?.engine_mode]);
 
     useEffect(() => {
-        if (status?.engine_mode === "llama_server") refreshLlamaHealth();
-    }, [status?.engine_mode, refreshLlamaHealth]);
+        if (status) refreshEngineHealth();
+    }, [status, refreshEngineHealth]);
 
     useEffect(() => {
         if (model) return;
@@ -227,20 +280,35 @@ export default function NarrativePromptDirectorPanel({
             </section>
 
             {status && (
-                <div className="cf-director-status">
-                    <span className={status.engine_mode === "mock" ? "cf-director-pill--warn" : "cf-director-pill--ok"}>
-                        Motor: {status.engine_mode}
-                        {status.engine_mode === "mock" ? " · modo local sin red" : ""}
-                    </span>
-                    {status.engine_mode === "llama_server" && (
-                        <>
-                            <span className={llamaHealth?.ok ? "cf-director-pill--ok" : "cf-director-pill--warn"}>
-                                {llamaHealthBusy ? "Comprobando…" : llamaHealth?.ok ? "llama-server OK" : "llama-server sin respuesta"}
-                            </span>
-                            <button type="button" className="cf-director-btn-ghost" disabled={llamaHealthBusy} onClick={refreshLlamaHealth}>
-                                Recomprobar
-                            </button>
-                        </>
+                <div
+                    className={`cf-director-health-banner ${engineHealth?.ok ? "cf-director-health-banner--ok" : "cf-director-health-banner--warn"}`}
+                    data-testid="director-engine-health"
+                    role="status"
+                >
+                    <div className="cf-director-health-banner__row">
+                        <span className={status.engine_mode === "mock" ? "cf-director-pill--warn" : "cf-director-pill--ok"}>
+                            Motor: {status.engine_mode}
+                        </span>
+                        <span className={engineHealth?.ok ? "cf-director-pill--ok" : "cf-director-pill--warn"}>
+                            {engineHealthBusy
+                                ? "Comprobando LLM…"
+                                : engineHealth?.ok
+                                  ? `${engineHealth.label} · conectado`
+                                  : `${engineHealth?.label || "LLM"} · sin conexión`}
+                        </span>
+                        <button
+                            type="button"
+                            className="cf-director-btn-ghost"
+                            disabled={engineHealthBusy}
+                            onClick={refreshEngineHealth}
+                        >
+                            Recomprobar
+                        </button>
+                    </div>
+                    {!engineHealthBusy && engineHealth?.message && (
+                        <p className="cf-director-health-banner__msg">
+                            {engineHealth.ok ? engineHealth.message : `⚠ ${engineHealth.message}`}
+                        </p>
                     )}
                 </div>
             )}

@@ -1,0 +1,113 @@
+{
+  "base": "http://localhost:3000",
+  "views": [
+    {
+      "view": "home",
+      "opens": true,
+      "blank": false,
+      "notes": ""
+    },
+    {
+      "view": "foto",
+      "opens": true,
+      "blank": false,
+      "notes": ""
+    },
+    {
+      "view": "i2v",
+      "opens": true,
+      "blank": false,
+      "notes": ""
+    },
+    {
+      "view": "t2v",
+      "opens": true,
+      "blank": false,
+      "notes": ""
+    },
+    {
+      "view": "extend",
+      "opens": true,
+      "blank": false,
+      "notes": ""
+    },
+    {
+      "view": "img_gen",
+      "opens": true,
+      "blank": false,
+      "notes": ""
+    },
+    {
+      "view": "narrative_prompt",
+      "opens": true,
+      "blank": false,
+      "notes": "",
+      "director_health_visible": true
+    },
+    {
+      "view": "effects",
+      "opens": true,
+      "blank": false,
+      "notes": ""
+    },
+    {
+      "view": "upscale",
+      "opens": true,
+      "blank": false,
+      "notes": ""
+    },
+    {
+      "view": "sculptor",
+      "opens": true,
+      "blank": false,
+      "notes": ""
+    },
+    {
+      "view": "camera_ia",
+      "opens": true,
+      "blank": false,
+      "notes": ""
+    },
+    {
+      "view": "characters",
+      "opens": true,
+      "blank": false,
+      "notes": ""
+    },
+    {
+      "view": "gallery",
+      "opens": true,
+      "blank": false,
+      "notes": ""
+    },
+    {
+      "view": "queue",
+      "opens": true,
+      "blank": false,
+      "notes": ""
+    },
+    {
+      "view": "projects",
+      "opens": true,
+      "blank": false,
+      "notes": ""
+    },
+    {
+      "view": "marketplace",
+      "opens": true,
+      "blank": false,
+      "notes": ""
+    }
+  ],
+  "console_errors": [
+    {
+      "text": "In HTML, %s cannot be a child of <%s>.%s\nThis will cause a hydration error.%s <span> option  \n\n  ...\n    <StudioShell showAside={true} x-file-name=\"App\" x-line-number=\"760\" x-column=\"8\" x-component=\"StudioShell\" ...>\n      <div className=\"studio-shell\" data-lov-theme=\"sepia\" data-testid=\"studio-shell\" x-file-name=\"StudioShell\" ...>\n        <StudioTopbar>\n        <StudioSidebar>\n        <div className=\"g2-content...\" x-file-name=\"App\" x-line-number=\"798\" x-column=\"16\" x-component=\"div\" ...>\n     ",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    }
+  ],
+  "ok": true
+}
