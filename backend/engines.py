@@ -768,7 +768,6 @@ async def _generate_extend_via_i2v(params: dict, progress_cb) -> dict:
         progress=6,
     )
     last_frame = _extract_last_video_frame(video_path)
-    wh = _probe_video_dimensions(video_path)
 
     from continuity_metadata import (
         continuity_reference_url_from_params,
@@ -787,12 +786,16 @@ async def _generate_extend_via_i2v(params: dict, progress_cb) -> dict:
     i2v_params = {
         **params,
         "image_path": last_frame,
+        "image_paths": [last_frame],
         "job_type": "i2v",
         "_continuity_video_origin": "extend",
+        "resolution": int(params.get("resolution", 512)),
+        "aspect_ratio": params.get("aspect_ratio", "auto"),
+        "scene_count": int(params.get("scene_count", 1)),
     }
     i2v_params.pop("video_path", None)
-    if wh:
-        i2v_params["_force_video_wh"] = wh
+    i2v_params.pop("video_url", None)
+    # Misma ruta de inyección que POST /generate/i2v (sin _force_video_wh).
 
     await progress_cb(
         stage="generating",
@@ -1471,6 +1474,17 @@ def _probe_video_dimensions(path: str) -> tuple[int, int] | None:
     return (832, 480)
 
 
+def _wan_video_resize_wh(generation_width: int, generation_height: int) -> tuple[int, int]:
+    """Pixel size that WanVideoImageResizeToClosest actually outputs (same formula as the node)."""
+    import math
+
+    max_area = max(1, int(generation_width) * int(generation_height))
+    aspect_ratio = generation_height / max(1, generation_width)
+    lat_h = round(math.sqrt(max_area * aspect_ratio) // 8 // 2 * 2)
+    lat_w = round(math.sqrt(max_area / aspect_ratio) // 8 // 2 * 2)
+    return int(lat_w * 8), int(lat_h * 8)
+
+
 def _inject_resolution(workflow: dict, params: dict) -> None:
     """Map UI resolution (384/512/720/1024) to width/height honouring aspect ratio.
 
@@ -1510,6 +1524,15 @@ def _inject_resolution(workflow: dict, params: dict) -> None:
             h = int(round(short_side * rh / rw))
         w = (w // 16) * 16
         h = (h // 16) * 16
+
+    # I2V/Extend: ResizeToClosest snaps to latent grid (e.g. 832×480 → 832×464).
+    # EmptyEmbeds must use the same W×H as the resized image or WanVideoSampler seq_len mismatches.
+    uses_wan_resize = any(
+        isinstance(n, dict) and n.get("class_type") == "WanVideoImageResizeToClosest"
+        for n in workflow.values()
+    )
+    if uses_wan_resize:
+        w, h = _wan_video_resize_wh(w, h)
 
     # Sculptor = image inpaint, always 1 frame — don't override num_frames
     is_sculptor = params.get("job_type") == "sculptor" or params.get("_sculptor_mode")
