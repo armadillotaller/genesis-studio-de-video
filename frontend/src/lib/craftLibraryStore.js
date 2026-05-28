@@ -31,14 +31,13 @@ export function saveCraftLibrary(data) {
     localStorage.setItem(CRAFT_LIBRARY_KEY, JSON.stringify(data));
 }
 
-export function addCraftItem(categoryId, { name, note }) {
+export function addCraftItem(categoryId, { name, note, path }) {
     const n = String(name || "").trim();
     if (!n || !CRAFT_CATEGORIES.some(c => c.id === categoryId)) return loadCraftLibrary();
     const lib = loadCraftLibrary();
-    lib[categoryId] = [
-        { id: `craft_${Date.now()}`, name: n, note: String(note || "").trim(), addedAt: new Date().toISOString() },
-        ...lib[categoryId],
-    ];
+    const entry = { id: `craft_${Date.now()}`, name: n, note: String(note || "").trim(), addedAt: new Date().toISOString() };
+    if (path) entry.path = String(path).trim();
+    lib[categoryId] = [entry, ...lib[categoryId]];
     saveCraftLibrary(lib);
     return lib;
 }

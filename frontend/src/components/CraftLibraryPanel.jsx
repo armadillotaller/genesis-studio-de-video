@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { BookOpen, FolderOpen, Plus, Sparkles, Store, Trash2 } from "lucide-react";
+import { BookOpen, Copy, FolderOpen, Plus, Sparkles, Store, Trash2 } from "lucide-react";
 import {
     CRAFT_CATEGORIES,
     addCraftItem,
@@ -13,6 +13,7 @@ export default function CraftLibraryPanel({ onNavigate }) {
     const [cat, setCat] = useState("loras");
     const [name, setName] = useState("");
     const [note, setNote] = useState("");
+    const [path, setPath] = useState("");
 
     const refresh = useCallback(() => setLib(loadCraftLibrary()), []);
 
@@ -22,13 +23,16 @@ export default function CraftLibraryPanel({ onNavigate }) {
 
     function handleAdd(e) {
         e.preventDefault();
-        addCraftItem(cat, { name, note });
+        if (!name.trim()) return;
+        addCraftItem(cat, { name, note, path });
         setName("");
         setNote("");
+        setPath("");
         refresh();
     }
 
     const items = lib[cat] || [];
+    const isLoraOrLut = cat === "loras" || cat === "luts";
 
     return (
         <div className="cf-projects-lov" data-testid="page-craft-library">
@@ -66,11 +70,17 @@ export default function CraftLibraryPanel({ onNavigate }) {
                     <form onSubmit={handleAdd}>
                         <div className="cf-projects-field">
                             <label>Nombre</label>
-                            <input value={name} onChange={e => setName(e.target.value)} placeholder="Ej. Kodak 2383 LUT" />
+                            <input value={name} onChange={e => setName(e.target.value)} placeholder="Ej. Kodak 2383 LUT" required />
                         </div>
+                        {isLoraOrLut && (
+                            <div className="cf-projects-field">
+                                <label>Ruta en disco o trigger</label>
+                                <input value={path} onChange={e => setPath(e.target.value)} placeholder={cat === "loras" ? "D:\\AI_MODELS\\...lora.safetensors" : "D:\\LUTs\\...cube"} />
+                            </div>
+                        )}
                         <div className="cf-projects-field">
                             <label>Nota</label>
-                            <input value={note} onChange={e => setNote(e.target.value)} placeholder="Ruta, trigger, uso…" />
+                            <input value={note} onChange={e => setNote(e.target.value)} placeholder="Trigger word, peso, uso…" />
                         </div>
                         <button type="submit" className="cf-projects-btn-primary">
                             <Plus size={12} /> Añadir
@@ -84,10 +94,26 @@ export default function CraftLibraryPanel({ onNavigate }) {
                     ) : (
                         items.map(item => (
                             <div key={item.id} className="cf-projects-item" style={{ marginBottom: "0.35rem" }}>
-                                <div>
+                                <div style={{ flex: 1 }}>
                                     <div className="cf-projects-item__name">{item.name}</div>
+                                    {item.path && (
+                                        <div className="cf-projects-item__meta" style={{ fontFamily: "monospace", fontSize: 10 }}>
+                                            {item.path}
+                                        </div>
+                                    )}
                                     {item.note && <div className="cf-projects-item__meta">{item.note}</div>}
                                 </div>
+                                {item.path && (
+                                    <button
+                                        type="button"
+                                        className="cf-projects-link"
+                                        style={{ padding: "0.15rem 0.4rem", fontSize: 10 }}
+                                        title="Copiar ruta"
+                                        onClick={() => navigator.clipboard?.writeText(item.path)}
+                                    >
+                                        <Copy size={10} />
+                                    </button>
+                                )}
                                 <button type="button" className="cf-projects-item__delete" onClick={() => { removeCraftItem(cat, item.id); refresh(); }}>
                                     <Trash2 size={12} />
                                 </button>

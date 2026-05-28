@@ -2,9 +2,23 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { api } from "../lib/api";
 import {
     X, Search, Download, ExternalLink,
-    CheckCircle, AlertCircle, Loader, RefreshCw,
+    CheckCircle, AlertCircle, Loader, RefreshCw, Star, Copy,
 } from "lucide-react";
 import "./marketplace-lovable.css";
+
+const FAV_KEY = "genesis_marketplace_favorites_v1";
+function loadFavorites() {
+    try { return new Set(JSON.parse(localStorage.getItem(FAV_KEY)) || []); } catch { return new Set(); }
+}
+function saveFavorites(set) {
+    localStorage.setItem(FAV_KEY, JSON.stringify([...set]));
+}
+function toggleFavorite(id) {
+    const favs = loadFavorites();
+    if (favs.has(id)) favs.delete(id); else favs.add(id);
+    saveFavorites(favs);
+    return favs;
+}
 
 const SOURCES = [
     { id: "civitai", label: "CivitAI", color: "#60a5fa" },
@@ -25,10 +39,18 @@ function formatNum(n) {
     return String(n);
 }
 
-function ModelCard({ item, onDownload, downloading, downloadState }) {
+function ModelCard({ item, onDownload, downloading, downloadState, favorites, onToggleFav }) {
     const [imgError, setImgError] = useState(false);
     const isDone = downloadState?.status === "ok" || downloadState?.status === "already_exists";
     const isErr = downloadState?.status === "error";
+    const isFav = favorites?.has(item.id);
+
+    function copyTriggerForFoto() {
+        const parts = [];
+        if (item.trigger_words) parts.push(item.trigger_words);
+        if (item.name) parts.push(`# ${item.name}`);
+        navigator.clipboard?.writeText(parts.join(" ") || item.name || "");
+    }
 
     return (
         <div
@@ -76,7 +98,27 @@ function ModelCard({ item, onDownload, downloading, downloadState }) {
                     {item.size_mb > 0 && <span>{item.size_mb} MB</span>}
                 </div>
 
-                <div className="flex items-center gap-1 mt-1">
+                <div className="flex items-center gap-1 mt-1 flex-wrap">
+                    <button
+                        type="button"
+                        onClick={() => onToggleFav?.(item.id)}
+                        className="flex items-center gap-1 text-[10px] px-2 py-1 rounded"
+                        style={{ background: "var(--surface-3)", color: isFav ? "#facc15" : "var(--text-muted)" }}
+                        title={isFav ? "Quitar de favoritos" : "Añadir a favoritos"}
+                    >
+                        <Star size={9} fill={isFav ? "currentColor" : "none"} />
+                    </button>
+                    {item.trigger_words && (
+                        <button
+                            type="button"
+                            onClick={copyTriggerForFoto}
+                            className="flex items-center gap-1 text-[10px] px-2 py-1 rounded"
+                            style={{ background: "var(--surface-3)", color: "var(--text-muted)" }}
+                            title="Copiar trigger para Foto/FLUX"
+                        >
+                            <Copy size={9} /> trigger
+                        </button>
+                    )}
                     {item.civitai_url && (
                         <a href={item.civitai_url} target="_blank" rel="noopener noreferrer"
                             className="flex items-center gap-1 text-[10px] px-2 py-1 rounded"
@@ -147,8 +189,14 @@ export default function LoraMarketplace({ mode = "modal", onClose }) {
     const [total, setTotal] = useState(0);
     const [downloadingId, setDownloadingId] = useState(null);
     const [downloadStates, setDownloadStates] = useState({});
+    const [favorites, setFavorites] = useState(() => loadFavorites());
+    const [showFavsOnly, setShowFavsOnly] = useState(false);
     const searchRef = useRef();
     const searchParamsRef = useRef({ query, source, nsfw });
+
+    function handleToggleFav(id) {
+        setFavorites(toggleFavorite(id));
+    }
     searchParamsRef.current = { query, source, nsfw };
 
     const doSearch = useCallback(async (p = 1, cur = "") => {
@@ -241,6 +289,15 @@ export default function LoraMarketplace({ mode = "modal", onClose }) {
                             {h.label}
                         </button>
                     ))}
+                    <button
+                        type="button"
+                        className="text-xs px-2 py-1 rounded"
+                        style={{ background: showFavsOnly ? "#78350f" : "var(--surface-2)", border: "1px solid var(--border)", color: showFavsOnly ? "#fde68a" : "var(--text-muted)" }}
+                        onClick={() => setShowFavsOnly(f => !f)}
+                    >
+                        <Star size={10} className="inline mr-1" fill={showFavsOnly ? "currentColor" : "none"} />
+                        {showFavsOnly ? `Favoritos (${favorites.size})` : "Mis favoritos"}
+                    </button>
                     <span className="text-xs opacity-60" style={{ alignSelf: "center" }}>Sin compra/venta integrada</span>
                 </div>
             )}
@@ -318,13 +375,15 @@ export default function LoraMarketplace({ mode = "modal", onClose }) {
                             </p>
                         )}
                         <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))" }}>
-                            {results.map(item => (
+                            {results.filter(item => !showFavsOnly || favorites.has(item.id)).map(item => (
                                 <ModelCard
                                     key={`${item.source}-${item.id}`}
                                     item={item}
                                     onDownload={handleDownload}
                                     downloading={downloadingId === item.id}
                                     downloadState={downloadStates[item.id]}
+                                    favorites={favorites}
+                                    onToggleFav={handleToggleFav}
                                 />
                             ))}
                         </div>
