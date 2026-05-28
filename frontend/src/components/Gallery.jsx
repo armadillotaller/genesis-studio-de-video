@@ -2,12 +2,14 @@ import { useMemo, useState } from "react";
 import { absUrl } from "../lib/api";
 import {
     collectContinuityProfilesFromJobs,
+    defaultJobTitle,
     displayJobTitle,
     hasJobContinuity,
     jobContinuitySuffix,
     matchesContinuityFilter,
 } from "../lib/jobDisplay";
-import { Download, Trash2, Copy, Play, Search, Grid3x3, List, FolderOpen, Tag } from "lucide-react";
+import { getJobCustomTitle, setJobCustomTitle } from "../lib/jobTitleStore";
+import { Download, Trash2, Copy, Play, Search, Grid3x3, List, FolderOpen, Tag, Pencil } from "lucide-react";
 import { getActiveProject } from "../lib/projectsStore";
 import { loadJobProjectMap } from "../lib/jobProjectStore";
 import "./gallery-lovable.css";
@@ -25,8 +27,63 @@ function jobKindLabel(type) {
     return type || "job";
 }
 
-function jobTitle(job) {
-    return displayJobTitle(job);
+function GalleryJobTitle({ job, className, onTitleChange }) {
+    const [editing, setEditing] = useState(false);
+    const [draft, setDraft] = useState("");
+    const [rev, setRev] = useState(0);
+    const title = useMemo(() => displayJobTitle(job), [job, rev]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    function startEdit(e) {
+        e?.stopPropagation?.();
+        setDraft(getJobCustomTitle(job.id) || defaultJobTitle(job, 120));
+        setEditing(true);
+    }
+
+    function commit(e) {
+        e?.stopPropagation?.();
+        setJobCustomTitle(job.id, draft);
+        setEditing(false);
+        setRev(r => r + 1);
+        onTitleChange?.();
+    }
+
+    if (editing) {
+        return (
+            <input
+                type="text"
+                className={`cf-gallery-tile__title-edit ${className || ""}`}
+                value={draft}
+                onChange={ev => setDraft(ev.target.value)}
+                onBlur={commit}
+                onKeyDown={(ev) => {
+                    if (ev.key === "Enter") commit(ev);
+                    if (ev.key === "Escape") {
+                        ev.stopPropagation();
+                        setEditing(false);
+                    }
+                }}
+                onClick={ev => ev.stopPropagation()}
+                autoFocus
+                data-testid={`gallery-title-edit-${job.id}`}
+            />
+        );
+    }
+
+    return (
+        <div className={className} style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+            <span className="flex-1 min-w-0 truncate">{title}</span>
+            <button
+                type="button"
+                className="cf-gallery-tile__overlay-btn"
+                style={{ position: "static", width: 22, height: 22, flexShrink: 0 }}
+                onClick={startEdit}
+                title="Editar título"
+                data-testid={`gallery-title-edit-btn-${job.id}`}
+            >
+                <Pencil size={11} />
+            </button>
+        </div>
+    );
 }
 
 function statusDotClass(status) {
@@ -115,7 +172,7 @@ function GalleryTile({ job, isActive, previewSrc, isFlux, onSelect, onDelete, on
                 </button>
             </div>
             <div className="cf-gallery-tile__body">
-                <div className="cf-gallery-tile__title">{jobTitle(job)}</div>
+                <GalleryJobTitle job={job} className="cf-gallery-tile__title" />
                 <div className="cf-gallery-tile__meta">
                     <span className={`cf-gallery-tile__status-dot ${statusDotClass(job.status)}`} />
                     {job.type} · {job.status}
@@ -146,7 +203,7 @@ function GalleryRow({ job, isActive, previewSrc, onSelect }) {
                 ) : null}
             </div>
             <div className="cf-gallery-row__copy">
-                <div className="cf-gallery-row__title">{jobTitle(job)}</div>
+                <GalleryJobTitle job={job} className="cf-gallery-row__title" />
                 <div className="cf-gallery-row__meta">
                     {job.type} · {job.status}
                     {jobContinuitySuffix(job) ? ` · ${jobContinuitySuffix(job)}` : ""}
@@ -196,7 +253,7 @@ function GalleryGridLovable({ jobs, onDelete, onSelect, onCopyPrompt, selectedId
             const contHay = c
                 ? `${c.profile_name || ""} ${c.profile_id || ""}`.toLowerCase()
                 : "";
-            const hay = `${j.prompt || ""} ${j.type || ""} ${j.status || ""} ${contHay}`.toLowerCase();
+            const hay = `${displayJobTitle(j)} ${j.prompt || ""} ${j.type || ""} ${j.status || ""} ${contHay}`.toLowerCase();
             return hay.includes(q);
         });
     }, [jobs, search, typeFilter, continuityFilter, projectFilter, activeProject]);

@@ -1,3 +1,5 @@
+import { getJobCustomTitle } from "./jobTitleStore";
+
 const TYPE_LABELS = {
     flux_image: "FLUX",
     upscale: "UPSCALE",
@@ -144,18 +146,41 @@ export function buildContinuityExportPayload(job) {
     return payload;
 }
 
-/** Título legible para jobs en Gallery, Hub y preview rail (sin tocar backend). */
-export function displayJobTitle(job, maxLen = 48) {
+function formatDateShort(iso) {
+    if (!iso) return "";
+    try {
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return "";
+        return d.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
+    } catch {
+        return "";
+    }
+}
+
+/** Título por defecto sin override local (Gallery fallback «Foto — fecha»). */
+export function defaultJobTitle(job, maxLen = 48) {
     const p = String(job?.prompt || "").trim();
     const label = typeLabel(job?.type);
+    const date = formatDateShort(job?.created_at);
 
     if (p && !isTechnicalPrompt(p)) {
-        return p.length > maxLen ? `${p.slice(0, maxLen)}…` : p;
+        const t = p.length > maxLen ? `${p.slice(0, maxLen)}…` : p;
+        return t;
     }
     if (p && isTechnicalPrompt(p)) {
         const base = basenameFromPath(p);
         const title = `${label} · ${base}`;
         return title.length > maxLen ? `${title.slice(0, maxLen)}…` : title;
     }
-    return `${label} · ${String(job?.id || "").slice(0, 8)}`;
+    const fallback = date ? `${label} — ${date}` : `${label} · ${String(job?.id || "").slice(0, 8)}`;
+    return fallback.length > maxLen ? `${fallback.slice(0, maxLen)}…` : fallback;
+}
+
+/** Título legible para jobs en Gallery, Hub y preview rail (sin tocar backend). */
+export function displayJobTitle(job, maxLen = 48) {
+    const custom = getJobCustomTitle(job?.id);
+    if (custom) {
+        return custom.length > maxLen ? `${custom.slice(0, maxLen)}…` : custom;
+    }
+    return defaultJobTitle(job, maxLen);
 }

@@ -7,6 +7,7 @@ import {
     Loader2, RotateCw, Type, ChevronRight,
 } from "lucide-react";
 import ModelPicker from "./ModelPicker";
+import GeneratorJobProgress from "./GeneratorJobProgress";
 import "./i2v-lovable.css";
 import "./t2v-lovable.css";
 import "./extend-lovable.css";
@@ -167,6 +168,7 @@ export function Img2VidPanel({ onSubmit, submitting, onUploadError, initialPromp
 
     return (
         <div className="cf-i2v-lov gs-panel" data-testid="i2v-panel">
+            {activeJob ? <GeneratorJobProgress job={activeJob} /> : null}
 
             <section className="cf-i2v-hero">
                 <div className="cf-i2v-hero__inner">
@@ -489,7 +491,7 @@ export function Img2VidPanel({ onSubmit, submitting, onUploadError, initialPromp
 /* ══════════════════════════════════════════════════════════════════
    TEXTO → VÍDEO
    ══════════════════════════════════════════════════════════════════ */
-export function Text2VidPanel({ onSubmit, submitting, initialPrompt = "", initialPromptNonce = 0 }) {
+export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialPrompt = "", initialPromptNonce = 0 }) {
     const [prompts,         setPrompts]         = useState([""]);
     const [resolution,      setResolution]      = useState(512);
     const [seconds,         setSeconds]         = useState(3);
@@ -570,6 +572,7 @@ export function Text2VidPanel({ onSubmit, submitting, initialPrompt = "", initia
 
     return (
         <div className="cf-t2v-lov gs-panel" data-testid="t2v-panel">
+            {activeJob ? <GeneratorJobProgress job={activeJob} /> : null}
 
             <section className="cf-t2v-hero">
                 <div className="cf-t2v-hero__inner">
@@ -837,7 +840,7 @@ export function Text2VidPanel({ onSubmit, submitting, initialPrompt = "", initia
 /* ══════════════════════════════════════════════════════════════════
    EXTENDER CLIP
    ══════════════════════════════════════════════════════════════════ */
-export function ExtendPanel({ onSubmit, submitting, onUploadError, initialPrompt = "", initialPromptNonce = 0 }) {
+export function ExtendPanel({ onSubmit, submitting, activeJob = null, onUploadError, initialPrompt = "", initialPromptNonce = 0 }) {
     const [video,     setVideo]     = useState(null);
     const [uploading, setUploading] = useState(false);
     const [prompt,    setPrompt]    = useState("");
@@ -882,6 +885,7 @@ export function ExtendPanel({ onSubmit, submitting, onUploadError, initialPrompt
 
     return (
         <div className="cf-extend-lov gs-panel" data-testid="extend-panel">
+            {activeJob ? <GeneratorJobProgress job={activeJob} /> : null}
 
             <section className="cf-extend-hero">
                 <div className="cf-extend-hero__inner">
