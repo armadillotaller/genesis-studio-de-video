@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import {
-    Archive, Copy, Download, ExternalLink, FileImage, Layers, Package, ScrollText, Sparkles,
+    Archive, Copy, Download, ExternalLink, FileImage, FolderOpen, Layers, Package, ScrollText, Sparkles, Tag,
 } from "lucide-react";
 import { absUrl, isPlayableVideoUrl, shouldShowJobInHistory } from "../lib/api";
 import {
@@ -9,12 +9,14 @@ import {
     hasJobContinuity,
     jobContinuitySuffix,
 } from "../lib/jobDisplay";
+import { getActiveProject } from "../lib/projectsStore";
+import { getProjectJobIds, loadJobProjectMap } from "../lib/jobProjectStore";
 import "./export-lovable.css";
 
 const PRO_ACTIONS = [
     { id: "json", label: "JSON metadatos", icon: ScrollText, real: true, hint: "Copiar JSON por job (botón Metadatos)" },
     { id: "paths", label: "Rutas de archivo", icon: ExternalLink, real: true, hint: "Abrir / descargar asset" },
-    { id: "zip", label: "ZIP selección", icon: Archive, real: false },
+    { id: "zip", label: "ZIP binario", icon: Archive, real: false },
     { id: "lightroom", label: "Lightroom", icon: FileImage, real: false },
     { id: "captureone", label: "Capture One", icon: FileImage, real: false },
     { id: "davinci", label: "DaVinci Resolve", icon: Layers, real: false },
@@ -55,13 +57,60 @@ function jobMetaLine(job) {
     return parts.filter(Boolean).join(" · ");
 }
 
+/** Genera y descarga paquete JSON del proyecto (no ZIP binario). */
+function downloadProjectBundle(project, jobs, jobMap) {
+    const projectIds = Object.entries(jobMap)
+        .filter(([, pid]) => pid === project.id)
+        .map(([jid]) => jid);
+    const tagged = jobs.filter(j => projectIds.includes(String(j.id)));
+    const untagged = jobs.filter(j => !jobMap[String(j.id)]);
+    const allJobs = tagged.length > 0 ? tagged : jobs;
+    const warnings = [];
+    if (tagged.length === 0) {
+        warnings.push("No hay jobs asignados a este proyecto. Se incluyen todos los jobs disponibles.");
+    }
+    const manifest = {
+        generated_at: new Date().toISOString(),
+        project: { id: project.id, name: project.name, type: project.type, note: project.note || "" },
+        job_count: allJobs.length,
+        warnings,
+        jobs: allJobs.map(job => ({
+            id: job.id,
+            type: job.type,
+            status: job.status,
+            prompt: job.prompt || "",
+            created_at: job.created_at || null,
+            asset_url: getJobAssetUrl(job) || null,
+            video_url: job.video_url || null,
+            image_url: job.image_url || null,
+            thumbnail_url: job.thumbnail_url || null,
+            engine: job.engine || null,
+        })),
+    };
+    const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `genesis-proyecto-${project.name.replace(/[^a-z0-9]/gi, "_").toLowerCase()}-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
 export default function ExportStudioPanel({ jobs = [], onCopyPrompt }) {
     const [selected, setSelected] = useState(() => new Set());
+    const [projectFilter, setProjectFilter] = useState(false);
 
-    const exportable = useMemo(
-        () => (Array.isArray(jobs) ? jobs.filter(isExportableJob) : []),
-        [jobs],
-    );
+    const activeProject = getActiveProject();
+    const jobMap = useMemo(() => loadJobProjectMap(), []);
+
+    const exportable = useMemo(() => {
+        const base = Array.isArray(jobs) ? jobs.filter(isExportableJob) : [];
+        if (!projectFilter || !activeProject) return base;
+        const ids = Object.entries(jobMap)
+            .filter(([, pid]) => pid === activeProject.id)
+            .map(([jid]) => jid);
+        return base.filter(j => ids.includes(String(j.id)));
+    }, [jobs, projectFilter, activeProject, jobMap]);
 
     const allSelected = exportable.length > 0 && exportable.every(j => selected.has(j.id));
 
@@ -116,8 +165,32 @@ export default function ExportStudioPanel({ jobs = [], onCopyPrompt }) {
                 <h1 className="cf-export-hero__title">Prepara y descarga resultados existentes</h1>
                 <p className="cf-export-hero__sub">
                     Selecciona trabajos completados del estudio, abre el archivo o descárgalo individualmente.
-                    Paquetes profesionales (ZIP, PSD, LUT, entrega a cliente) próximamente — no son exportadores reales aún.
+                    Paquetes binarios (ZIP, PSD, LUT) = Preview. El paquete JSON del proyecto es real y descargable.
                 </p>
+                {activeProject && (
+                    <div style={{ marginTop: "0.6rem", display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
+                        <span className="text-xs" style={{ color: "hsl(142 55% 62%)" }}>
+                            <FolderOpen size={11} className="inline mr-1" aria-hidden />
+                            Proyecto activo: <strong>{activeProject.name}</strong>
+                        </span>
+                        <button
+                            type="button"
+                            className="cf-export-action"
+                            data-testid="export-project-filter-toggle"
+                            onClick={() => setProjectFilter(f => !f)}
+                        >
+                            <Tag size={11} /> {projectFilter ? "Ver todos" : "Solo este proyecto"}
+                        </button>
+                        <button
+                            type="button"
+                            className="cf-export-action"
+                            data-testid="export-project-bundle"
+                            onClick={() => downloadProjectBundle(activeProject, Array.isArray(jobs) ? jobs.filter(isExportableJob) : [], jobMap)}
+                        >
+                            <Download size={11} /> Paquete JSON del proyecto
+                        </button>
+                    </div>
+                )}
             </section>
 
             <div className="cf-export-pro" data-testid="export-pro-presets">

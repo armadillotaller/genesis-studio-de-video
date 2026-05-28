@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-    Copy, ExternalLink, History, Layers, Loader2, Pause, RefreshCw,
-    RotateCw, ScrollText, Trash2, X,
+    Copy, ExternalLink, FolderOpen, History, Layers, Loader2, Pause, RefreshCw,
+    RotateCw, ScrollText, Tag, Trash2, X,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { displayJobTitle, jobContinuitySuffix } from "../lib/jobDisplay";
+import { getActiveProject } from "../lib/projectsStore";
+import { assignJobsToProject, getJobProject, loadJobProjectMap } from "../lib/jobProjectStore";
 import { getJobAssetUrl } from "./ExportStudioPanel";
 import "./queue-lovable.css";
 
@@ -107,6 +109,11 @@ export default function QueuePanel({ onNavigate, onOpenJob, onRefreshParent, onC
     const [loading, setLoading] = useState(false);
     const [statusFilter, setStatusFilter] = useState("all");
     const [typeFilter, setTypeFilter] = useState("all");
+    const [projectFilter, setProjectFilter] = useState(false);
+    const [, tick] = useState(0);
+    const bumpProject = () => tick(n => n + 1);
+
+    const activeProject = getActiveProject();
 
     const loadJobs = useCallback(async () => {
         setLoading(true);
@@ -134,15 +141,20 @@ export default function QueuePanel({ onNavigate, onOpenJob, onRefreshParent, onC
 
     const filtered = useMemo(() => {
         const typeDef = TYPE_FILTERS.find((f) => f.id === typeFilter);
+        const map = projectFilter && activeProject ? loadJobProjectMap() : null;
         return jobs.filter((job) => {
-            const st = normalizeStatus(job.status);
             if (statusFilter === "running" && !isRunningStatus(job.status)) return false;
             if (statusFilter === "completed" && !isCompletedStatus(job.status)) return false;
             if (statusFilter === "failed" && !isFailedStatus(job.status)) return false;
             if (typeDef?.types && !typeDef.types.includes(job.type)) return false;
+            if (map) {
+                const pid = map[String(job.id)];
+                if (pid !== activeProject.id) return false;
+            }
             return true;
         });
-    }, [jobs, statusFilter, typeFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [jobs, statusFilter, typeFilter, projectFilter, tick]);
 
     function copyPrompt(job) {
         if (typeof onCopyPrompt === "function") {
@@ -176,6 +188,13 @@ export default function QueuePanel({ onNavigate, onOpenJob, onRefreshParent, onC
         onOpenJob?.(job);
     }
 
+    function assignVisibleToProject() {
+        if (!activeProject) return;
+        const ids = filtered.map(j => j.id);
+        assignJobsToProject(ids, activeProject.id);
+        bumpProject();
+    }
+
     return (
         <div className="cf-queue-lov" data-testid="page-queue">
             <section className="cf-queue-hero">
@@ -185,10 +204,25 @@ export default function QueuePanel({ onNavigate, onOpenJob, onRefreshParent, onC
                     Vista operativa sobre los jobs ya registrados en el estudio: estado, tipo,
                     fecha y acceso rápido a resultados, historial y exportación.
                 </p>
-                <p className="cf-queue-hero__note">
-                    Monitor local de trabajos. Control avanzado (cancelar, reintentar, pausar,
-                    prioridad) próximamente — requiere endpoints futuros.
-                </p>
+                {activeProject ? (
+                    <p className="text-xs mt-1" style={{ color: "hsl(142 55% 62%)" }} data-testid="queue-active-project">
+                        <FolderOpen size={11} className="inline mr-1" aria-hidden />
+                        Proyecto activo: <strong>{activeProject.name}</strong>
+                        <button
+                            type="button"
+                            className="cf-queue-chip"
+                            style={{ marginLeft: "0.5rem" }}
+                            data-active={projectFilter ? "true" : undefined}
+                            onClick={() => setProjectFilter(f => !f)}
+                        >
+                            {projectFilter ? "Todos los jobs" : "Solo este proyecto"}
+                        </button>
+                    </p>
+                ) : (
+                    <p className="text-xs mt-1" style={{ color: "hsl(var(--lov-muted))" }}>
+                        Sin proyecto activo — ve a Proyectos para activar uno.
+                    </p>
+                )}
                 <div className="cf-queue-links" style={{ marginTop: "0.85rem" }}>
                     <button type="button" className="cf-queue-btn" onClick={() => onNavigate?.("gallery")}>
                         <History size={13} aria-hidden />
@@ -202,6 +236,12 @@ export default function QueuePanel({ onNavigate, onOpenJob, onRefreshParent, onC
                         {loading ? <Loader2 size={13} className="cf-queue-spin" aria-hidden /> : <RefreshCw size={13} aria-hidden />}
                         Refrescar
                     </button>
+                    {activeProject && (
+                        <button type="button" className="cf-queue-btn" onClick={assignVisibleToProject} title={`Asignar ${filtered.length} jobs visibles al proyecto activo`}>
+                            <Tag size={13} aria-hidden />
+                            Asignar visibles a «{activeProject.name}»
+                        </button>
+                    )}
                 </div>
             </section>
 
@@ -225,14 +265,14 @@ export default function QueuePanel({ onNavigate, onOpenJob, onRefreshParent, onC
             </div>
 
             <div className="cf-queue-future">
-                <span className="cf-queue-future__label">Control avanzado · próximamente</span>
+                <span className="cf-queue-future__label">Control remoto · no disponible (sin API de cancelación)</span>
                 {FUTURE_ACTIONS.map(({ id, label, icon: Icon }) => (
                     <button
                         key={id}
                         type="button"
                         className="cf-queue-chip"
                         disabled
-                        title="requiere endpoint futuro"
+                        title="Requiere endpoint backend futuro — no implementado aún"
                     >
                         <Icon size={11} aria-hidden />
                         {label}
@@ -279,10 +319,30 @@ export default function QueuePanel({ onNavigate, onOpenJob, onRefreshParent, onC
                     filtered.map((job) => {
                         const st = normalizeStatus(job.status);
                         const asset = getJobAssetUrl(job);
+                        const jobProjectId = getJobProject(job.id);
+                        const isInActive = activeProject && jobProjectId === activeProject.id;
                         return (
                             <article key={job.id} className="cf-queue-row" data-testid={`queue-job-${job.id}`}>
                                 <div className="cf-queue-row__main">
-                                    <p className="cf-queue-row__title">{displayJobTitle(job)}</p>
+                                    <p className="cf-queue-row__title">
+                                        {displayJobTitle(job)}
+                                        {isInActive && (
+                                            <span style={{ marginLeft: "0.4rem", fontSize: 10, color: "hsl(142 55% 62%)" }} title={`Proyecto: ${activeProject.name}`}>
+                                                <FolderOpen size={10} className="inline" /> {activeProject.name}
+                                            </span>
+                                        )}
+                                        {!jobProjectId && activeProject && (
+                                            <button
+                                                type="button"
+                                                className="cf-queue-chip"
+                                                style={{ marginLeft: "0.4rem", fontSize: 10, padding: "0 0.35rem" }}
+                                                onClick={() => { assignJobsToProject([job.id], activeProject.id); bumpProject(); }}
+                                                title={`Asignar a «${activeProject.name}»`}
+                                            >
+                                                <Tag size={9} className="inline" /> asignar
+                                            </button>
+                                        )}
+                                    </p>
                                     <p className="cf-queue-row__meta">
                                         <span
                                             className="cf-queue-badge"
