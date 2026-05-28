@@ -128,3 +128,16 @@ El hilo proyecto → job → revisión → export existe y funciona. Cancel API 
 | Banner «Generando para: [proyecto]» en motores | OK — Foto, I2V, T2V, Extend, FLUX, Director |
 
 **Veredicto post-pass:** **BASE PRO CERRADA** (operador local). Pendiente cloud/share/cancel API para producto multi-usuario.
+
+---
+
+## Capa 1 — Polish profesional local (2026-05-28)
+
+| Entrega | Estado |
+|---------|--------|
+| Home cero-fricción (sin jobs o sin proyecto activo) | OK — bloque «Empieza tu primer trabajo», CTA Foto + Proyectos, foco en prompt Foto |
+| Progreso I2V / T2V / Extend | OK — `GeneratorJobProgress` usa `progress`, `stage`, `message` del poll |
+| Títulos Gallery editables | OK — `jobTitleStore` + fallback `Foto — fecha` |
+| Progreso export ZIP | OK — callback en `downloadProjectZip` + UI Export Studio |
+
+**Commits:** `feat(home): add zero-friction first job onboarding` · `feat(generators): show progress for long video jobs` · `feat(gallery): add editable job titles` · `feat(export): show zip generation progress` · `docs(closure): capa 1 polish local`
