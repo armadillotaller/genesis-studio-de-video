@@ -1,0 +1,85 @@
+.cf-home-onboard {
+    padding: 1.25rem 1.35rem;
+    border-radius: 16px;
+    border: 1px solid hsl(var(--lov-accent) / 0.2);
+    background: linear-gradient(135deg, hsl(var(--lov-panel)), hsl(var(--lov-bg) / 0.9));
+    margin-bottom: 0.5rem;
+}
+
+.cf-home-onboard--active {
+    border-color: hsl(142 45% 35% / 0.45);
+    background: linear-gradient(135deg, hsl(142 30% 10% / 0.35), hsl(var(--lov-bg)));
+}
+
+.cf-home-onboard__eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+    margin: 0 0 0.5rem;
+}
+
+.cf-home-onboard__title {
+    font-size: 1.15rem;
+    font-weight: 600;
+    margin: 0 0 0.35rem;
+    color: hsl(var(--lov-fg, 0 0% 95%));
+}
+
+.cf-home-onboard__sub {
+    font-size: 12px;
+    color: hsl(var(--lov-muted));
+    margin: 0 0 0.85rem;
+    line-height: 1.5;
+}
+
+.cf-home-onboard__steps {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.cf-home-onboard__steps li {
+    display: flex;
+    gap: 0.65rem;
+    align-items: flex-start;
+    font-size: 12px;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-home-onboard__steps li strong {
+    display: block;
+    color: hsl(var(--lov-fg, 0 0% 92%));
+    font-size: 13px;
+    margin-bottom: 0.15rem;
+}
+
+.cf-home-onboard__steps li p {
+    margin: 0;
+    line-height: 1.45;
+}
+
+.cf-home-onboard__step-n {
+    flex-shrink: 0;
+    width: 1.35rem;
+    height: 1.35rem;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    background: hsl(var(--lov-accent) / 0.2);
+    color: hsl(var(--lov-accent));
+}
+
+.cf-home-onboard__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}

@@ -1,6 +1,7 @@
 import { ArrowUpRight, Film, Palette, Sparkles, Video, Wand2 } from "lucide-react";
 import { absUrl } from "../lib/api";
 import { displayJobTitle } from "../lib/jobDisplay";
+import HomeProjectOnboarding from "./HomeProjectOnboarding";
 import "./hub-lovable.css";
 
 const HUB_HERO = "/assets/photo/photo/example_foto.jpg";
@@ -33,6 +34,7 @@ export default function HubHomePanel({
 }) {
     return (
         <div className="cf-hub-lov" data-testid="hub-home-lov">
+            <HomeProjectOnboarding onNavigate={onNavigate} />
             <section className="cf-hub-canon">
                 <div className="cf-hub-canon__inner">
                     <div className="cf-hub-canon__copy">
