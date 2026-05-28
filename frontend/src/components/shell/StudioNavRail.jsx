@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Home } from "lucide-react";
 import { HOME_VIEW } from "../../lib/navigation";
-import { NAV_GROUPS, isNavGroupActive, isNavItemActive } from "./navGroups";
+import { NAV_GROUPS, isNavGroupActive, isNavItemActive, splitNavItems } from "./navGroups";
 import BrandLogo from "./BrandLogo";
 
 /**
@@ -105,34 +105,50 @@ export default function StudioNavRail({ view, onNavigate, onGroupAction }) {
                     aria-label={openGroup}
                 >
                     <div className="studio-nav-flyout__header">{openGroup}</div>
-                    {(NAV_GROUPS.find(g => g.title === openGroup)?.items ?? []).map(item => {
-                        const Icon = item.icon;
-                        const active = isNavItemActive(view, item);
-                        const disabled = !item.viewId;
+                    {(() => {
+                        const items = NAV_GROUPS.find(g => g.title === openGroup)?.items ?? [];
+                        const { primary, secondary } = splitNavItems(items);
+                        const renderItem = (item) => {
+                            const Icon = item.icon;
+                            const active = isNavItemActive(view, item);
+                            const disabled = !item.viewId;
+                            return (
+                                <button
+                                    key={`${openGroup}-${item.label}`}
+                                    type="button"
+                                    role="menuitem"
+                                    className="studio-nav-flyout__item"
+                                    data-active={active || undefined}
+                                    data-disabled={disabled || undefined}
+                                    data-tier={item.tier === "secondary" ? "secondary" : undefined}
+                                    disabled={disabled}
+                                    title={item.stub ? "UI preview · motor pendiente" : undefined}
+                                    data-testid={item.viewId ? `nav-${item.viewId}` : undefined}
+                                    onClick={() => {
+                                        if (!disabled && item.viewId) {
+                                            navigate(item.viewId);
+                                            setOpenGroup(null);
+                                        }
+                                    }}
+                                >
+                                    <Icon size={16} strokeWidth={1.5} />
+                                    <span>{item.label}</span>
+                                    {item.mock && <span className="studio-nav-flyout__mock">{item.stub ? "preview" : "mock"}</span>}
+                                </button>
+                            );
+                        };
                         return (
-                            <button
-                                key={`${openGroup}-${item.label}`}
-                                type="button"
-                                role="menuitem"
-                                className="studio-nav-flyout__item"
-                                data-active={active || undefined}
-                                data-disabled={disabled || undefined}
-                                disabled={disabled}
-                                title={item.stub ? "UI preview · motor pendiente" : undefined}
-                                data-testid={item.viewId ? `nav-${item.viewId}` : undefined}
-                                onClick={() => {
-                                    if (!disabled && item.viewId) {
-                                        navigate(item.viewId);
-                                        setOpenGroup(null);
-                                    }
-                                }}
-                            >
-                                <Icon size={16} strokeWidth={1.5} />
-                                <span>{item.label}</span>
-                                {item.mock && <span className="studio-nav-flyout__mock">{item.stub ? "preview" : "mock"}</span>}
-                            </button>
+                            <>
+                                {primary.map(renderItem)}
+                                {secondary.length > 0 && (
+                                    <>
+                                        <div className="studio-nav-flyout__more-label" role="presentation">Más</div>
+                                        {secondary.map(renderItem)}
+                                    </>
+                                )}
+                            </>
                         );
-                    })}
+                    })()}
                 </div>
             )}
         </nav>
