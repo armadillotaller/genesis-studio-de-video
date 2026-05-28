@@ -10,13 +10,14 @@ import {
     jobContinuitySuffix,
 } from "../lib/jobDisplay";
 import { getActiveProject } from "../lib/projectsStore";
-import { getProjectJobIds, loadJobProjectMap } from "../lib/jobProjectStore";
+import { loadJobProjectMap } from "../lib/jobProjectStore";
+import { downloadProjectZip } from "../lib/projectExportZip";
 import "./export-lovable.css";
 
 const PRO_ACTIONS = [
     { id: "json", label: "JSON metadatos", icon: ScrollText, real: true, hint: "Copiar JSON por job (botón Metadatos)" },
     { id: "paths", label: "Rutas de archivo", icon: ExternalLink, real: true, hint: "Abrir / descargar asset" },
-    { id: "zip", label: "ZIP binario", icon: Archive, real: false },
+    { id: "zip", label: "ZIP binario", icon: Archive, real: true, hint: "ZIP del proyecto activo (botón en cabecera)" },
     { id: "lightroom", label: "Lightroom", icon: FileImage, real: false },
     { id: "captureone", label: "Capture One", icon: FileImage, real: false },
     { id: "davinci", label: "DaVinci Resolve", icon: Layers, real: false },
@@ -100,6 +101,8 @@ export default function ExportStudioPanel({ jobs = [], onCopyPrompt }) {
     const [selected, setSelected] = useState(() => new Set());
     const [projectFilter, setProjectFilter] = useState(false);
     const [bundleWarning, setBundleWarning] = useState(false);
+    const [zipBusy, setZipBusy] = useState(false);
+    const [zipMsg, setZipMsg] = useState("");
 
     const activeProject = getActiveProject();
     const jobMap = useMemo(() => loadJobProjectMap(), []);
@@ -196,9 +199,43 @@ export default function ExportStudioPanel({ jobs = [], onCopyPrompt }) {
                                 }
                             }}
                         >
-                            <Download size={11} /> Paquete JSON del proyecto
+                            <Download size={11} /> Paquete JSON
+                        </button>
+                        <button
+                            type="button"
+                            className="cf-export-action"
+                            data-testid="export-project-zip"
+                            disabled={zipBusy}
+                            onClick={async () => {
+                                const tagged = Object.entries(jobMap).filter(([, pid]) => pid === activeProject.id).map(([jid]) => jid);
+                                if (tagged.length === 0) {
+                                    setBundleWarning(true);
+                                    return;
+                                }
+                                setZipBusy(true);
+                                setZipMsg("");
+                                try {
+                                    const r = await downloadProjectZip(
+                                        activeProject,
+                                        Array.isArray(jobs) ? jobs.filter(isExportableJob) : [],
+                                        jobMap,
+                                    );
+                                    if (!r.ok) setZipMsg(r.error || "No se pudo generar el ZIP");
+                                    else if (r.warnings?.length) setZipMsg(`ZIP generado con ${r.warnings.length} aviso(s) — ver manifest.json`);
+                                    else setZipMsg("ZIP descargado correctamente");
+                                } catch (e) {
+                                    setZipMsg(e?.message || "Error al generar ZIP");
+                                } finally {
+                                    setZipBusy(false);
+                                }
+                            }}
+                        >
+                            <Archive size={11} /> {zipBusy ? "Generando ZIP…" : "ZIP del proyecto"}
                         </button>
                     </div>
+                )}
+                {zipMsg && (
+                    <p className="text-xs mt-1" style={{ color: "hsl(var(--lov-muted))" }}>{zipMsg}</p>
                 )}
             </section>
             {bundleWarning && activeProject && (
