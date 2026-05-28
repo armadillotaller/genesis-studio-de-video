@@ -8,8 +8,11 @@ import {
     createProject,
     deleteProject,
     formatProjectDate,
+    getActiveProjectId,
     loadProjects,
     projectTypeLabel,
+    setActiveProjectId,
+    updateProject,
 } from "../lib/projectsStore";
 import "./projects-lovable.css";
 
@@ -30,9 +33,14 @@ export default function ProjectsHubPanel({ onNavigate }) {
     const [type, setType] = useState("foto");
     const [note, setNote] = useState("");
     const [formError, setFormError] = useState("");
+    const [activeId, setActiveId] = useState(() => getActiveProjectId());
+    const [editName, setEditName] = useState("");
+    const [editType, setEditType] = useState("foto");
+    const [editNote, setEditNote] = useState("");
 
     const refresh = useCallback(() => {
         setProjects(loadProjects());
+        setActiveId(getActiveProjectId());
     }, []);
 
     useEffect(() => {
@@ -40,6 +48,14 @@ export default function ProjectsHubPanel({ onNavigate }) {
     }, [refresh]);
 
     const selected = projects.find(p => p.id === selectedId) || null;
+    const activeProject = projects.find(p => p.id === activeId) || null;
+
+    useEffect(() => {
+        if (!selected) return;
+        setEditName(selected.name);
+        setEditType(selected.type);
+        setEditNote(selected.note || "");
+    }, [selectedId, selected?.name, selected?.type, selected?.note]);
 
     function handleCreate(e) {
         e.preventDefault();
@@ -74,6 +90,11 @@ export default function ProjectsHubPanel({ onNavigate }) {
                     Agrupa intención, tipo y notas de cada producción. Guardado en este navegador —
                     sin sincronización cloud, equipos ni adjuntos a jobs todavía.
                 </p>
+                {activeProject && (
+                    <p className="text-xs mt-2" style={{ color: "hsl(142 55% 62%)" }} data-testid="active-project-banner">
+                        Proyecto activo: <strong>{activeProject.name}</strong> ({projectTypeLabel(activeProject.type)})
+                    </p>
+                )}
             </section>
 
             <div className="cf-projects-layout">
@@ -166,7 +187,46 @@ export default function ProjectsHubPanel({ onNavigate }) {
 
                     {selected && (
                         <div style={{ marginTop: "1rem" }} data-testid="project-detail">
-                            <h3 className="cf-projects-panel__title">Accesos — {selected.name}</h3>
+                            <h3 className="cf-projects-panel__title">Editar — {selected.name}</h3>
+                            <form
+                                onSubmit={e => {
+                                    e.preventDefault();
+                                    updateProject(selected.id, { name: editName, type: editType, note: editNote });
+                                    refresh();
+                                }}
+                            >
+                                <div className="cf-projects-field">
+                                    <label>Nombre</label>
+                                    <input value={editName} onChange={e => setEditName(e.target.value)} data-testid="project-edit-name" />
+                                </div>
+                                <div className="cf-projects-field">
+                                    <label>Tipo</label>
+                                    <select value={editType} onChange={e => setEditType(e.target.value)}>
+                                        {PROJECT_TYPES.map(t => (
+                                            <option key={t.id} value={t.id}>{t.label}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="cf-projects-field">
+                                    <label>Brief / nota</label>
+                                    <textarea value={editNote} onChange={e => setEditNote(e.target.value)} rows={3} />
+                                </div>
+                                <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                                    <button type="submit" className="cf-projects-btn-primary">Guardar cambios</button>
+                                    <button
+                                        type="button"
+                                        className="cf-projects-link"
+                                        onClick={() => {
+                                            setActiveProjectId(selected.id);
+                                            refresh();
+                                        }}
+                                        data-testid="project-set-active"
+                                    >
+                                        Usar como proyecto activo
+                                    </button>
+                                </div>
+                            </form>
+                            <h3 className="cf-projects-panel__title" style={{ marginTop: "1rem" }}>Accesos — {selected.name}</h3>
                             <div className="cf-projects-links">
                                 {TOOL_LINKS.map(link => {
                                     const Icon = link.icon;

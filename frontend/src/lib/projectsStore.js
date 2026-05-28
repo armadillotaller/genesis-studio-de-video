@@ -1,5 +1,6 @@
 /** Proyectos locales del estudio — solo localStorage, sin backend. */
 export const PROJECTS_STORAGE_KEY = "genesis_projects_v1";
+export const ACTIVE_PROJECT_KEY = "genesis_active_project_id";
 
 export const PROJECT_TYPES = [
     { id: "foto", label: "Foto" },
@@ -52,7 +53,51 @@ export function createProject({ name, type, note }) {
 export function deleteProject(id) {
     const next = loadProjects().filter(p => p.id !== id);
     saveProjects(next);
+    if (getActiveProjectId() === id) {
+        localStorage.removeItem(ACTIVE_PROJECT_KEY);
+    }
     return next;
+}
+
+export function getActiveProjectId() {
+    try {
+        return localStorage.getItem(ACTIVE_PROJECT_KEY) || "";
+    } catch {
+        return "";
+    }
+}
+
+export function getActiveProject() {
+    const id = getActiveProjectId();
+    if (!id) return null;
+    return loadProjects().find(p => p.id === id) || null;
+}
+
+export function setActiveProjectId(id) {
+    if (!id) {
+        localStorage.removeItem(ACTIVE_PROJECT_KEY);
+        return;
+    }
+    const exists = loadProjects().some(p => p.id === id);
+    if (exists) localStorage.setItem(ACTIVE_PROJECT_KEY, id);
+}
+
+export function updateProject(id, { name, type, note }) {
+    const list = loadProjects();
+    const idx = list.findIndex(p => p.id === id);
+    if (idx < 0) return null;
+    const trimmed = String(name ?? list[idx].name).trim();
+    if (!trimmed) return null;
+    const now = new Date().toISOString();
+    list[idx] = {
+        ...list[idx],
+        name: trimmed,
+        type: PROJECT_TYPES.some(t => t.id === type) ? type : list[idx].type,
+        note: String(note ?? list[idx].note ?? "").trim(),
+        updatedAt: now,
+    };
+    saveProjects(list);
+    return list[idx];
 }
 
 export function projectTypeLabel(typeId) {
