@@ -73,7 +73,7 @@ function SLabel({ children }) {
 /* ══════════════════════════════════════════════════════════════════
    IMAGEN → VÍDEO
    ══════════════════════════════════════════════════════════════════ */
-export function Img2VidPanel({ onSubmit, submitting, onUploadError, initialPrompt = "", initialPromptNonce = 0 }) {
+export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadError, initialPrompt = "", initialPromptNonce = 0 }) {
     const [images,          setImages]          = useState([]);
     const [uploading,       setUploading]       = useState(false);
     const [prompt,          setPrompt]          = useState("");
