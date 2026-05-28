@@ -115,3 +115,16 @@ docs(closure): add product pro closure report
 Veredicto revisión: acerca **BASE PRO CERRADA** para operador local; faltan onboarding, menú reducido, share cliente.
 
 El hilo proyecto → job → revisión → export existe y funciona. Cancel API y share cliente siguen bloqueados.
+
+---
+
+## Base Pro Final Pass (2026-05-28)
+
+| Entrega | Estado |
+|---------|--------|
+| Onboarding 3 pasos en Home (sin proyecto activo) | OK — `HomeProjectOnboarding` |
+| Home con proyecto activo + accesos rápidos | OK |
+| Menú flyout: sección **Más** para hubs secundarios | OK — Books, Onírico, ref_*, Academia, stubs preview |
+| Banner «Generando para: [proyecto]» en motores | OK — Foto, I2V, T2V, Extend, FLUX, Director |
+
+**Veredicto post-pass:** **BASE PRO CERRADA** (operador local). Pendiente cloud/share/cancel API para producto multi-usuario.
