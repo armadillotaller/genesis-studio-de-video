@@ -40,6 +40,8 @@ import {
     continuityLockStatus,
 } from "./lib/continuityEngine";
 import { getContinuityProfile, setSelectedContinuityProfileId } from "./lib/continuityStore";
+import { getActiveProjectId, getActiveProject } from "./lib/projectsStore";
+import { assignJobToProject, getJobProject } from "./lib/jobProjectStore";
 import "./components/continuity-lovable.css";
 import AssistantTripleMenu from "./components/assistant/AssistantTripleMenu";
 import StudioShell from "./components/shell/StudioShell";
@@ -555,6 +557,13 @@ export default function App() {
                     if (pollRef.current) clearInterval(pollRef.current);
                     pollRef.current = null;
                     setSubmitting(false);
+                    // Auto-tag job al proyecto activo si no tiene asignación previa
+                    if (j.status === "completed") {
+                        const pid = getActiveProjectId();
+                        if (pid && !getJobProject(j.id)) {
+                            assignJobToProject(j.id, pid);
+                        }
+                    }
                     if (j.type === "i2v") {
                         console.info("[I2V] job poll", j);
                     }
