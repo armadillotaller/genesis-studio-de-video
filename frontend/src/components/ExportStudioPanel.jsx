@@ -99,6 +99,7 @@ function downloadProjectBundle(project, jobs, jobMap) {
 export default function ExportStudioPanel({ jobs = [], onCopyPrompt }) {
     const [selected, setSelected] = useState(() => new Set());
     const [projectFilter, setProjectFilter] = useState(false);
+    const [bundleWarning, setBundleWarning] = useState(false);
 
     const activeProject = getActiveProject();
     const jobMap = useMemo(() => loadJobProjectMap(), []);
@@ -185,13 +186,38 @@ export default function ExportStudioPanel({ jobs = [], onCopyPrompt }) {
                             type="button"
                             className="cf-export-action"
                             data-testid="export-project-bundle"
-                            onClick={() => downloadProjectBundle(activeProject, Array.isArray(jobs) ? jobs.filter(isExportableJob) : [], jobMap)}
+                            onClick={() => {
+                                const tagged = Object.entries(jobMap).filter(([, pid]) => pid === activeProject.id).map(([jid]) => jid);
+                                if (tagged.length === 0) {
+                                    setBundleWarning(true);
+                                } else {
+                                    setBundleWarning(false);
+                                    downloadProjectBundle(activeProject, Array.isArray(jobs) ? jobs.filter(isExportableJob) : [], jobMap);
+                                }
+                            }}
                         >
                             <Download size={11} /> Paquete JSON del proyecto
                         </button>
                     </div>
                 )}
             </section>
+            {bundleWarning && activeProject && (
+                <div style={{ margin: "0 0 0.75rem 0", padding: "0.6rem 0.85rem", borderRadius: 8, border: "1px solid hsl(38 80% 50%)", background: "hsl(38 80% 12%)", display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
+                    <span className="text-xs" style={{ color: "hsl(38 90% 72%)", flex: 1 }}>
+                        No hay jobs asignados a <strong>{activeProject.name}</strong> todavía. Asígnalos desde la Cola antes de exportar el paquete.
+                    </span>
+                    <button
+                        type="button"
+                        className="cf-export-action"
+                        onClick={() => { setBundleWarning(false); downloadProjectBundle(activeProject, Array.isArray(jobs) ? jobs.filter(isExportableJob) : [], jobMap); }}
+                    >
+                        Exportar igual (todos los jobs)
+                    </button>
+                    <button type="button" className="cf-export-action" onClick={() => setBundleWarning(false)}>
+                        Cancelar
+                    </button>
+                </div>
+            )}
 
             <div className="cf-export-pro" data-testid="export-pro-presets">
                 <span className="cf-export-pro__label">Presets de entrega</span>
