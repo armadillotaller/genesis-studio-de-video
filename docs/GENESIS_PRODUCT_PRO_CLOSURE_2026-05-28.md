@@ -105,6 +105,13 @@ docs(closure): add product pro closure report
 | Marketplace | Browse + download | **Favoritos + trigger para Foto** |
 | Honestidad | Algunos botones fantasma | **Labels correctos "sin API"** |
 
-### **PRODUCTO PRO NO CERRADO**
+### **PRODUCTO PRO NO CERRADO** → sprint 2026-05-28 tarde
 
-El hilo proyecto → job → revisión → export existe y funciona. Lo que falta (cancel API, ZIP binario, share cliente) está documentado honestamente. El operador puede trabajar hoy con el flujo completo.
+**Añadido post-revisión Claude:**
+- ZIP binario real (`jszip`) — manifest + assets en `assets/`
+- Gallery filtra por proyecto activo
+- Story Bible por proyecto (`genesis_story_bible_<projectId>`)
+
+Veredicto revisión: acerca **BASE PRO CERRADA** para operador local; faltan onboarding, menú reducido, share cliente.
+
+El hilo proyecto → job → revisión → export existe y funciona. Cancel API y share cliente siguen bloqueados.
