@@ -2684,17 +2684,26 @@ async def generate_sculptor(req: SculptorRequest, background: BackgroundTasks):
     params["image_path"] = _abs_path_from_url(req.image_url)
     if not Path(params["image_path"]).is_file():
         raise HTTPException(400, "Imagen de entrada no encontrada. Sube la foto de nuevo.")
-    # Guardar máscara dataURL como PNG temporal
+    # Guardar máscara dataURL como PNG temporal (mismo umbral que Comfy upload en engines.py)
     mask_data = (req.mask_dataurl or "").strip()
-    if mask_data:
-        if "," in mask_data:
-            mask_data = mask_data.split(",", 1)[1]
-        raw = base64.b64decode(mask_data)
-        mask_name = f"mask_{uuid.uuid4().hex}.png"
-        mask_path = UPLOAD_DIR / mask_name
-        mask_path.write_bytes(raw)
-        params["mask_path"] = str(mask_path)
-        params["mask_url"] = f"/static/uploads/{mask_name}"
+    if not mask_data:
+        raise HTTPException(400, "Se requiere una máscara pintada antes de generar.")
+    if "," in mask_data:
+        mask_data = mask_data.split(",", 1)[1]
+    try:
+        raw = base64.b64decode(mask_data, validate=True)
+    except Exception as e:
+        raise HTTPException(400, f"Máscara inválida (base64): {e}") from e
+    if len(raw) < 256:
+        raise HTTPException(
+            400,
+            f"Máscara demasiado pequeña ({len(raw)} bytes). Pinta la zona a modificar en el lienzo (mín. 256 bytes).",
+        )
+    mask_name = f"mask_{uuid.uuid4().hex}.png"
+    mask_path = UPLOAD_DIR / mask_name
+    mask_path.write_bytes(raw)
+    params["mask_path"] = str(mask_path)
+    params["mask_url"] = f"/static/uploads/{mask_name}"
     if params.get("loras"):
         params["loras"] = [l for l in params["loras"] if l.get("name")]
     params["prompt"] = lora_inspector.augment_prompt_with_lora_triggers(

@@ -1,0 +1,56 @@
+[
+  {
+    "check": "llama_v1_models",
+    "ok": false,
+    "detail": "",
+    "error": "<urlopen error [WinError 10061] No se puede establecer una conexi\u00f3n ya que el equipo de destino deneg\u00f3 expresamente dicha conexi\u00f3n>"
+  },
+  {
+    "check": "director_status",
+    "ok": true,
+    "detail": "engine_mode=ollama",
+    "error": ""
+  },
+  {
+    "check": "director_llama_health",
+    "ok": false,
+    "detail": "{'url': 'http://127.0.0.1:8080/v1/models', 'engine_mode': 'ollama', 'ok': False, 'http_status': None, 'message': 'All connection attempts failed'}",
+    "error": ""
+  },
+  {
+    "check": "director_scene",
+    "ok": true,
+    "detail": "HTTP 200 mode=ollama",
+    "error": "{'status': 'ok', 'engine_mode': 'ollama', 'model_used': 'llama3.2:latest', 'text': \"### Narrativa de escena\\nLa escena se desarrolla en un caf\u00e9, donde dos personas, una mujer y un hombre, tienen una c"
+  },
+  {
+    "check": "director_image_prompt",
+    "ok": true,
+    "detail": "HTTP 200 mode=ollama",
+    "error": "{'status': 'ok', 'engine_mode': 'ollama', 'model_used': 'llama3.2:latest', 'text': \"## Narrativa de escena\\nLa sesi\u00f3n fotograf\u00eda es para una revista editorial con un enfoque en portadas de personas de"
+  },
+  {
+    "check": "director_video_prompt",
+    "ok": true,
+    "detail": "HTTP 200 mode=ollama",
+    "error": "{'status': 'ok', 'engine_mode': 'ollama', 'model_used': 'llama3.2:latest', 'text': '## Narrativa de escena\\nEl video muestra un hombre adulto caminando por una oscura foresta, rodeado de \u00e1rboles altos"
+  },
+  {
+    "check": "sculptor_rejects_tiny_mask",
+    "ok": true,
+    "detail": "HTTP 400",
+    "error": "M\u00e1scara demasiado peque\u00f1a (70 bytes). Pinta la zona a modificar en el lienzo (m\u00edn. 256 bytes)."
+  },
+  {
+    "check": "sculptor_valid_mask",
+    "ok": true,
+    "detail": "completed",
+    "error": ""
+  },
+  {
+    "check": "camera_ia_left_side",
+    "ok": true,
+    "detail": "result_urls=1 engine=mock",
+    "error": ""
+  }
+]
