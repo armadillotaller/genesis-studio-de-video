@@ -8,8 +8,39 @@ const STEPS = [
     { n: 3, title: "Revisa y exporta", desc: "Review Room + Export Studio (JSON/ZIP del proyecto)." },
 ];
 
-export default function HomeProjectOnboarding({ onNavigate }) {
+export default function HomeProjectOnboarding({ onNavigate, jobCount = 0, onFirstImage }) {
     const active = getActiveProject();
+    const showFirstJob = jobCount === 0 || !active;
+
+    if (showFirstJob) {
+        return (
+            <section className="cf-home-onboard cf-home-onboard--first-job" data-testid="home-first-job">
+                <p className="cf-home-onboard__eyebrow">Primer paso</p>
+                <h2 className="cf-home-onboard__title">Empieza tu primer trabajo</h2>
+                <p className="cf-home-onboard__sub">
+                    Crea una imagen en Foto o abre un proyecto para agrupar entregas, revisión y exportación.
+                </p>
+                <div className="cf-home-onboard__actions">
+                    <button
+                        type="button"
+                        className="cf-hub-btn-primary"
+                        onClick={() => (onFirstImage ? onFirstImage() : onNavigate?.("foto"))}
+                        data-testid="home-cta-first-image"
+                    >
+                        <Sparkles size={13} /> Crear primera imagen
+                    </button>
+                    <button
+                        type="button"
+                        className="cf-hub-btn-ghost"
+                        onClick={() => onNavigate?.("projects")}
+                        data-testid="home-cta-create-project"
+                    >
+                        <FolderOpen size={13} /> Crear proyecto
+                    </button>
+                </div>
+            </section>
+        );
+    }
 
     if (active) {
         return (

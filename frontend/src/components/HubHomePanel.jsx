@@ -31,10 +31,12 @@ export default function HubHomePanel({
     illustrationPresets = [],
     quickActions = [],
     recentJobs = [],
+    jobCount = 0,
+    onFirstImage,
 }) {
     return (
         <div className="cf-hub-lov" data-testid="hub-home-lov">
-            <HomeProjectOnboarding onNavigate={onNavigate} />
+            <HomeProjectOnboarding onNavigate={onNavigate} jobCount={jobCount} onFirstImage={onFirstImage} />
             <section className="cf-hub-canon">
                 <div className="cf-hub-canon__inner">
                     <div className="cf-hub-canon__copy">

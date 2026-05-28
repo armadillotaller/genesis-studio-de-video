@@ -337,6 +337,18 @@ export default function CrearFotografiaPanel({
     const [upscaling, setUpscaling] = useState(false);
     const [upscaleResult, setUpscaleResult] = useState(null);
     const [continuityNegative, setContinuityNegative] = useState("");
+    const narrativeRef = useRef(null);
+
+    useEffect(() => {
+        try {
+            if (sessionStorage.getItem("genesis_focus_foto_prompt") === "1") {
+                sessionStorage.removeItem("genesis_focus_foto_prompt");
+                setTimeout(() => narrativeRef.current?.focus(), 80);
+            }
+        } catch {
+            /* private mode */
+        }
+    }, []);
 
     useEffect(() => {
         api.get("/engine/models").then(r => {
@@ -578,6 +590,7 @@ export default function CrearFotografiaPanel({
                     </button>
                 </div>
                 <textarea
+                    ref={narrativeRef}
                     className="cf-foto-composer__textarea cf-prompt-hero"
                     rows={5}
                     placeholder="Describe la escena, el personaje, el ambiente, la luz… Cuanto más detalle, mejor el resultado."

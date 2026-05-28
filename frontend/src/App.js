@@ -733,10 +733,27 @@ export default function App() {
     const EIcon  = eMode === "hf_space" ? Cloud : eMode === "local_comfyui" ? Cpu : Sparkles;
 
     const recent = jobs.filter(shouldShowJobInHistory).slice(0, 8);
+    const historyJobCount = jobs.filter(shouldShowJobInHistory).length;
     const isComposerView = ["i2v", "t2v", "extend", "img_gen"].includes(view);
     const showPreviewRail = shouldShowPreviewRail(view);
+    const videoActiveJob =
+        submitting
+        && currentJob
+        && ["i2v", "t2v", "extend"].includes(currentJob.type)
+        && !["completed", "failed"].includes(currentJob.status)
+            ? currentJob
+            : null;
     const hubProps = {
         onNavigate: id => (id === "characters" ? openCharacters("char_lib") : setView(id)),
+        jobCount: historyJobCount,
+        onFirstImage: () => {
+            try {
+                sessionStorage.setItem("genesis_focus_foto_prompt", "1");
+            } catch {
+                /* private mode */
+            }
+            setView("foto");
+        },
         onPresetT2v: id => {
             const hint = PRESET_PROMPTS[id] || "";
             if (hint) {
@@ -834,6 +851,7 @@ export default function App() {
                                     <Img2VidPanel
                                         onSubmit={p => submit("i2v", p)}
                                         submitting={submitting}
+                                        activeJob={videoActiveJob}
                                         onUploadError={setApiError}
                                         initialPrompt={promptPrefill.text}
                                         initialPromptNonce={promptPrefill.nonce}
@@ -843,6 +861,7 @@ export default function App() {
                                     <Text2VidPanel
                                         onSubmit={p => submit("t2v", p)}
                                         submitting={submitting}
+                                        activeJob={videoActiveJob}
                                         initialPrompt={promptPrefill.text}
                                         initialPromptNonce={promptPrefill.nonce}
                                     />
@@ -859,6 +878,7 @@ export default function App() {
                                         <ExtendPanel
                                             onSubmit={p => submit("extend", p)}
                                             submitting={submitting}
+                                            activeJob={videoActiveJob}
                                             onUploadError={setApiError}
                                             initialPrompt={promptPrefill.text}
                                             initialPromptNonce={promptPrefill.nonce}

@@ -78,6 +78,59 @@
     color: hsl(var(--lov-accent));
 }
 
+.cf-home-onboard--first-job {
+    border-color: hsl(var(--lov-accent) / 0.35);
+}
+
+.cf-gen-progress {
+    margin: 0.75rem 0 0;
+    padding: 0.65rem 0.9rem;
+    border-radius: 10px;
+    border: 1px solid hsl(var(--lov-accent) / 0.22);
+    background: hsl(var(--lov-panel) / 0.85);
+}
+
+.cf-gen-progress__head {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 12px;
+    font-weight: 500;
+    color: hsl(var(--lov-fg, 0 0% 92%));
+}
+
+.cf-gen-progress__msg {
+    margin: 0.35rem 0 0.5rem;
+    font-size: 11px;
+    color: hsl(var(--lov-muted));
+    line-height: 1.45;
+}
+
+.cf-gen-progress__bar {
+    height: 4px;
+    border-radius: 999px;
+    background: hsl(var(--lov-muted) / 0.2);
+    overflow: hidden;
+}
+
+.cf-gen-progress__fill {
+    height: 100%;
+    border-radius: inherit;
+    background: hsl(var(--lov-accent));
+    transition: width 0.35s ease;
+}
+
+.cf-gallery-tile__title-edit {
+    width: 100%;
+    font-size: inherit;
+    font-family: inherit;
+    padding: 0.15rem 0.35rem;
+    border-radius: 4px;
+    border: 1px solid hsl(var(--lov-accent) / 0.4);
+    background: hsl(var(--lov-bg));
+    color: inherit;
+}
+
 .cf-home-onboard__actions {
     display: flex;
     flex-wrap: wrap;
