@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, ExternalLink, Layers, PenLine } from "lucide-react";
+import { CheckCircle2, Download, ExternalLink, FolderOpen, Layers, PenLine } from "lucide-react";
 import { absUrl } from "../lib/api";
 import { displayJobTitle } from "../lib/jobDisplay";
+import { getActiveProject } from "../lib/projectsStore";
+import { loadJobProjectMap } from "../lib/jobProjectStore";
 import { getJobAssetUrl, isExportableJob } from "./ExportStudioPanel";
 import {
     REVIEW_STATES,
@@ -13,16 +15,82 @@ import {
 } from "../lib/reviewRoomStore";
 import "./projects-lovable.css";
 
+function buildReviewHtml(project, items) {
+    const date = new Date().toLocaleString();
+    const rows = items.map(({ job, meta }) => {
+        const asset = getJobAssetUrl(job);
+        const absAsset = asset ? absUrl(asset) : "";
+        const thumb = absAsset
+            ? `<img src="${absAsset}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:6px;">`
+            : "<span style='color:#666'>—</span>";
+        return `
+        <tr>
+          <td style="padding:8px">${thumb}</td>
+          <td style="padding:8px"><strong>${displayJobTitle(job)}</strong><br><small>${job.type} · ${job.created_at?.slice(0,10) || ""}</small></td>
+          <td style="padding:8px">${meta.state}</td>
+          <td style="padding:8px;max-width:260px;word-wrap:break-word">${meta.note || "—"}</td>
+          <td style="padding:8px">${absAsset ? `<a href="${absAsset}" target="_blank">abrir</a>` : "—"}</td>
+        </tr>`;
+    }).join("");
+
+    return `<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="utf-8"><title>Informe revisión — ${project?.name || "Génesis"}</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#0d0d0d;color:#e0e0e0;padding:2rem}
+  h1{font-size:1.4rem;margin-bottom:0.25rem}
+  p.meta{color:#888;font-size:0.8rem;margin-bottom:1.5rem}
+  table{border-collapse:collapse;width:100%}
+  th{text-align:left;padding:8px;background:#1a1a1a;font-size:0.75rem;color:#aaa;text-transform:uppercase}
+  tr:nth-child(even) td{background:#111}
+  a{color:#60a5fa}
+</style>
+</head>
+<body>
+<h1>Informe de revisión · ${project?.name || "Génesis Studio"}</h1>
+<p class="meta">Generado: ${date} · ${items.length} entregable${items.length === 1 ? "" : "s"} · Sin datos de clientes</p>
+<table>
+  <thead><tr>
+    <th>Thumb</th><th>Trabajo</th><th>Estado</th><th>Notas</th><th>Archivo</th>
+  </tr></thead>
+  <tbody>${rows}</tbody>
+</table>
+</body></html>`;
+}
+
+function downloadReviewPack(project, jobs) {
+    const items = jobs
+        .filter(isExportableJob)
+        .map(job => ({ job, meta: getReviewMeta(job.id) }))
+        .slice(0, 50);
+    const html = buildReviewHtml(project, items);
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `genesis-revision-${(project?.name || "pack").replace(/[^a-z0-9]/gi, "_").toLowerCase()}-${new Date().toISOString().slice(0, 10)}.html`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
 export default function ReviewRoomPanel({ jobs = [], onNavigate }) {
     const [filter, setFilter] = useState("all");
     const [compare, setCompare] = useState(() => getComparePair());
+    const [projectFilter, setProjectFilter] = useState(false);
     const [, tick] = useState(0);
     const bump = () => tick(n => n + 1);
 
-    const candidates = useMemo(
-        () => (Array.isArray(jobs) ? jobs.filter(isExportableJob).slice(0, 24) : []),
-        [jobs],
-    );
+    const activeProject = getActiveProject();
+    const jobMap = useMemo(() => loadJobProjectMap(), []);
+
+    const candidates = useMemo(() => {
+        const base = Array.isArray(jobs) ? jobs.filter(isExportableJob).slice(0, 24) : [];
+        if (!projectFilter || !activeProject) return base;
+        const ids = Object.entries(jobMap)
+            .filter(([, pid]) => pid === activeProject.id)
+            .map(([jid]) => jid);
+        return base.filter(j => ids.includes(String(j.id)));
+    }, [jobs, projectFilter, activeProject, jobMap]);
 
     const filtered = useMemo(() => {
         if (filter === "all") return candidates;
@@ -42,6 +110,32 @@ export default function ReviewRoomPanel({ jobs = [], onNavigate }) {
                     Marca estados (borrador → entregado) y anota sobre trabajos del historial.
                     Sin login de cliente ni compartir externo — solo este navegador.
                 </p>
+                <div style={{ marginTop: "0.6rem", display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
+                    {activeProject && (
+                        <>
+                            <span className="text-xs" style={{ color: "hsl(142 55% 62%)" }}>
+                                <FolderOpen size={11} className="inline mr-1" aria-hidden />
+                                <strong>{activeProject.name}</strong>
+                            </span>
+                            <button
+                                type="button"
+                                className="cf-projects-link"
+                                data-active={projectFilter ? true : undefined}
+                                onClick={() => setProjectFilter(f => !f)}
+                            >
+                                {projectFilter ? "Ver todos" : "Solo este proyecto"}
+                            </button>
+                        </>
+                    )}
+                    <button
+                        type="button"
+                        className="cf-projects-link"
+                        onClick={() => downloadReviewPack(activeProject, Array.isArray(jobs) ? jobs : [])}
+                        data-testid="review-export-html"
+                    >
+                        <Download size={11} /> Exportar informe HTML
+                    </button>
+                </div>
             </section>
 
             <div className="cf-projects-panel" style={{ marginBottom: "1rem" }}>
