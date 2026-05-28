@@ -152,10 +152,27 @@ export default function DirectorEngineSelector({ compact = false, onEngineChange
                     <BookOpen size={13} /> Instalar llama.cpp
                 </a>
             </div>
-            {runtimes?.docs_path && (
-                <p className="cf-director-engine__doc">
-                    Guía en el repo: <code>{runtimes.docs_path}</code> · arranque:{" "}
+            {selected === "llama_server" && llamaExe && !llamaRun && (
+                <div className="cf-director-engine__doc" style={{ borderLeft: "3px solid hsl(38 90% 60%)", paddingLeft: "0.6rem", marginTop: "0.5rem" }}>
+                    <strong>llama-server apagado.</strong> Arranca con:{" "}
                     <code>Iniciar-llama-server-Gemma-HauhauCS.cmd</code>
+                    {runtimes?.docs_path && (
+                        <> · Guía: <code>{runtimes.docs_path}</code></>
+                    )}
+                    <br />
+                    <span style={{ fontSize: 11, color: "hsl(var(--lov-muted))" }}>
+                        O cambia a Ollama (recomendado) para continuar sin configuración.
+                    </span>
+                </div>
+            )}
+            {selected === "llama_server" && !llamaExe && (
+                <p className="cf-director-engine__doc" style={{ borderLeft: "3px solid hsl(38 90% 60%)", paddingLeft: "0.6rem", marginTop: "0.5rem" }}>
+                    <strong>llama-server no instalado.</strong> Usa Ollama (recomendado) o instala llama.cpp desde el enlace de abajo.
+                </p>
+            )}
+            {runtimes?.docs_path && selected !== "llama_server" && (
+                <p className="cf-director-engine__doc">
+                    Guía avanzada (llama-server): <code>{runtimes.docs_path}</code>
                 </p>
             )}
             {runtimes?.message && <p className="cf-director-engine__msg">{runtimes.message}</p>}
