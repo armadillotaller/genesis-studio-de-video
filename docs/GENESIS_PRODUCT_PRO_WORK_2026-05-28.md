@@ -8,18 +8,12 @@ Bloque autónomo para pasar de «motores cerrados» a **producto más profesiona
 
 ## Commits (bloques)
 
-Ver `git log` tras push — mensajes previstos:
-
-- `feat(projects): active project, edit and tool links`
-- `feat(story-bible): local story bible workspace`
-- `feat(review): basic review room with A/B compare`
-- `feat(settings): settings and appearance hubs with director selector`
-- `feat(craft): craft library local inventory`
-- `feat(export): label pro export presets as preview`
-- `feat(queue): show job duration and errors in queue`
-- `feat(academia): add workflow case studies`
-- `feat(marketplace): category browse hints on page mode`
-- `docs(product): Genesis product pro audit and work report`
+- `d4feac1` — feat(projects): active project, edit and tool links
+- `4c15a7a` — feat(story-bible): local story bible and review room workspaces
+- `75e1e53` — feat(settings): craft library, settings and appearance hubs
+- `ecf47b2` — feat(export): improve export presets, queue, academia and marketplace UX
+- `773ac65` — feat(nav): wire product pro hubs in app shell and nav
+- `6171c7f` — docs(product): add Genesis product pro audit and work report
 
 ## Menús mejorados
 
