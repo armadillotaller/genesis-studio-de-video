@@ -132,8 +132,12 @@ export default function ReviewRoomPanel({ jobs = [], onNavigate }) {
                         className="cf-projects-link"
                         onClick={() => downloadReviewPack(activeProject, Array.isArray(jobs) ? jobs : [])}
                         data-testid="review-export-html"
+                        disabled={candidates.length === 0}
+                        title={candidates.length === 0 ? "No hay trabajos completados para incluir en el informe" : "Exportar informe HTML con estados y notas"}
+                        style={candidates.length === 0 ? { opacity: 0.4, cursor: "not-allowed" } : undefined}
                     >
                         <Download size={11} /> Exportar informe HTML
+                        {candidates.length === 0 && <span style={{ marginLeft: "0.3rem", fontSize: 10 }}>(vacío)</span>}
                     </button>
                 </div>
             </section>
