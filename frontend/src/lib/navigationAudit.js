@@ -43,7 +43,7 @@ export const NAV_INVENTORY = [
     { menu: "Sala de revisión", viewId: "review_room", component: "ReviewRoomPanel", status: NAV_STATUS.HUB_FRONTEND_OK },
     { menu: "Export Studio", viewId: "export_studio", component: "ExportStudioPanel", status: NAV_STATUS.HUB_FRONTEND_OK },
     { menu: "Libros", viewId: "books", component: "BooksHubPanel", status: NAV_STATUS.HUB_FRONTEND_OK },
-    { menu: "Biblioteca de oficio", viewId: "stub_craft_library", component: "LovableStubPanel", status: NAV_STATUS.PREVIEW_FUTURO_OK },
+    { menu: "Biblioteca de oficio", viewId: "craft_library", component: "CraftLibraryPanel", status: NAV_STATUS.HUB_FRONTEND_OK },
     { menu: "Historial", viewId: "gallery", component: "Gallery", status: NAV_STATUS.PRODUCTIVO_REAL },
     { menu: "Activos", viewId: "assets", component: "AssetsRepositoryPanel", status: NAV_STATUS.HUB_FRONTEND_OK },
     { menu: "LoRAs / Marketplace", viewId: "marketplace", component: "LoraMarketplace", status: NAV_STATUS.PRODUCTIVO_REAL },

@@ -779,7 +779,7 @@ export default function App() {
                 onHome={goHome}
                 onNewProject={() => setView("foto")}
                 onOpenSettings={() => setDialogOpen(true)}
-                onOpenAppearance={() => setView("stub_appearance")}
+                onOpenAppearance={() => setView("appearance_hub")}
                 engineStatus={engineStatus}
                 engineColor={eColor}
                 engineLabel={eLabel}
