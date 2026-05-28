@@ -1,0 +1,32 @@
+{
+  "date": "2026-05-28",
+  "base_commit": "6d1a025",
+  "verdict": "PRODUCTO PRO",
+  "closure_strict": "CERRADO",
+  "build": "OK",
+  "py_compile": "OK",
+  "motors_touched": false,
+  "menus_real": ["foto", "i2v", "t2v", "extend", "img_gen", "effects", "upscale", "narrative_prompt", "sculptor", "camera_ia", "characters", "training", "artist_styles", "marketplace", "gallery"],
+  "menus_hub_improved": ["projects", "story_bible", "review_room", "export_studio", "craft_library", "queue", "academia", "settings_hub", "appearance_hub", "continuity", "assets", "books", "oneiric", "ref_collections", "ref_movements"],
+  "stubs_remaining": ["stub_soul_portrait", "stub_focus_stacking"],
+  "improvements": [
+    "Projects: active project, edit, tool links",
+    "Story Bible: characters/locations/props/style local",
+    "Review Room: review states, notes, A/B compare",
+    "Export Studio: professional presets labeled Preview vs real JSON/paths",
+    "Queue: duration and error in row",
+    "Craft Library: category inventory",
+    "Settings: engine status + DirectorEngineSelector",
+    "Appearance: theme toggle + preview items",
+    "Academia: workflow cases with motor links",
+    "Marketplace: browse category hints"
+  ],
+  "not_touched": ["ComfyUI", "workflows", "backend motors", "api.js"],
+  "tomorrow_claude": [
+    "Cloud sync projects/story bible",
+    "Real ZIP/Lightroom/DaVinci export pipeline",
+    "Queue cancel/retry API",
+    "Client share in Review Room",
+    "Focus stacking motor"
+  ]
+}
