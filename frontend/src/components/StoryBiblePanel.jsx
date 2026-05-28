@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { BookOpen, Clapperboard, CheckCircle2, Copy, FolderOpen, MapPin, Palette, Plus, Trash2, Users } from "lucide-react";
 import {
     addListItem,
@@ -71,22 +71,33 @@ function ListSection({ title, icon: Icon, section, items, onAdd, onRemove }) {
 }
 
 export default function StoryBiblePanel({ onNavigate }) {
-    const [bible, setBible] = useState(() => loadStoryBible());
-    const [copied, setCopied] = useState(false);
     const [projects] = useState(() => loadProjects());
     const activeId = getActiveProjectId();
+    const [viewProjectId, setViewProjectId] = useState(() => activeId || "");
+    const [bible, setBible] = useState(() => loadStoryBible(activeId || null));
+    const [copied, setCopied] = useState(false);
 
-    const refresh = useCallback(() => setBible(loadStoryBible()), []);
+    const refresh = useCallback((pid) => {
+        setBible(loadStoryBible(pid || null));
+    }, []);
 
-    useEffect(() => {
-        refresh();
-    }, [refresh]);
-
-    function saveFields(patch) {
-        setBible(saveStoryBible({ ...bible, ...patch }));
+    function persist(data, pid) {
+        const saved = saveStoryBible({ ...data, projectId: pid || null }, pid || null);
+        setBible(saved);
+        return saved;
     }
 
-    const linkedProject = projects.find(p => p.id === bible.projectId) || null;
+    function saveFields(patch) {
+        persist({ ...bible, ...patch }, viewProjectId || null);
+    }
+
+    function handleProjectSelect(newPid) {
+        persist(bible, viewProjectId || null);
+        setViewProjectId(newPid);
+        refresh(newPid || null);
+    }
+
+    const linkedProject = projects.find(p => p.id === (viewProjectId || bible.projectId)) || null;
     const activeProject = projects.find(p => p.id === activeId) || null;
 
     function copyContextForDirector() {
@@ -106,7 +117,7 @@ export default function StoryBiblePanel({ onNavigate }) {
                 <p className="cf-projects-hero__eyebrow">Proyectos · Story Bible</p>
                 <h1 className="cf-projects-hero__title">Universo narrativo local</h1>
                 <p className="cf-projects-hero__sub">
-                    Personajes, lugares, props y notas de estilo guardados en este navegador.
+                    Personajes, lugares, props y notas de estilo — una biblia por proyecto en este navegador.
                     No sustituye Continuidad ni Personajes del backend — complementa la planificación.
                 </p>
                 <span className="text-xs" style={{ display: "inline-block", marginTop: "0.5rem", color: "hsl(142 55% 62%)" }}>
@@ -121,31 +132,36 @@ export default function StoryBiblePanel({ onNavigate }) {
                 </h3>
                 <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
                     <select
-                        value={bible.projectId || ""}
-                        onChange={e => saveFields({ projectId: e.target.value || null })}
+                        value={viewProjectId || ""}
+                        onChange={e => handleProjectSelect(e.target.value)}
                         style={{ fontSize: 12, flex: 1, minWidth: 160 }}
                         data-testid="story-bible-project-select"
                     >
-                        <option value="">— Sin proyecto asignado —</option>
+                        <option value="">— Biblia global (sin proyecto) —</option>
                         {projects.map(p => (
                             <option key={p.id} value={p.id}>
                                 {p.name} ({projectTypeLabel(p.type)})
                             </option>
                         ))}
                     </select>
-                    {!bible.projectId && activeProject && (
+                    {activeProject && viewProjectId !== activeProject.id && (
                         <button
                             type="button"
                             className="cf-projects-link"
-                            onClick={() => saveFields({ projectId: activeProject.id })}
-                            title={`Asignar a proyecto activo: ${activeProject.name}`}
+                            onClick={() => handleProjectSelect(activeProject.id)}
+                            title={`Abrir biblia de ${activeProject.name}`}
                         >
-                            Usar activo: {activeProject.name}
+                            Abrir activo: {activeProject.name}
                         </button>
                     )}
                     {linkedProject && (
                         <span className="text-xs" style={{ color: "hsl(142 55% 62%)" }}>
-                            Biblia de <strong>{linkedProject.name}</strong>
+                            Editando biblia de <strong>{linkedProject.name}</strong>
+                        </span>
+                    )}
+                    {!viewProjectId && (
+                        <span className="text-xs" style={{ color: "hsl(var(--lov-muted))" }}>
+                            Biblia global (legacy)
                         </span>
                     )}
                 </div>
@@ -162,24 +178,24 @@ export default function StoryBiblePanel({ onNavigate }) {
                     icon={Users}
                     section="characters"
                     items={bible.characters}
-                    onAdd={t => { addListItem("characters", t); refresh(); }}
-                    onRemove={id => { removeListItem("characters", id); refresh(); }}
+                    onAdd={t => { addListItem("characters", t, viewProjectId || null); refresh(viewProjectId || null); }}
+                    onRemove={id => { removeListItem("characters", id, viewProjectId || null); refresh(viewProjectId || null); }}
                 />
                 <ListSection
                     title="Lugares"
                     icon={MapPin}
                     section="locations"
                     items={bible.locations}
-                    onAdd={t => { addListItem("locations", t); refresh(); }}
-                    onRemove={id => { removeListItem("locations", id); refresh(); }}
+                    onAdd={t => { addListItem("locations", t, viewProjectId || null); refresh(viewProjectId || null); }}
+                    onRemove={id => { removeListItem("locations", id, viewProjectId || null); refresh(viewProjectId || null); }}
                 />
                 <ListSection
                     title="Props"
                     icon={BookOpen}
                     section="props"
                     items={bible.props}
-                    onAdd={t => { addListItem("props", t); refresh(); }}
-                    onRemove={id => { removeListItem("props", id); refresh(); }}
+                    onAdd={t => { addListItem("props", t, viewProjectId || null); refresh(viewProjectId || null); }}
+                    onRemove={id => { removeListItem("props", id, viewProjectId || null); refresh(viewProjectId || null); }}
                 />
                 <div className="cf-projects-panel">
                     <h3 className="cf-projects-panel__title">
