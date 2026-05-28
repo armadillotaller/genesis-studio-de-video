@@ -9,6 +9,7 @@ const EMPTY = {
     lutNotes: "",
     styleNotes: "",
     references: "",
+    projectId: null,
     updatedAt: null,
 };
 
@@ -17,7 +18,7 @@ export function loadStoryBible() {
         const raw = localStorage.getItem(STORY_BIBLE_KEY);
         if (!raw) return { ...EMPTY };
         const d = JSON.parse(raw);
-        return { ...EMPTY, ...d, characters: d.characters || [], locations: d.locations || [], props: d.props || [] };
+        return { ...EMPTY, ...d, characters: d.characters || [], locations: d.locations || [], props: d.props || [], projectId: d.projectId || null };
     } catch {
         return { ...EMPTY };
     }

@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
-import { BookOpen, Clapperboard, CheckCircle2, Copy, MapPin, Palette, Plus, Trash2, Users } from "lucide-react";
+import { BookOpen, Clapperboard, CheckCircle2, Copy, FolderOpen, MapPin, Palette, Plus, Trash2, Users } from "lucide-react";
 import {
     addListItem,
     loadStoryBible,
     removeListItem,
     saveStoryBible,
 } from "../lib/storyBibleStore";
+import { loadProjects, getActiveProjectId, projectTypeLabel } from "../lib/projectsStore";
 import "./projects-lovable.css";
 
-function buildDirectorContext(bible) {
+function buildDirectorContext(bible, projectName) {
     const lines = [];
+    if (projectName) lines.push(`# Story Bible — ${projectName}\n`);
     if (bible.characters?.length) {
         lines.push("## Personajes");
         bible.characters.forEach(c => lines.push(`- ${c.text}`));
@@ -71,6 +73,8 @@ function ListSection({ title, icon: Icon, section, items, onAdd, onRemove }) {
 export default function StoryBiblePanel({ onNavigate }) {
     const [bible, setBible] = useState(() => loadStoryBible());
     const [copied, setCopied] = useState(false);
+    const [projects] = useState(() => loadProjects());
+    const activeId = getActiveProjectId();
 
     const refresh = useCallback(() => setBible(loadStoryBible()), []);
 
@@ -82,8 +86,11 @@ export default function StoryBiblePanel({ onNavigate }) {
         setBible(saveStoryBible({ ...bible, ...patch }));
     }
 
+    const linkedProject = projects.find(p => p.id === bible.projectId) || null;
+    const activeProject = projects.find(p => p.id === activeId) || null;
+
     function copyContextForDirector() {
-        const text = buildDirectorContext(bible);
+        const text = buildDirectorContext(bible, linkedProject?.name || null);
         if (!text.trim()) {
             navigator.clipboard?.writeText("(Story Bible vacía — añade personajes, lugares y estilo primero)");
         } else {
@@ -106,6 +113,48 @@ export default function StoryBiblePanel({ onNavigate }) {
                     Workspace local · sin sync cloud
                 </span>
             </section>
+
+            <div className="cf-projects-panel" style={{ marginBottom: "0.75rem" }}>
+                <h3 className="cf-projects-panel__title">
+                    <FolderOpen size={12} style={{ display: "inline", marginRight: 4 }} />
+                    Proyecto de esta Story Bible
+                </h3>
+                <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
+                    <select
+                        value={bible.projectId || ""}
+                        onChange={e => saveFields({ projectId: e.target.value || null })}
+                        style={{ fontSize: 12, flex: 1, minWidth: 160 }}
+                        data-testid="story-bible-project-select"
+                    >
+                        <option value="">— Sin proyecto asignado —</option>
+                        {projects.map(p => (
+                            <option key={p.id} value={p.id}>
+                                {p.name} ({projectTypeLabel(p.type)})
+                            </option>
+                        ))}
+                    </select>
+                    {!bible.projectId && activeProject && (
+                        <button
+                            type="button"
+                            className="cf-projects-link"
+                            onClick={() => saveFields({ projectId: activeProject.id })}
+                            title={`Asignar a proyecto activo: ${activeProject.name}`}
+                        >
+                            Usar activo: {activeProject.name}
+                        </button>
+                    )}
+                    {linkedProject && (
+                        <span className="text-xs" style={{ color: "hsl(142 55% 62%)" }}>
+                            Biblia de <strong>{linkedProject.name}</strong>
+                        </span>
+                    )}
+                </div>
+                {projects.length === 0 && (
+                    <p className="text-xs mt-1" style={{ color: "hsl(var(--lov-muted))" }}>
+                        Crea un proyecto en Proyectos para asignarlo aquí.
+                    </p>
+                )}
+            </div>
 
             <div className="cf-projects-layout" style={{ gridTemplateColumns: "1fr 1fr" }}>
                 <ListSection
