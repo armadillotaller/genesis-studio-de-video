@@ -38,7 +38,7 @@
   {
     "check": "upscale_image_url",
     "ok": true,
-    "detail": "status=completed image_url=/static/uploads/sculptor_5f260bbd-f5ba-4ec5-9183-ad29e5612543.png",
+    "detail": "status=completed image_url=/static/uploads/sculptor_8bf56848-c942-4340-b019-4209f1f6f1d1.png",
     "error": ""
   },
   {
@@ -51,12 +51,12 @@
     "check": "director_scene",
     "ok": true,
     "detail": "mode=llama_server status=ok",
-    "error": "{'status': 'ok', 'engine_mode': 'llama_server', 'model_used': 'gpt-4', 'text': '## Narrativa de escena\\n\\n**Escena 1: El Encuentro \u00cdntimo (Medium Close-Up)**\\nDos amigos sentados en una peque\u00f1a mesa d"
+    "error": "{'status': 'ok', 'engine_mode': 'llama_server', 'model_used': 'gpt-4', 'text': '## Narrativa de escena\\n**Escena 1: La Conexi\u00f3n (Medium Close-Up)**\\nDos amigos (un hombre y una mujer, o dos de g\u00e9nero "
   },
   {
     "check": "effects_multipart",
     "ok": true,
-    "detail": "HTTP 200 url=/static/uploads/lab_fx_0bf930fc8b1d4e9e96feaa7d7dd5163d.png",
+    "detail": "HTTP 200 url=/static/uploads/lab_fx_5cc1790cb68645b0ad50ec39783fa6b0.png",
     "error": ""
   },
   {
@@ -74,7 +74,7 @@
   {
     "check": "camera_ia_left_side",
     "ok": true,
-    "detail": "job=2a4eaac7cd31424ab2a918fb8342047b",
+    "detail": "job=6d22580a3ad14aebaabf0a36ae280127",
     "error": ""
   }
 ]

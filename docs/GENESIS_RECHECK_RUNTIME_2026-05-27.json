@@ -19,8 +19,8 @@
   },
   {
     "check": "port_8080_llama",
-    "ok": false,
-    "detail": "down",
+    "ok": true,
+    "detail": "listening",
     "error": ""
   },
   {
@@ -31,50 +31,50 @@
   },
   {
     "check": "director_llama_health",
-    "ok": false,
-    "detail": "{'url': 'http://127.0.0.1:8080/v1/models', 'engine_mode': 'llama_server', 'ok': False, 'http_status': None, 'message': 'All connection attempts failed'}",
+    "ok": true,
+    "detail": "{'url': 'http://127.0.0.1:8080/v1/models', 'engine_mode': 'llama_server', 'ok': True, 'http_status': 200, 'models_reported': 1, 'llama_server_exe_found': True, 'llama_server_exe_path': 'D:\\\\AI_TOOLS\\\\",
     "error": ""
   },
   {
     "check": "upscale_image_url",
-    "ok": true,
-    "detail": "status=completed image_url=/static/uploads/sculptor_90a79e66-a58d-416e-8347-3f30853f45d7.png",
+    "ok": false,
+    "detail": "status=running image_url=",
     "error": ""
   },
   {
     "check": "extend_method_meta",
-    "ok": true,
-    "detail": "status=completed extend_method=i2v_last_frame_concat",
+    "ok": false,
+    "detail": "status=running extend_method=None",
     "error": ""
   },
   {
     "check": "director_scene",
-    "ok": false,
-    "detail": "error",
-    "error": "All connection attempts failed"
+    "ok": null,
+    "detail": "{'error': 'timed out'}",
+    "error": ""
   },
   {
     "check": "effects_multipart",
     "ok": true,
-    "detail": "HTTP 200 url=/static/uploads/lab_fx_cdcade50a107416eacf2c3ed6120be61.png",
+    "detail": "HTTP 200 url=/static/uploads/lab_fx_3c17fbb3f9c0421ca4d70027fde9cfde.png",
     "error": ""
   },
   {
     "check": "sculptor_rejects_tiny_mask",
-    "ok": false,
-    "detail": "{'id': '23fad54a-aac9-4f62-bacc-ca826905e901', 'type': 'sculptor', 'status': 'queued', 'stage': 'queued', 'message': 'En",
+    "ok": true,
+    "detail": "{'detail': 'M\u00e1scara demasiado peque\u00f1a (70 bytes). Pinta la zona a modificar en el lienzo (m\u00edn. 256 bytes).'}",
     "error": ""
   },
   {
     "check": "sculptor_valid_mask",
-    "ok": true,
-    "detail": "completed",
+    "ok": false,
+    "detail": "running",
     "error": ""
   },
   {
     "check": "camera_ia_left_side",
-    "ok": false,
-    "detail": "job=22dcb3b0ac8d41c8b33aa9f41cac35d6",
+    "ok": true,
+    "detail": "job=3b736658a7ae464bbb12e926cb307cf8",
     "error": ""
   }
 ]

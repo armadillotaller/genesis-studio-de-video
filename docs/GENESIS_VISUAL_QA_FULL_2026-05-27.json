@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-05-27T20:47:54.435Z",
+  "generated_at": "2026-05-28T14:29:40.589Z",
   "base": "http://localhost:3000",
   "navigation": [
     {
@@ -75,7 +75,7 @@
       "blank": false,
       "status": "ok",
       "notes": "",
-      "director_health": true
+      "director_health": false
     },
     {
       "view": "effects",
@@ -183,22 +183,20 @@
       "notes": ""
     },
     {
-      "view": "stub_story_bible",
-      "tipo": "stub",
+      "view": "story_bible",
+      "tipo": "hub",
       "opens": true,
       "blank": false,
       "status": "ok",
-      "notes": "",
-      "stub_honest": true
+      "notes": ""
     },
     {
-      "view": "stub_review",
-      "tipo": "stub",
+      "view": "review_room",
+      "tipo": "hub",
       "opens": true,
       "blank": false,
       "status": "ok",
-      "notes": "",
-      "stub_honest": true
+      "notes": ""
     },
     {
       "view": "export_studio",
@@ -217,13 +215,12 @@
       "notes": ""
     },
     {
-      "view": "stub_craft_library",
-      "tipo": "stub",
+      "view": "craft_library",
+      "tipo": "hub",
       "opens": true,
       "blank": false,
       "status": "ok",
-      "notes": "",
-      "stub_honest": true
+      "notes": ""
     },
     {
       "view": "gallery",
@@ -258,22 +255,20 @@
       "notes": ""
     },
     {
-      "view": "stub_settings",
-      "tipo": "stub",
+      "view": "settings_hub",
+      "tipo": "hub",
       "opens": true,
       "blank": false,
       "status": "ok",
-      "notes": "",
-      "stub_honest": true
+      "notes": ""
     },
     {
-      "view": "stub_appearance",
-      "tipo": "stub",
+      "view": "appearance_hub",
+      "tipo": "hub",
       "opens": true,
       "blank": false,
       "status": "ok",
-      "notes": "",
-      "stub_honest": true
+      "notes": ""
     },
     {
       "view": "academia",
@@ -290,7 +285,119 @@
   },
   "console_errors": [
     {
-      "text": "In HTML, %s cannot be a child of <%s>.%s\nThis will cause a hydration error.%s <span> option  \n\n  ...\n    <StudioShell showAside={true} x-file-name=\"App\" x-line-number=\"760\" x-column=\"8\" x-component=\"StudioShell\" ...>\n      <div className=\"studio-shell\" data-lov-theme=\"sepia\" data-testid=\"studio-shell\" x-file-name=\"StudioShell\" ...>\n        <StudioTopbar>\n        <StudioSidebar>\n        <div className=\"g2-content...\" x-file-name=\"App\" x-line-number=\"798\" x-column=\"16\" x-component=\"div\" ...>\n          <main className=\"g2-main\" data-testid=\"main\" x-file-name=\"App\" x-line-number=\"800\" x-column=\"20",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "In HTML, %s cannot be a child of <%s>.%s\nThis will cause a hydration error.%s <span> option  \n\n  ...\n    <StudioShell showAside={true} x-file-name=\"App\" x-line-number=\"765\" x-column=\"8\" x-component=\"StudioShell\" ...>\n      <div className=\"studio-shell\" data-lov-theme=\"sepia\" data-testid=\"studio-shell\" x-file-name=\"StudioShell\" ...>\n        <StudioTopbar>\n        <StudioSidebar>\n        <div className=\"g2-content...\" x-file-name=\"App\" x-line-number=\"803\" x-column=\"16\" x-component=\"div\" ...>\n          <main className=\"g2-main\" data-testid=\"main\" x-file-name=\"App\" x-line-number=\"805\" x-column=\"20",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
       "url": "http://localhost:3000/"
     },
     {
@@ -303,7 +410,7 @@
     }
   ],
   "hydration_warnings": [
-    "In HTML, %s cannot be a child of <%s>.%s\nThis will cause a hydration error.%s <span> option  \n\n  ...\n    <StudioShell showAside={true} x-file-name=\"App\" x-line-number=\"760\" x-column=\"8\" x-component=\"StudioShell\" ...>\n      <div className=\"studio-shell\" data-lov-theme=\"sepia\" data-testid=\"studio-shell\" x-file-name=\"StudioShell\" ...>\n        <StudioTopbar>\n        <StudioSidebar>\n        <div classN"
+    "In HTML, %s cannot be a child of <%s>.%s\nThis will cause a hydration error.%s <span> option  \n\n  ...\n    <StudioShell showAside={true} x-file-name=\"App\" x-line-number=\"765\" x-column=\"8\" x-component=\"StudioShell\" ...>\n      <div className=\"studio-shell\" data-lov-theme=\"sepia\" data-testid=\"studio-shell\" x-file-name=\"StudioShell\" ...>\n        <StudioTopbar>\n        <StudioSidebar>\n        <div classN"
   ],
   "ok": true
 }

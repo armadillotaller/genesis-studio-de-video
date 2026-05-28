@@ -37,9 +37,12 @@ Bloque autónomo para pasar de «motores cerrados» a **producto más profesiona
 
 ## Validación
 
-- `npm run build` — OK
+- `npm run build` — OK (+6 kB bundle por nuevos hubs)
 - `python -m py_compile backend/server.py backend/engines.py` — OK
-- Motores recheck 13/13 — no re-ejecutado en este bloque (sin cambios backend)
+- `visual_qa_full_nav.mjs` — **33/33 OK** (2026-05-28)
+- `recheck_runtime_post_qa.py` — **13/13 OK** (2026-05-28)
+- `validate_director_both_engines.py` — **6/6 OK** (2026-05-28)
+- Paquete Claude: `docs/GENESIS_CLAUDE_REVIEW_PACKAGE_2026-05-28.md`
 
 ## Para Claude mañana
 
