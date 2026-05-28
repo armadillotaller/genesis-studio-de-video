@@ -1,39 +1,39 @@
 [
   {
     "check": "llama_v1_models",
-    "ok": false,
-    "detail": "",
-    "error": "<urlopen error [WinError 10061] No se puede establecer una conexi\u00f3n ya que el equipo de destino deneg\u00f3 expresamente dicha conexi\u00f3n>"
+    "ok": true,
+    "detail": "HTTP 200",
+    "error": ""
   },
   {
     "check": "director_status",
     "ok": true,
-    "detail": "engine_mode=ollama",
+    "detail": "engine_mode=llama_server",
     "error": ""
   },
   {
     "check": "director_llama_health",
-    "ok": false,
-    "detail": "{'url': 'http://127.0.0.1:8080/v1/models', 'engine_mode': 'ollama', 'ok': False, 'http_status': None, 'message': 'All connection attempts failed'}",
+    "ok": true,
+    "detail": "{'url': 'http://127.0.0.1:8080/v1/models', 'engine_mode': 'llama_server', 'ok': True, 'http_status': 200, 'models_reported': 1}",
     "error": ""
   },
   {
     "check": "director_scene",
     "ok": true,
-    "detail": "HTTP 200 mode=ollama",
-    "error": "{'status': 'ok', 'engine_mode': 'ollama', 'model_used': 'llama3.2:latest', 'text': \"### Narrativa de escena\\nLa escena se desarrolla en un caf\u00e9, donde dos personas, una mujer y un hombre, tienen una c"
+    "detail": "HTTP 200 mode=llama_server",
+    "error": "{'status': 'ok', 'engine_mode': 'llama_server', 'model_used': 'gpt-4', 'text': '## Narrativa de escena\\n\\n**Concepto General:** Capturar el momento exacto de la \"Cierre de Calidad\" (QA Closure) en un "
   },
   {
     "check": "director_image_prompt",
     "ok": true,
-    "detail": "HTTP 200 mode=ollama",
-    "error": "{'status': 'ok', 'engine_mode': 'ollama', 'model_used': 'llama3.2:latest', 'text': \"## Narrativa de escena\\nLa sesi\u00f3n fotograf\u00eda es para una revista editorial con un enfoque en portadas de personas de"
+    "detail": "HTTP 200 mode=llama_server",
+    "error": "{'status': 'ok', 'engine_mode': 'llama_server', 'model_used': 'gpt-4', 'text': '## Narrativa de escena\\nUn retrato editorial de alto impacto capturado durante la \"hora dorada\" (Golden Hour). El modelo"
   },
   {
     "check": "director_video_prompt",
     "ok": true,
-    "detail": "HTTP 200 mode=ollama",
-    "error": "{'status': 'ok', 'engine_mode': 'ollama', 'model_used': 'llama3.2:latest', 'text': '## Narrativa de escena\\nEl video muestra un hombre adulto caminando por una oscura foresta, rodeado de \u00e1rboles altos"
+    "detail": "HTTP 200 mode=llama_server",
+    "error": "{'status': 'ok', 'engine_mode': 'llama_server', 'model_used': 'gpt-4', 'text': '\u00a1Absolutamente! Como director creativo, veo esta solicitud como la apertura de una secuencia meditativa. El \"slow forest"
   },
   {
     "check": "sculptor_rejects_tiny_mask",

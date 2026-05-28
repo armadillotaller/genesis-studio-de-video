@@ -82,7 +82,7 @@ def main():
             {"instruction": "slow forest dolly", "duration_sec": 8},
         ),
     ]:
-        code, body = api("POST", path, payload, timeout=180)
+        code, body = api("POST", path, payload, timeout=480)
         ok = code == 200 and isinstance(body, dict) and body.get("status") != "error"
         if ok:
             ok = bool(body.get("text") or body.get("prompt") or body.get("result") or body.get("output"))

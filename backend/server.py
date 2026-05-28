@@ -23,7 +23,7 @@ from starlette.middleware.cors import CORSMiddleware
 
 # load_dotenv MUST run before any local module import that reads os.environ at module level
 ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / ".env")
+load_dotenv(ROOT_DIR / ".env", override=True)
 
 import camera_angle_engine
 import character_pipeline

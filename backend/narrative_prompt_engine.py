@@ -415,11 +415,12 @@ async def run_director(
             text = await _llama_server_chat(omsgs, mid_ls)
         except Exception as e:
             logger.exception("narrative_prompt_engine llama_server")
+            err = (str(e) or repr(e) or type(e).__name__).strip()
             return {
                 "status": "error",
                 "engine_mode": "llama_server",
                 "model_used": mid_ls,
-                "message": str(e)[:2000],
+                "message": err[:2000],
             }
         out = {
             "status": "ok",
@@ -546,7 +547,8 @@ async def run_generate(
             text = await _llama_server_chat(omsgs, mid_ls)
         except Exception as e:
             logger.exception("narrative generate llama_server")
-            return {"status": "error", "engine_mode": "llama_server", "model_used": mid_ls, "message": str(e)[:2000]}
+            err = (str(e) or repr(e) or type(e).__name__).strip()
+            return {"status": "error", "engine_mode": "llama_server", "model_used": mid_ls, "message": err[:2000]}
         out = {"status": "ok", "engine_mode": "llama_server", "model_used": mid_ls, "text": text, "kind": "generate"}
         out["output_file"] = _save_record(
             "generate",

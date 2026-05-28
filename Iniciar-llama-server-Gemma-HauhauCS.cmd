@@ -21,6 +21,8 @@ set "LLAMA_EXE="
 if defined LLAMA_SERVER_EXE if exist "%LLAMA_SERVER_EXE%" set "LLAMA_EXE=%LLAMA_SERVER_EXE%"
 if not defined LLAMA_EXE (
   for %%P in (
+    "D:\AI_TOOLS\llama.cpp\b9354-win-vulkan-x64\llama-server.exe"
+    "C:\Users\info\AppData\Local\Microsoft\WinGet\Packages\ggml.llamacpp_Microsoft.Winget.Source_8wekyb3d8bbwe\llama-server.exe"
     "D:\llama.cpp\build\bin\Release\llama-server.exe"
     "D:\llama.cpp\build\bin\llama-server.exe"
     "C:\llama.cpp\build\bin\Release\llama-server.exe"
