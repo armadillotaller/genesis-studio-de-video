@@ -14,6 +14,7 @@ import {
     Video,
     Wand2,
 } from "lucide-react";
+import DirectorEngineSelector from "./DirectorEngineSelector";
 import "./director-lovable.css";
 
 const DIRECTOR_HERO_ART = "/examples/example_director.jpg";
@@ -86,6 +87,7 @@ export default function NarrativePromptDirectorPanel({
             .get("/characters")
             .then((r) => setCharacters(Array.isArray(r.data) ? r.data : []))
             .catch(() => setCharacters([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- carga inicial única
     }, []);
 
     useEffect(() => {
@@ -278,6 +280,13 @@ export default function NarrativePromptDirectorPanel({
                     </div>
                 </div>
             </section>
+
+            <DirectorEngineSelector
+                onEngineChanged={() => {
+                    reloadStatus();
+                    refreshEngineHealth();
+                }}
+            />
 
             {status && (
                 <div

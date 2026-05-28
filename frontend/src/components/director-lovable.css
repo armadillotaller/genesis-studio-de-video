@@ -489,7 +489,131 @@
     cursor: not-allowed;
 }
 
+/* ── Motor Director (Ollama / llama-server) ── */
+.cf-director-engine {
+    border-radius: 16px;
+    border: 1px solid hsl(var(--lov-border) / 0.5);
+    background: hsl(var(--lov-panel) / 0.65);
+    padding: 1rem 1.1rem;
+}
+
+.cf-director-engine--compact {
+    padding: 0.85rem;
+}
+
+.cf-director-engine__head {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+    margin-bottom: 0.5rem;
+}
+
+.cf-director-engine__hint {
+    font-size: 12px;
+    line-height: 1.5;
+    color: hsl(var(--lov-muted));
+    margin: 0 0 0.75rem;
+}
+
+.cf-director-engine__grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.65rem;
+}
+
+.cf-director-engine__card {
+    text-align: left;
+    padding: 0.75rem;
+    border-radius: 12px;
+    border: 1px solid hsl(var(--lov-border) / 0.55);
+    background: hsl(var(--lov-bg) / 0.4);
+    cursor: pointer;
+    font-family: inherit;
+    color: inherit;
+}
+
+.cf-director-engine__card--active {
+    border-color: hsl(var(--lov-accent) / 0.55);
+    background: hsl(var(--lov-accent) / 0.08);
+}
+
+.cf-director-engine__card-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: hsl(var(--lov-text));
+    margin-bottom: 0.35rem;
+}
+
+.cf-director-engine__pill {
+    display: inline-block;
+    font-size: 10.5px;
+    padding: 0.15rem 0.45rem;
+    border-radius: 6px;
+}
+
+.cf-director-engine__pill--ok {
+    background: hsl(142 40% 22% / 0.35);
+    color: hsl(142 55% 72%);
+}
+
+.cf-director-engine__pill--warn {
+    background: hsl(38 50% 22% / 0.35);
+    color: hsl(38 70% 68%);
+}
+
+.cf-director-engine__path {
+    margin-top: 0.35rem;
+    font-size: 9.5px;
+    color: hsl(var(--lov-muted));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.cf-director-engine__checks {
+    margin: 0.75rem 0 0;
+    padding-left: 1.1rem;
+    font-size: 11px;
+    color: hsl(var(--lov-muted));
+    line-height: 1.55;
+}
+
+.cf-director-engine__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.65rem;
+}
+
+.cf-director-engine__doclink {
+    text-decoration: none;
+}
+
+.cf-director-engine__doc,
+.cf-director-engine__msg {
+    font-size: 11px;
+    color: hsl(var(--lov-muted));
+    margin: 0.5rem 0 0;
+    line-height: 1.45;
+}
+
+.cf-director-engine__msg--save {
+    color: hsl(var(--lov-accent));
+}
+
 @media (max-width: 960px) {
+    .cf-director-engine__grid {
+        grid-template-columns: 1fr;
+    }
+
     .cf-director-hero__inner {
         grid-template-columns: 1fr;
     }

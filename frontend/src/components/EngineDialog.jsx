@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import DirectorEngineSelector from "./DirectorEngineSelector";
 import { X, Cpu, Cloud, Sparkles, CheckCircle2, AlertCircle } from "lucide-react";
 
 const MODES = [
@@ -205,6 +206,15 @@ export default function EngineDialog({ open, onClose, onSaved }) {
                             </p>
                         </div>
                     )}
+
+                    <div
+                        className="p-4 rounded-xl"
+                        style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
+                        data-testid="engine-dialog-director"
+                    >
+                        <div className="label mb-2">Motor Director (texto / prompts)</div>
+                        <DirectorEngineSelector compact />
+                    </div>
 
                     {status && (
                         <div

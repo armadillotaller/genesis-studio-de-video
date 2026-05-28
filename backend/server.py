@@ -25,6 +25,10 @@ from starlette.middleware.cors import CORSMiddleware
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env", override=True)
 
+import narrative_prompt_engine as _npe_bootstrap
+
+_npe_bootstrap.apply_persisted_engine_mode()
+
 import camera_angle_engine
 import character_pipeline
 import engines
@@ -2005,7 +2009,37 @@ async def _merge_character_subject_urls(character_id: Optional[str], subject: li
 
 @api.get("/narrative-prompt/status")
 async def narrative_prompt_status():
-    return narrative_prompt_engine.get_status()
+    st = narrative_prompt_engine.get_status()
+    rt = await narrative_prompt_engine.get_runtimes_status()
+    return {**st, **{k: rt[k] for k in (
+        "selected_engine",
+        "ollama_available",
+        "llama_server_exe_found",
+        "llama_server_exe_path",
+        "llama_server_running",
+        "llama_server_available",
+        "gguf_model_found",
+        "mmproj_found",
+        "message",
+    ) if k in rt}}
+
+
+@api.get("/narrative-prompt/runtimes")
+async def narrative_prompt_runtimes(deep_scan: bool = False):
+    """Detección Ollama, llama-server.exe, GGUF y servicio :8080."""
+    return await narrative_prompt_engine.get_runtimes_status(deep_scan=deep_scan)
+
+
+class NarrativeEngineBody(BaseModel):
+    engine_mode: Literal["ollama", "llama_server"]
+
+
+@api.post("/narrative-prompt/engine")
+async def narrative_prompt_set_engine(body: NarrativeEngineBody):
+    try:
+        return narrative_prompt_engine.set_engine_mode(body.engine_mode)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
 
 
 @api.get("/narrative-prompt/presets")
@@ -2015,7 +2049,16 @@ async def narrative_prompt_presets():
 
 @api.get("/narrative-prompt/llama-health")
 async def narrative_prompt_llama_health():
-    return await narrative_prompt_engine.probe_llama_server()
+    probe = await narrative_prompt_engine.probe_llama_server()
+    rt = await narrative_prompt_engine.get_runtimes_status()
+    return {**probe, **{k: rt[k] for k in (
+        "llama_server_exe_found",
+        "llama_server_exe_path",
+        "gguf_model_found",
+        "mmproj_found",
+        "llama_server_running",
+        "message",
+    ) if k in rt}}
 
 
 @api.post("/narrative-prompt/generate")

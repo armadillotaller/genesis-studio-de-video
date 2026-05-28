@@ -18,6 +18,7 @@ import json
 import logging
 import mimetypes
 import os
+import shutil
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -49,6 +50,29 @@ if not OUTPUT_DIR.is_absolute():
         rel = Path(*parts[1:]) if len(parts) > 1 else Path("data") / "narrative_outputs"
     OUTPUT_DIR = (ROOT / rel).resolve()
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+ENGINE_CONFIG_PATH = ROOT / "data" / "narrative_engine_config.json"
+GGUF_MAIN_DEFAULT = Path(
+    os.environ.get("NARRATIVE_GGUF_MAIN_PATH")
+    or r"D:\AI_MODELS\HauhauCS\Gemma4E4B-Aggressive\Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q5_K_P.gguf"
+)
+GGUF_MMPROJ_DEFAULT = Path(
+    os.environ.get("NARRATIVE_GGUF_MMPROJ_PATH")
+    or r"D:\AI_MODELS\HauhauCS\Gemma4E4B-Aggressive\mmproj-Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-f16.gguf"
+)
+LLAMA_SERVER_SEARCH_PATHS: tuple[str, ...] = (
+    os.environ.get("LLAMA_SERVER_EXE", "").strip(),
+    r"D:\AI_TOOLS\llama.cpp\llama-server.exe",
+    r"D:\AI_TOOLS\llama.cpp\b9354-win-vulkan-x64\llama-server.exe",
+    r"D:\ARMADILLO VIDEO STUDIO\tools\llama.cpp\llama-server.exe",
+    r"D:\ARMADILLO VIDEO STUDIO\genesis-studio-de-video\tools\llama.cpp\llama-server.exe",
+    r"D:\llama.cpp\build\bin\Release\llama-server.exe",
+    r"D:\llama.cpp\build\bin\llama-server.exe",
+    r"C:\llama.cpp\build\bin\Release\llama-server.exe",
+    r"C:\Users\info\AppData\Local\Microsoft\WinGet\Packages\ggml.llamacpp_Microsoft.Winget.Source_8wekyb3d8bbwe\llama-server.exe",
+)
+DIRECTOR_DOCS_REL = "docs/GENESIS_DIRECTOR_LLAMA_LAUNCH.md"
+INSTALL_DOC_URL = "https://github.com/ggml-org/llama.cpp/releases"
 
 DirectorKind = Literal["generate", "scene", "series", "image_prompt", "video_prompt"]
 
@@ -83,15 +107,187 @@ def _assert_localhost_http(url: str, label: str) -> str:
 
 
 def _ensure_mode() -> str:
-    m = ENGINE_MODE
+    m = (os.environ.get("NARRATIVE_PROMPT_ENGINE_MODE") or ENGINE_MODE or "mock").strip().lower()
     if m not in ("mock", "ollama", "llama_server", "openai_compatible", "custom_endpoint"):
         return "mock"
     return m
 
 
-def get_status() -> dict[str, Any]:
+def apply_persisted_engine_mode() -> None:
+    """Carga modo Director guardado por la UI (JSON en data/)."""
+    global ENGINE_MODE
+    if not ENGINE_CONFIG_PATH.is_file():
+        return
+    try:
+        data = json.loads(ENGINE_CONFIG_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        logger.warning("narrative_engine_config.json ilegible")
+        return
+    mode = (data.get("engine_mode") or "").strip().lower()
+    if mode in ("ollama", "llama_server", "mock"):
+        os.environ["NARRATIVE_PROMPT_ENGINE_MODE"] = mode
+        ENGINE_MODE = mode
+
+
+def set_engine_mode(mode: str) -> dict[str, Any]:
+    """Persiste y activa ollama | llama_server (sin reiniciar uvicorn)."""
+    global ENGINE_MODE
+    m = (mode or "").strip().lower()
+    if m not in ("ollama", "llama_server"):
+        raise ValueError("engine_mode debe ser «ollama» o «llama_server»")
+    os.environ["NARRATIVE_PROMPT_ENGINE_MODE"] = m
+    ENGINE_MODE = m
+    ENGINE_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    ENGINE_CONFIG_PATH.write_text(
+        json.dumps({"engine_mode": m, "updated_at": datetime.now(timezone.utc).isoformat()}, indent=2),
+        encoding="utf-8",
+    )
+    return {"engine_mode": m, "message": f"Motor Director activo: {m}. Reinicia llama-server u Ollama según corresponda."}
+
+
+def find_llama_server_exe(*, deep_scan: bool = False) -> str | None:
+    seen: set[str] = set()
+    for raw in LLAMA_SERVER_SEARCH_PATHS:
+        p = Path(raw).expanduser()
+        if not str(p).strip():
+            continue
+        if p.is_file() and p.name.lower() == "llama-server.exe":
+            return str(p.resolve())
+        if p.is_dir():
+            for child in p.rglob("llama-server.exe"):
+                key = str(child.resolve()).lower()
+                if key not in seen:
+                    seen.add(key)
+                    return str(child.resolve())
+    which = shutil.which("llama-server")
+    if which:
+        return str(Path(which).resolve())
+    if deep_scan:
+        for root in ("C:\\", "D:\\", "E:\\", "F:\\"):
+            base = Path(root)
+            if not base.exists():
+                continue
+            try:
+                for child in base.rglob("llama-server.exe"):
+                    return str(child.resolve())
+            except (OSError, PermissionError):
+                continue
+    return None
+
+
+def _gguf_status() -> dict[str, Any]:
+    main_p = GGUF_MAIN_DEFAULT
+    mm_p = GGUF_MMPROJ_DEFAULT
     return {
+        "gguf_main_path": str(main_p),
+        "gguf_mmproj_path": str(mm_p),
+        "gguf_model_found": main_p.is_file(),
+        "mmproj_found": mm_p.is_file(),
+    }
+
+
+async def probe_ollama_available() -> dict[str, Any]:
+    url = f"{NARRATIVE_BASE}/api/tags"
+    out: dict[str, Any] = {"url": NARRATIVE_BASE, "available": False}
+    try:
+        async with httpx.AsyncClient(timeout=4.0) as cli:
+            r = await cli.get(url)
+        out["available"] = r.status_code < 400
+        out["http_status"] = r.status_code
+        if out["available"]:
+            try:
+                data = r.json()
+                models = data.get("models") if isinstance(data, dict) else None
+                if isinstance(models, list):
+                    out["models_reported"] = len(models)
+            except Exception:
+                pass
+    except Exception as e:
+        out["message"] = str(e)[:300]
+    return out
+
+
+async def get_runtimes_status(*, deep_scan: bool = False) -> dict[str, Any]:
+    """Estado Ollama, llama-server.exe, GGUF y servicio :8080."""
+    ollama = await probe_ollama_available()
+    exe = find_llama_server_exe(deep_scan=deep_scan)
+    gguf = _gguf_status()
+    llama_svc = await probe_llama_server()
+    llama_running = bool(llama_svc.get("ok"))
+    mode = _ensure_mode()
+    msg_parts: list[str] = []
+    if mode == "ollama":
+        if ollama.get("available"):
+            msg_parts.append("Ollama conectado.")
+        else:
+            msg_parts.append("Ollama no responde — ejecuta «ollama serve».")
+    elif mode == "llama_server":
+        if not exe:
+            msg_parts.append("llama-server.exe no instalado (ver documentación).")
+        elif not gguf["gguf_model_found"] or not gguf["mmproj_found"]:
+            msg_parts.append("Faltan archivos GGUF o mmproj en la ruta HauhauCS.")
+        elif not llama_running:
+            msg_parts.append(
+                "llama-server no está arrancado en :8080 — ejecuta Iniciar-llama-server-Gemma-HauhauCS.cmd"
+            )
+        else:
+            msg_parts.append("llama-server listo en :8080.")
+    return {
+        "selected_engine": mode,
+        "ollama_available": bool(ollama.get("available")),
+        "ollama_url": ollama.get("url"),
+        "llama_server_exe_found": bool(exe),
+        "llama_server_exe_path": exe,
+        "llama_server_running": llama_running,
+        "llama_server_available": bool(exe) and llama_running,
+        "gguf_model_found": gguf["gguf_model_found"],
+        "mmproj_found": gguf["mmproj_found"],
+        "gguf_main_path": gguf["gguf_main_path"],
+        "gguf_mmproj_path": gguf["gguf_mmproj_path"],
+        "llama_server_url": LLAMA_SERVER_BASE,
+        "llama_health": llama_svc,
+        "ollama_probe": ollama,
+        "message": " ".join(msg_parts) or "Selecciona motor en el panel Director.",
+        "docs_path": DIRECTOR_DOCS_REL,
+        "install_release_url": INSTALL_DOC_URL,
+        "engine_modes_selectable": [
+            {"id": "ollama", "label": "Ollama (recomendado)", "hint": "Descarga y gestiona modelos automáticamente."},
+            {
+                "id": "llama_server",
+                "label": "llama-server GGUF (avanzado)",
+                "hint": "Ejecuta GGUF locales; no descarga modelos.",
+            },
+        ],
+    }
+
+
+def _llama_server_user_message(runtimes: dict[str, Any] | None = None) -> str:
+    rt = runtimes or {}
+    if not rt.get("llama_server_exe_found"):
+        return (
+            "llama-server no está instalado en este equipo. "
+            f"Instala llama.cpp (p. ej. winget install ggml.llamacpp) o descarga un release Windows: {INSTALL_DOC_URL}. "
+            f"Guía: {DIRECTOR_DOCS_REL}. Mientras tanto, usa Ollama en el selector de motor."
+        )
+    if not rt.get("gguf_model_found") or not rt.get("mmproj_found"):
+        return (
+            "Faltan los archivos GGUF HauhauCS (modelo principal y mmproj). "
+            f"Colócalos en: {GGUF_MAIN_DEFAULT.parent}. "
+            "O cambia a Ollama en el selector de motor."
+        )
+    if not rt.get("llama_server_running"):
+        return (
+            "llama-server no está arrancado o no responde en "
+            f"{LLAMA_SERVER_BASE}. Ejecuta Iniciar-llama-server-Gemma-HauhauCS.cmd en la raíz del proyecto "
+            "y espera a que cargue el modelo (~30 s). O usa Ollama en el selector."
+        )
+    return "llama-server no disponible."
+
+
+def get_status() -> dict[str, Any]:
+    base = {
         "engine_mode": _ensure_mode(),
+        "selected_engine": _ensure_mode(),
         "default_model": DEFAULT_MODEL,
         "base_url": NARRATIVE_BASE,
         "llama_server_url": LLAMA_SERVER_BASE,
@@ -103,20 +299,27 @@ def get_status() -> dict[str, Any]:
         "gguf_bundle": {
             "main": "Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q5_K_P.gguf",
             "mmproj": "mmproj-Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-f16.gguf",
-            "recommended_install_dir_windows": r"D:\AI_MODELS\HauhauCS\Gemma4E4B-Aggressive",
+            "recommended_install_dir_windows": str(GGUF_MAIN_DEFAULT.parent),
             "note": "Solo estos dos archivos (no Q8/Q6 ni otras variantes). mmproj obligatorio para visión. HauhauCS Gemma-4 E4B: llama-server, no Ollama.",
         },
         "note": "Este motor no llama a FLUX/Comfy/fal: solo produce texto y briefings.",
         "llama_health_path": "/api/narrative-prompt/llama-health",
+        "runtimes_path": "/api/narrative-prompt/runtimes",
+        "engine_config_path": "/api/narrative-prompt/engine",
+        "docs_path": DIRECTOR_DOCS_REL,
     }
+    base.update(_gguf_status())
+    base["llama_server_exe_path"] = find_llama_server_exe(deep_scan=False)
+    base["llama_server_exe_found"] = bool(base["llama_server_exe_path"])
+    return base
 
 
 def list_presets() -> dict[str, Any]:
     return {
         "engine_modes": [
             {"id": "mock", "label": "Mock (sin red)"},
-            {"id": "llama_server", "label": "llama.cpp llama-server (HauhauCS Gemma-4 E4B: GGUF Q5_K_P + mmproj f16)"},
-            {"id": "ollama", "label": "Ollama local (no usar para HauhauCS Gemma-4 E4B Aggressive)"},
+            {"id": "ollama", "label": "Ollama local (recomendado — descarga modelos)"},
+            {"id": "llama_server", "label": "llama-server GGUF (avanzado — HauhauCS Gemma-4 E4B)"},
             {"id": "openai_compatible", "label": "Otro endpoint OpenAI (pendiente)"},
             {"id": "custom_endpoint", "label": "HTTP personalizado (pendiente)"},
         ],
@@ -397,6 +600,16 @@ async def run_director(
         return out
 
     if mode == "llama_server":
+        rt = await get_runtimes_status()
+        if not rt.get("llama_server_running"):
+            mid_ls = (model or "").strip() or LLAMA_SERVER_MODEL
+            return {
+                "status": "error",
+                "engine_mode": "llama_server",
+                "model_used": mid_ls,
+                "message": _llama_server_user_message(rt),
+                "runtimes": rt,
+            }
         user_content = _user_block(
             instruction,
             subject=subject_image_urls,
@@ -416,11 +629,13 @@ async def run_director(
         except Exception as e:
             logger.exception("narrative_prompt_engine llama_server")
             err = (str(e) or repr(e) or type(e).__name__).strip()
+            if "timeout" in err.lower() or "Timeout" in type(e).__name__:
+                err = f"{err} — la inferencia tardó más de {int(TIMEOUT_SEC)} s; sube NARRATIVE_PROMPT_TIMEOUT_MS en backend/.env."
             return {
                 "status": "error",
                 "engine_mode": "llama_server",
                 "model_used": mid_ls,
-                "message": err[:2000],
+                "message": err[:2000] or _llama_server_user_message(rt),
             }
         out = {
             "status": "ok",
@@ -540,7 +755,16 @@ async def run_generate(
         return out
 
     if mode == "llama_server":
+        rt = await get_runtimes_status()
         mid_ls = (model or "").strip() or LLAMA_SERVER_MODEL
+        if not rt.get("llama_server_running"):
+            return {
+                "status": "error",
+                "engine_mode": "llama_server",
+                "model_used": mid_ls,
+                "message": _llama_server_user_message(rt),
+                "runtimes": rt,
+            }
         data_uris = static_urls_to_data_uris(ref_flat, static_root)
         omsgs = _openai_messages_with_vision(base_msgs, data_uris)
         try:
@@ -548,7 +772,12 @@ async def run_generate(
         except Exception as e:
             logger.exception("narrative generate llama_server")
             err = (str(e) or repr(e) or type(e).__name__).strip()
-            return {"status": "error", "engine_mode": "llama_server", "model_used": mid_ls, "message": err[:2000]}
+            return {
+                "status": "error",
+                "engine_mode": "llama_server",
+                "model_used": mid_ls,
+                "message": err[:2000] or _llama_server_user_message(rt),
+            }
         out = {"status": "ok", "engine_mode": "llama_server", "model_used": mid_ls, "text": text, "kind": "generate"}
         out["output_file"] = _save_record(
             "generate",
