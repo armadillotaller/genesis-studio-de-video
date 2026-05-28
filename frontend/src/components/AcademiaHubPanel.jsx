@@ -74,6 +74,27 @@ const FLOW_CARDS = [
     },
 ];
 
+const WORKFLOW_CASES = [
+    {
+        id: "editorial-foto",
+        title: "Retrato editorial",
+        steps: ["Director: brief + planos", "Crear Fotografía con referencias", "Upscale si hace falta", "Export Studio"],
+        views: ["narrative_prompt", "foto", "upscale", "export_studio"],
+    },
+    {
+        id: "spot-i2v",
+        title: "Spot I2V corto",
+        steps: ["FLUX o Foto para keyframe", "Imagen → Vídeo", "Extender si necesitas más duración", "Historial"],
+        views: ["img_gen", "i2v", "extend", "gallery"],
+    },
+    {
+        id: "personaje-lora",
+        title: "Personaje + LoRA",
+        steps: ["Personajes: ficha y refs", "Entrenar LoRA", "Marketplace si falta adaptador", "Foto con LoRA"],
+        views: ["characters", "training", "marketplace", "foto"],
+    },
+];
+
 const BEST_PRACTICES = [
     "Empieza con un prompt claro y una referencia visual antes de subir complejidad.",
     "Guarda prompts que funcionen desde el Historial — son tu receta reutilizable.",
@@ -126,6 +147,35 @@ export default function AcademiaHubPanel({ onNavigate }) {
                 <div className="cf-academia-grid">
                     {FLOW_CARDS.map(card => (
                         <AcademiaCard key={card.id} card={card} onNavigate={onNavigate} />
+                    ))}
+                </div>
+            </section>
+
+            <section data-testid="academia-workflow-cases">
+                <h2 className="cf-academia-section__title">Casos resueltos (paso a paso)</h2>
+                <div className="cf-academia-grid">
+                    {WORKFLOW_CASES.map(wf => (
+                        <div key={wf.id} className="cf-academia-card" style={{ cursor: "default", textAlign: "left" }}>
+                            <span className="cf-academia-card__title">{wf.title}</span>
+                            <ol className="text-xs mt-2" style={{ color: "hsl(var(--lov-muted))", paddingLeft: "1.1rem" }}>
+                                {wf.steps.map((s, i) => (
+                                    <li key={i}>{s}</li>
+                                ))}
+                            </ol>
+                            <div className="flex flex-wrap gap-1 mt-2">
+                                {wf.views.map(vid => (
+                                    <button
+                                        key={vid}
+                                        type="button"
+                                        className="text-[10px] px-2 py-0.5 rounded"
+                                        style={{ border: "1px solid hsl(var(--lov-border) / 0.5)", color: "hsl(var(--lov-accent))" }}
+                                        onClick={() => onNavigate?.(vid)}
+                                    >
+                                        Abrir {vid}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
                     ))}
                 </div>
             </section>

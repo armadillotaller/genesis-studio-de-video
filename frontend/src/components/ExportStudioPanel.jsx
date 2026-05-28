@@ -12,11 +12,16 @@ import {
 import "./export-lovable.css";
 
 const PRO_ACTIONS = [
-    { id: "zip", label: "ZIP selección", icon: Archive },
-    { id: "psd", label: "PSD", icon: FileImage },
-    { id: "lut", label: "LUT DaVinci", icon: Layers },
-    { id: "client", label: "Paquete cliente", icon: Package },
-    { id: "meta", label: "Metadatos avanzados", icon: ScrollText },
+    { id: "json", label: "JSON metadatos", icon: ScrollText, real: true, hint: "Copiar JSON por job (botón Metadatos)" },
+    { id: "paths", label: "Rutas de archivo", icon: ExternalLink, real: true, hint: "Abrir / descargar asset" },
+    { id: "zip", label: "ZIP selección", icon: Archive, real: false },
+    { id: "lightroom", label: "Lightroom", icon: FileImage, real: false },
+    { id: "captureone", label: "Capture One", icon: FileImage, real: false },
+    { id: "davinci", label: "DaVinci Resolve", icon: Layers, real: false },
+    { id: "psd", label: "PSD capas", icon: FileImage, real: false },
+    { id: "tiff16", label: "TIFF 16-bit", icon: FileImage, real: false },
+    { id: "icc", label: "Perfil ICC", icon: Layers, real: false },
+    { id: "fineart", label: "Fine Art Print", icon: Package, real: false },
 ];
 
 function isCompletedJob(job) {
@@ -115,17 +120,18 @@ export default function ExportStudioPanel({ jobs = [], onCopyPrompt }) {
                 </p>
             </section>
 
-            <div className="cf-export-pro" data-testid="export-pro-disabled">
-                <span className="cf-export-pro__label">Formatos profesionales · próximamente</span>
-                {PRO_ACTIONS.map(({ id, label, icon: Icon }) => (
+            <div className="cf-export-pro" data-testid="export-pro-presets">
+                <span className="cf-export-pro__label">Presets de entrega</span>
+                {PRO_ACTIONS.map(({ id, label, icon: Icon, real, hint }) => (
                     <button
                         key={id}
                         type="button"
                         className="cf-export-pro__btn"
-                        disabled
-                        title="Paquetes profesionales próximamente"
+                        disabled={!real}
+                        title={hint || (real ? "Disponible en la lista inferior" : "Preview — no exporta a este formato aún")}
                     >
                         <Icon size={12} /> {label}
+                        {!real && <span className="text-[9px] opacity-70"> · Preview</span>}
                     </button>
                 ))}
             </div>

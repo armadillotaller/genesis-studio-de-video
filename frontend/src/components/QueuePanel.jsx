@@ -62,6 +62,22 @@ function formatJobDate(iso) {
     }
 }
 
+function jobDurationLabel(job) {
+    const start = job.created_at || job.started_at;
+    const end = job.completed_at || job.updated_at;
+    if (!start || !end) return "";
+    try {
+        const ms = new Date(end) - new Date(start);
+        if (!Number.isFinite(ms) || ms < 0) return "";
+        const sec = Math.round(ms / 1000);
+        if (sec < 60) return `${sec}s`;
+        const min = Math.floor(sec / 60);
+        return `${min}m ${sec % 60}s`;
+    } catch {
+        return "";
+    }
+}
+
 function statusLabel(status) {
     const s = normalizeStatus(status);
     if (isRunningStatus(status)) return s === "queued" ? "En cola" : "En curso";
@@ -277,7 +293,11 @@ export default function QueuePanel({ onNavigate, onOpenJob, onRefreshParent, onC
                                         {typeLabel(job.type)}
                                         {" · "}
                                         {formatJobDate(job.created_at)}
+                                        {jobDurationLabel(job) ? ` · ${jobDurationLabel(job)}` : ""}
                                         {job.engine ? ` · ${job.engine}` : ""}
+                                        {(job.error || job.message) && isFailedStatus(job.status)
+                                            ? ` · ${(job.error || job.message).slice(0, 80)}`
+                                            : ""}
                                         {jobContinuitySuffix(job) ? ` · ${jobContinuitySuffix(job)}` : ""}
                                     </p>
                                     {job.prompt && (

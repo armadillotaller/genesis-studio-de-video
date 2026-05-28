@@ -11,6 +11,13 @@ const SOURCES = [
     { id: "huggingface", label: "HuggingFace", color: "#facc15" },
 ];
 
+const BROWSE_HINTS = [
+    { id: "lora", label: "LoRAs", q: "portrait lora" },
+    { id: "lut", label: "LUT / color", q: "film lut" },
+    { id: "style", label: "Estilos", q: "editorial style" },
+    { id: "char", label: "Personaje", q: "character consistent" },
+];
+
 function formatNum(n) {
     if (!n) return "0";
     if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
@@ -219,6 +226,24 @@ export default function LoraMarketplace({ mode = "modal", onClose }) {
                     </button>
                 )}
             </div>
+
+            {isPage && (
+                <div className="flex flex-wrap gap-2 mb-3" data-testid="marketplace-category-hints">
+                    <span className="text-xs" style={{ color: "var(--text-muted)", alignSelf: "center" }}>Explorar:</span>
+                    {BROWSE_HINTS.map(h => (
+                        <button
+                            key={h.id}
+                            type="button"
+                            className="text-xs px-2 py-1 rounded"
+                            style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
+                            onClick={() => { setQuery(h.q); searchParamsRef.current = { ...searchParamsRef.current, query: h.q }; doSearch(1); }}
+                        >
+                            {h.label}
+                        </button>
+                    ))}
+                    <span className="text-xs opacity-60" style={{ alignSelf: "center" }}>Sin compra/venta integrada</span>
+                </div>
+            )}
 
             <div className="cf-marketplace-panel__toolbar">
                 <div className="relative flex-1">
