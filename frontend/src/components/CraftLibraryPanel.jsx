@@ -1,0 +1,116 @@
+import { useCallback, useEffect, useState } from "react";
+import { BookOpen, FolderOpen, Plus, Sparkles, Store, Trash2 } from "lucide-react";
+import {
+    CRAFT_CATEGORIES,
+    addCraftItem,
+    loadCraftLibrary,
+    removeCraftItem,
+} from "../lib/craftLibraryStore";
+import "./projects-lovable.css";
+
+export default function CraftLibraryPanel({ onNavigate }) {
+    const [lib, setLib] = useState(() => loadCraftLibrary());
+    const [cat, setCat] = useState("loras");
+    const [name, setName] = useState("");
+    const [note, setNote] = useState("");
+
+    const refresh = useCallback(() => setLib(loadCraftLibrary()), []);
+
+    useEffect(() => {
+        refresh();
+    }, [refresh]);
+
+    function handleAdd(e) {
+        e.preventDefault();
+        addCraftItem(cat, { name, note });
+        setName("");
+        setNote("");
+        refresh();
+    }
+
+    const items = lib[cat] || [];
+
+    return (
+        <div className="cf-projects-lov" data-testid="page-craft-library">
+            <section className="cf-projects-hero">
+                <p className="cf-projects-hero__eyebrow">Biblioteca · Oficio</p>
+                <h1 className="cf-projects-hero__title">Inventario de craft</h1>
+                <p className="cf-projects-hero__sub">
+                    Registra LoRAs, LUTs, lentes, película, papeles y recetas de luz que uses en producción.
+                    Inventario local — enlaza con Marketplace y Activos para lo que ya está en disco.
+                </p>
+            </section>
+
+            <div className="cf-projects-links" style={{ flexWrap: "wrap" }}>
+                {CRAFT_CATEGORIES.map(c => (
+                    <button
+                        key={c.id}
+                        type="button"
+                        className="cf-projects-link"
+                        data-active={cat === c.id ? true : undefined}
+                        onClick={() => setCat(c.id)}
+                    >
+                        {c.label}
+                    </button>
+                ))}
+            </div>
+
+            <div className="cf-projects-layout">
+                <div className="cf-projects-panel">
+                    <h3 className="cf-projects-panel__title">
+                        Añadir · {CRAFT_CATEGORIES.find(c => c.id === cat)?.label}
+                    </h3>
+                    <p className="text-xs mb-2" style={{ color: "hsl(var(--lov-muted))" }}>
+                        {CRAFT_CATEGORIES.find(c => c.id === cat)?.hint}
+                    </p>
+                    <form onSubmit={handleAdd}>
+                        <div className="cf-projects-field">
+                            <label>Nombre</label>
+                            <input value={name} onChange={e => setName(e.target.value)} placeholder="Ej. Kodak 2383 LUT" />
+                        </div>
+                        <div className="cf-projects-field">
+                            <label>Nota</label>
+                            <input value={note} onChange={e => setNote(e.target.value)} placeholder="Ruta, trigger, uso…" />
+                        </div>
+                        <button type="submit" className="cf-projects-btn-primary">
+                            <Plus size={12} /> Añadir
+                        </button>
+                    </form>
+                </div>
+                <div className="cf-projects-panel">
+                    <h3 className="cf-projects-panel__title">Inventario ({items.length})</h3>
+                    {items.length === 0 ? (
+                        <p className="cf-projects-empty">Vacío en esta categoría.</p>
+                    ) : (
+                        items.map(item => (
+                            <div key={item.id} className="cf-projects-item" style={{ marginBottom: "0.35rem" }}>
+                                <div>
+                                    <div className="cf-projects-item__name">{item.name}</div>
+                                    {item.note && <div className="cf-projects-item__meta">{item.note}</div>}
+                                </div>
+                                <button type="button" className="cf-projects-item__delete" onClick={() => { removeCraftItem(cat, item.id); refresh(); }}>
+                                    <Trash2 size={12} />
+                                </button>
+                            </div>
+                        ))
+                    )}
+                </div>
+            </div>
+
+            <div className="cf-projects-links">
+                <button type="button" className="cf-projects-link" onClick={() => onNavigate?.("marketplace")}>
+                    <Store size={12} /> Marketplace LoRAs
+                </button>
+                <button type="button" className="cf-projects-link" onClick={() => onNavigate?.("assets")}>
+                    <FolderOpen size={12} /> Activos
+                </button>
+                <button type="button" className="cf-projects-link" onClick={() => onNavigate?.("personalizador")}>
+                    <Sparkles size={12} /> Personalizador
+                </button>
+                <button type="button" className="cf-projects-link" onClick={() => onNavigate?.("books")}>
+                    <BookOpen size={12} /> Libros
+                </button>
+            </div>
+        </div>
+    );
+}
