@@ -7,7 +7,9 @@ import {
     jobContinuitySuffix,
     matchesContinuityFilter,
 } from "../lib/jobDisplay";
-import { Download, Trash2, Copy, Play, Search, Grid3x3, List } from "lucide-react";
+import { Download, Trash2, Copy, Play, Search, Grid3x3, List, FolderOpen, Tag } from "lucide-react";
+import { getActiveProject } from "../lib/projectsStore";
+import { loadJobProjectMap } from "../lib/jobProjectStore";
 import "./gallery-lovable.css";
 
 const GALLERY_HERO_ART = "/assets/photo/photo/paint_oil_impressionism.jpg";
@@ -165,7 +167,9 @@ function GalleryGridLovable({ jobs, onDelete, onSelect, onCopyPrompt, selectedId
     const [search, setSearch] = useState("");
     const [typeFilter, setTypeFilter] = useState("all");
     const [continuityFilter, setContinuityFilter] = useState("all");
+    const [projectFilter, setProjectFilter] = useState(false);
     const [layout, setLayout] = useState("grid");
+    const activeProject = getActiveProject();
 
     const continuityProfiles = useMemo(
         () => collectContinuityProfilesFromJobs(jobs),
@@ -178,10 +182,15 @@ function GalleryGridLovable({ jobs, onDelete, onSelect, onCopyPrompt, selectedId
 
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
+        const jobMap = projectFilter && activeProject ? loadJobProjectMap() : null;
+        const projectIds = jobMap
+            ? Object.entries(jobMap).filter(([, pid]) => pid === activeProject.id).map(([jid]) => jid)
+            : null;
         return jobs.filter(j => {
             if (typeFilter === "foto" && j.type !== "flux_image") return false;
             if (typeFilter === "video" && j.type === "flux_image") return false;
             if (!matchesContinuityFilter(j, continuityFilter)) return false;
+            if (projectIds && !projectIds.includes(String(j.id))) return false;
             if (!q) return true;
             const c = j.params?.continuity;
             const contHay = c
@@ -190,7 +199,7 @@ function GalleryGridLovable({ jobs, onDelete, onSelect, onCopyPrompt, selectedId
             const hay = `${j.prompt || ""} ${j.type || ""} ${j.status || ""} ${contHay}`.toLowerCase();
             return hay.includes(q);
         });
-    }, [jobs, search, typeFilter, continuityFilter]);
+    }, [jobs, search, typeFilter, continuityFilter, projectFilter, activeProject]);
 
     return (
         <div className="cf-gallery-lov" data-testid="gallery-panel-lov">
@@ -211,6 +220,24 @@ function GalleryGridLovable({ jobs, onDelete, onSelect, onCopyPrompt, selectedId
                     </div>
                 </div>
             </section>
+
+            {activeProject && (
+                <div className="cf-gallery-toolbar" style={{ marginBottom: "0.35rem", flexWrap: "wrap" }}>
+                    <span className="text-xs" style={{ color: "hsl(142 55% 62%)", display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                        <FolderOpen size={12} aria-hidden />
+                        Proyecto activo: <strong>{activeProject.name}</strong>
+                    </span>
+                    <button
+                        type="button"
+                        className={`cf-gallery-filter${projectFilter ? " cf-gallery-filter--active" : ""}`}
+                        onClick={() => setProjectFilter(f => !f)}
+                        data-testid="gallery-project-filter"
+                    >
+                        <Tag size={11} className="inline mr-1" />
+                        {projectFilter ? "Ver todos" : "Solo este proyecto"}
+                    </button>
+                </div>
+            )}
 
             <div className="cf-gallery-toolbar">
                 <div className="cf-gallery-search">
