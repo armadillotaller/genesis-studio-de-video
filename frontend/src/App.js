@@ -19,6 +19,7 @@ import ExportStudioPanel from "./components/ExportStudioPanel";
 import AcademiaHubPanel from "./components/AcademiaHubPanel";
 import BooksHubPanel from "./components/BooksHubPanel";
 import ProjectsHubPanel from "./components/ProjectsHubPanel";
+import ActiveProjectBanner from "./components/ActiveProjectBanner";
 import StoryBiblePanel from "./components/StoryBiblePanel";
 import ReviewRoomPanel from "./components/ReviewRoomPanel";
 import CraftLibraryPanel from "./components/CraftLibraryPanel";
@@ -828,6 +829,7 @@ export default function App() {
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
                                 <div className="page page--tool">
+                                <ActiveProjectBanner />
                                 {view === "i2v" && (
                                     <Img2VidPanel
                                         onSubmit={p => submit("i2v", p)}
@@ -943,6 +945,7 @@ export default function App() {
                                     />
                                 )}
                                 <div className="studio-workspace-card">
+                                <ActiveProjectBanner />
                                 <CrearFotografiaPanel
                                     onSubmit={submitPhoto}
                                     submitting={submitting}
@@ -1078,6 +1081,7 @@ export default function App() {
                                         onCopy={copyContinuityGuide}
                                     />
                                 )}
+                                <ActiveProjectBanner />
                                 <NarrativePromptDirectorPanel
                                     onError={setApiError}
                                     onSendToImage={applyNarrativeToImage}

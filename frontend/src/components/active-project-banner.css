@@ -1,0 +1,22 @@
+.cf-active-project-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.75rem;
+    margin-bottom: 0.75rem;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.cf-active-project-banner--ok {
+    color: hsl(142 55% 62%);
+    background: hsl(142 40% 12% / 0.6);
+    border: 1px solid hsl(142 45% 35% / 0.5);
+}
+
+.cf-active-project-banner--warn {
+    color: hsl(38 90% 72%);
+    background: hsl(38 50% 12% / 0.5);
+    border: 1px solid hsl(38 60% 40% / 0.45);
+}
