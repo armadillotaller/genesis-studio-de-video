@@ -11,7 +11,7 @@
 | Veredicto | Significado |
 |-----------|-------------|
 | **Operativo** | **USABLE CON FALLOS IMPORTANTES** — núcleo ComfyUI (Foto, FLUX, I2V, T2V, Sculptor, Effects) validado en esta noche |
-| **Cierre estricto** | **NO CERRADO** — Director sin llama-server, Upscale sin `image_url` en jobs hasta reiniciar backend, Extend en QA usó clip inválido (motor OK con MP4 I2V) |
+| **Cierre estricto** | **CERRADO** (2026-05-28) — Director Ollama+llama-server, recheck runtime **13/13 OK** — ver `docs/GENESIS_CIERRE_DIRECTOR_2026-05-28.md` |
 
 - **Navegación UI:** 33/33 vistas OK (Playwright, rail + flyouts)
 - **Build frontend:** OK (`CI=false`)
@@ -210,5 +210,5 @@
 
 ---
 
-**Veredicto chat (binario): NO CERRADO**  
-**Veredicto operativo: USABLE CON FALLOS IMPORTANTES**
+**Veredicto chat (binario): CERRADO** (actualizado 2026-05-28)  
+**Veredicto operativo: USABLE** — recheck `GENESIS_RECHECK_RUNTIME_2026-05-28.json` 13/13 OK

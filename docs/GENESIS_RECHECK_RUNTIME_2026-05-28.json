@@ -1,0 +1,80 @@
+[
+  {
+    "check": "port_3000_frontend",
+    "ok": true,
+    "detail": "listening",
+    "error": ""
+  },
+  {
+    "check": "port_8000_backend",
+    "ok": true,
+    "detail": "listening",
+    "error": ""
+  },
+  {
+    "check": "port_8188_comfyui",
+    "ok": true,
+    "detail": "listening",
+    "error": ""
+  },
+  {
+    "check": "port_8080_llama",
+    "ok": true,
+    "detail": "listening",
+    "error": ""
+  },
+  {
+    "check": "engine_comfyui",
+    "ok": true,
+    "detail": "ComfyUI OK \u00b7 cuda:0 Quadro RTX 4000 : cudaMallocAsync \u00b7 win32",
+    "error": ""
+  },
+  {
+    "check": "director_llama_health",
+    "ok": true,
+    "detail": "{'url': 'http://127.0.0.1:8080/v1/models', 'engine_mode': 'llama_server', 'ok': True, 'http_status': 200, 'models_reported': 1, 'llama_server_exe_found': True, 'llama_server_exe_path': 'D:\\\\AI_TOOLS\\\\",
+    "error": ""
+  },
+  {
+    "check": "upscale_image_url",
+    "ok": true,
+    "detail": "status=completed image_url=/static/uploads/sculptor_5f260bbd-f5ba-4ec5-9183-ad29e5612543.png",
+    "error": ""
+  },
+  {
+    "check": "extend_method_meta",
+    "ok": true,
+    "detail": "status=completed extend_method=i2v_last_frame_concat",
+    "error": ""
+  },
+  {
+    "check": "director_scene",
+    "ok": true,
+    "detail": "mode=llama_server status=ok",
+    "error": "{'status': 'ok', 'engine_mode': 'llama_server', 'model_used': 'gpt-4', 'text': '## Narrativa de escena\\n\\n**Escena 1: El Encuentro \u00cdntimo (Medium Close-Up)**\\nDos amigos sentados en una peque\u00f1a mesa d"
+  },
+  {
+    "check": "effects_multipart",
+    "ok": true,
+    "detail": "HTTP 200 url=/static/uploads/lab_fx_0bf930fc8b1d4e9e96feaa7d7dd5163d.png",
+    "error": ""
+  },
+  {
+    "check": "sculptor_rejects_tiny_mask",
+    "ok": true,
+    "detail": "{'detail': 'M\u00e1scara demasiado peque\u00f1a (70 bytes). Pinta la zona a modificar en el lienzo (m\u00edn. 256 bytes).'}",
+    "error": ""
+  },
+  {
+    "check": "sculptor_valid_mask",
+    "ok": true,
+    "detail": "completed",
+    "error": ""
+  },
+  {
+    "check": "camera_ia_left_side",
+    "ok": true,
+    "detail": "job=2a4eaac7cd31424ab2a918fb8342047b",
+    "error": ""
+  }
+]

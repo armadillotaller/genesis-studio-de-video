@@ -41,6 +41,14 @@ Incluye: `:8080/v1/models`, llama-health, Director scene/image/video (llama_serv
 | 8080 | llama-server OK |
 | 11434 | Ollama OK |
 
+## Recheck runtime global (2026-05-28)
+
+`python backend/scripts/recheck_runtime_post_qa.py` → **13/13 OK**
+
+Incluye: upscale `image_url`, extend `i2v_last_frame_concat`, Director scene (llama_server), Effects multipart, Sculptor, Camera IA.
+
+Artefacto: `docs/GENESIS_RECHECK_RUNTIME_2026-05-28.json`
+
 ## Nota sobre QA nocturna anterior
 
 El informe `GENESIS_FULL_QA_REPORT_2026-05-27.md` quedó en **NO CERRADO** por Director sin llama-server. Ese bloque queda **superado** con los commits `00e5937`, `64a6aa9`, `2f3fec7`.

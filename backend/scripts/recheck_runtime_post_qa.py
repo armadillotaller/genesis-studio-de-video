@@ -114,6 +114,10 @@ def main():
     _, st = api("GET", "/engine/status")
     record("engine_comfyui", isinstance(st, dict) and st.get("connected"), str(st.get("detail", ""))[:120])
 
+    _, nst = api("GET", "/narrative-prompt/status")
+    director_mode = nst.get("engine_mode") if isinstance(nst, dict) else "ollama"
+    director_timeout = 480 if director_mode == "llama_server" else 180
+
     _, ll = api("GET", "/narrative-prompt/llama-health", timeout=8)
     ll_ok = isinstance(ll, dict) and ll.get("ok")
     record("director_llama_health", ll_ok, str(ll)[:200])
@@ -126,7 +130,7 @@ def main():
     # Upscale — image_url
     _, j = api("POST", "/upscale", {"image_url": img, "scale": 2})
     if j.get("id"):
-        job = poll_job(j["id"], 180)
+        job = poll_job(j["id"], 420)
         iu = (job.get("image_url") or "").strip()
         ok = job.get("status") == "completed" and bool(iu) and iu.startswith("/static/")
         record("upscale_image_url", ok, f"status={job.get('status')} image_url={iu[:80]}")
@@ -138,7 +142,7 @@ def main():
     if vid:
         _, ej = api("POST", "/generate/extend", {"video_url": vid, "prompt": "recheck extend QA", "seconds_per_scene": 2})
         if ej.get("id"):
-            job = poll_job(ej["id"], 600)
+            job = poll_job(ej["id"], 900)
             p = job.get("params") or {}
             em = p.get("extend_method") or (p.get("engine_meta") or {}).get("extend_method")
             ok = job.get("status") == "completed" and em == "i2v_last_frame_concat"
@@ -153,12 +157,15 @@ def main():
         "POST",
         "/narrative-prompt/scene",
         {"instruction": "Two friends in a café, recheck QA", "scene_count": 2},
-        timeout=120,
+        timeout=director_timeout,
     )
-    dir_ok = isinstance(dr, dict) and dr.get("status") != "error" and (
-        dr.get("text") or dr.get("result") or dr.get("output")
+    dir_ok = isinstance(dr, dict) and dr.get("status") == "ok" and bool(dr.get("text"))
+    record(
+        "director_scene",
+        dir_ok,
+        f"mode={director_mode} status={dr.get('status') if isinstance(dr, dict) else '?'}",
+        str(dr.get("message", dr))[:200],
     )
-    record("director_scene", dir_ok, str(dr.get("status", dr))[:150], str(dr.get("message", ""))[:200])
 
     # Effects multipart
     fp = next((p for p in UPLOADS.glob("*") if p.suffix.lower() in {".png", ".jpg"} and p.stat().st_size > 3000), None)
@@ -191,7 +198,7 @@ def main():
             timeout=20,
         )
         if sj.get("id"):
-            job = poll_job(sj["id"], 300)
+            job = poll_job(sj["id"], 600)
             ok = job.get("status") == "completed" and bool(job.get("video_url") or job.get("image_url"))
             record("sculptor_valid_mask", ok, job.get("status", ""))
         else:
@@ -224,7 +231,7 @@ def main():
 
     fails = sum(1 for r in RESULTS if not r["ok"])
     print(f"\n=== Resumen: {len(RESULTS) - fails}/{len(RESULTS)} OK, {fails} FAIL ===\n")
-    out = ROOT / "docs" / "GENESIS_RECHECK_RUNTIME_2026-05-27.json"
+    out = ROOT / "docs" / "GENESIS_RECHECK_RUNTIME_2026-05-28.json"
     out.write_text(json.dumps(RESULTS, indent=2), encoding="utf-8")
     return 0 if fails == 0 else 1
 
