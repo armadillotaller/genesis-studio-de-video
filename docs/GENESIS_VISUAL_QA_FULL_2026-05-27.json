@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-05-28T14:29:40.589Z",
+  "generated_at": "2026-05-28T15:55:00.331Z",
   "base": "http://localhost:3000",
   "navigation": [
     {
@@ -318,6 +318,18 @@
     },
     {
       "text": "In HTML, %s cannot be a child of <%s>.%s\nThis will cause a hydration error.%s <span> option  \n\n  ...\n    <StudioShell showAside={true} x-file-name=\"App\" x-line-number=\"765\" x-column=\"8\" x-component=\"StudioShell\" ...>\n      <div className=\"studio-shell\" data-lov-theme=\"sepia\" data-testid=\"studio-shell\" x-file-name=\"StudioShell\" ...>\n        <StudioTopbar>\n        <StudioSidebar>\n        <div className=\"g2-content...\" x-file-name=\"App\" x-line-number=\"803\" x-column=\"16\" x-component=\"div\" ...>\n          <main className=\"g2-main\" data-testid=\"main\" x-file-name=\"App\" x-line-number=\"805\" x-column=\"20",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
       "url": "http://localhost:3000/"
     },
     {
