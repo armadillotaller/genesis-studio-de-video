@@ -37,9 +37,10 @@ function jobsForProject(project, jobs, jobMap) {
 }
 
 /**
+ * @param {(info: { phase: string, current?: number, total?: number, message?: string }) => void} [onProgress]
  * @returns {{ ok: boolean, error?: string, warnings?: string[] }}
  */
-export async function downloadProjectZip(project, jobs, jobMap) {
+export async function downloadProjectZip(project, jobs, jobMap, onProgress) {
     if (!project?.id) return { ok: false, error: "Sin proyecto activo" };
 
     const { tagged, allJobs, hadTagged } = jobsForProject(project, jobs, jobMap);
@@ -51,8 +52,19 @@ export async function downloadProjectZip(project, jobs, jobMap) {
     const zip = new JSZip();
     const assetsFolder = zip.folder("assets");
     const assetEntries = [];
+    const total = allJobs.length;
+    let idx = 0;
+
+    onProgress?.({ phase: "prepare", current: 0, total, message: "Preparando exportación…" });
 
     for (const job of allJobs) {
+        idx += 1;
+        onProgress?.({
+            phase: "fetch",
+            current: idx,
+            total,
+            message: `Descargando assets (${idx}/${total})…`,
+        });
         const url = getJobAssetUrl(job);
         const entry = {
             id: job.id,
@@ -95,7 +107,18 @@ export async function downloadProjectZip(project, jobs, jobMap) {
     };
     zip.file("manifest.json", JSON.stringify(manifest, null, 2));
 
-    const blob = await zip.generateAsync({ type: "blob" });
+    onProgress?.({ phase: "zip", message: "Comprimiendo ZIP…" });
+    const blob = await zip.generateAsync(
+        { type: "blob" },
+        (meta) => {
+            const pct = meta.percent != null ? Math.round(meta.percent) : null;
+            onProgress?.({
+                phase: "zip",
+                message: pct != null ? `Comprimiendo ZIP… ${pct}%` : "Comprimiendo ZIP…",
+            });
+        },
+    );
+    onProgress?.({ phase: "done", message: "Descarga lista" });
     const dlUrl = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = dlUrl;

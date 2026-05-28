@@ -103,6 +103,7 @@ export default function ExportStudioPanel({ jobs = [], onCopyPrompt }) {
     const [bundleWarning, setBundleWarning] = useState(false);
     const [zipBusy, setZipBusy] = useState(false);
     const [zipMsg, setZipMsg] = useState("");
+    const [zipProgress, setZipProgress] = useState(null);
 
     const activeProject = getActiveProject();
     const jobMap = useMemo(() => loadJobProjectMap(), []);
@@ -214,11 +215,13 @@ export default function ExportStudioPanel({ jobs = [], onCopyPrompt }) {
                                 }
                                 setZipBusy(true);
                                 setZipMsg("");
+                                setZipProgress({ phase: "prepare", message: "Iniciando exportación…" });
                                 try {
                                     const r = await downloadProjectZip(
                                         activeProject,
                                         Array.isArray(jobs) ? jobs.filter(isExportableJob) : [],
                                         jobMap,
+                                        (info) => setZipProgress(info),
                                     );
                                     if (!r.ok) setZipMsg(r.error || "No se pudo generar el ZIP");
                                     else if (r.warnings?.length) setZipMsg(`ZIP generado con ${r.warnings.length} aviso(s) — ver manifest.json`);
@@ -227,11 +230,17 @@ export default function ExportStudioPanel({ jobs = [], onCopyPrompt }) {
                                     setZipMsg(e?.message || "Error al generar ZIP");
                                 } finally {
                                     setZipBusy(false);
+                                    setZipProgress(null);
                                 }
                             }}
                         >
                             <Archive size={11} /> {zipBusy ? "Generando ZIP…" : "ZIP del proyecto"}
                         </button>
+                        {zipBusy && zipProgress?.message && (
+                            <span className="text-xs" style={{ color: "hsl(var(--lov-muted))" }} data-testid="export-zip-progress">
+                                {zipProgress.message}
+                            </span>
+                        )}
                     </div>
                 )}
                 {zipMsg && (
