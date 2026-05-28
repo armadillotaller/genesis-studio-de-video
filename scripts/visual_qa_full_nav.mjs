@@ -35,17 +35,17 @@ const VIEWS = [
   ["training", "training-panel", "Personajes", "nav-training", "real"],
   ["continuity", "page-continuity", "Personajes", "nav-continuity", "hub"],
   ["projects", "page-projects", "Proyectos", "nav-projects", "hub"],
-  ["stub_story_bible", "lovable-stub-stub_story_bible", "Proyectos", "nav-stub_story_bible", "stub"],
-  ["stub_review", "lovable-stub-stub_review", "Proyectos", "nav-stub_review", "stub"],
+  ["story_bible", "page-story-bible", "Proyectos", "nav-story_bible", "hub"],
+  ["review_room", "page-review-room", "Proyectos", "nav-review_room", "hub"],
   ["export_studio", "page-export-studio", "Proyectos", "nav-export_studio", "hub"],
   ["books", "page-books", "Proyectos", "nav-books", "hub"],
-  ["stub_craft_library", "lovable-stub-stub_craft_library", "Biblioteca", "nav-stub_craft_library", "stub"],
+  ["craft_library", "page-craft-library", "Biblioteca", "nav-craft_library", "hub"],
   ["gallery", "gallery-panel-lov", "Biblioteca", "nav-gallery", "real"],
   ["assets", "assets-repository-panel", "Biblioteca", "nav-assets", "hub"],
   ["marketplace", "page-marketplace", "Biblioteca", "nav-marketplace", "real"],
   ["queue", "page-queue", "Sistema", "nav-queue", "hub"],
-  ["stub_settings", "lovable-stub-stub_settings", "Sistema", "nav-stub_settings", "stub"],
-  ["stub_appearance", "lovable-stub-stub_appearance", "Sistema", "nav-stub_appearance", "stub"],
+  ["settings_hub", "page-settings-hub", "Sistema", "nav-settings_hub", "hub"],
+  ["appearance_hub", "page-appearance-hub", "Sistema", "nav-appearance_hub", "hub"],
   ["academia", "page-academia", "Sistema", "nav-academia", "hub"],
 ];
 
@@ -55,7 +55,7 @@ async function navTo(page, groupLabel, navTestId) {
     return;
   }
   if (groupLabel) {
-    await page.locator(`[aria-label="${groupLabel}"]`).hover();
+    await page.locator(`[aria-label="${groupLabel}"]`).first().hover();
     await page.waitForTimeout(220);
   }
   await page.locator(`[data-testid="${navTestId}"]`).click({ timeout: 12000 });

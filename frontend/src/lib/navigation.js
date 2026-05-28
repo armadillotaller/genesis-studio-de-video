@@ -32,6 +32,11 @@ export const VIEW_PARENT = {
     continuity: HOME_VIEW,
     queue: HOME_VIEW,
     assets: HOME_VIEW,
+    story_bible: "projects",
+    review_room: "projects",
+    craft_library: HOME_VIEW,
+    settings_hub: HOME_VIEW,
+    appearance_hub: HOME_VIEW,
 };
 
 [

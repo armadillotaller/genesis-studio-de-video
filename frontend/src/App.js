@@ -19,6 +19,11 @@ import ExportStudioPanel from "./components/ExportStudioPanel";
 import AcademiaHubPanel from "./components/AcademiaHubPanel";
 import BooksHubPanel from "./components/BooksHubPanel";
 import ProjectsHubPanel from "./components/ProjectsHubPanel";
+import StoryBiblePanel from "./components/StoryBiblePanel";
+import ReviewRoomPanel from "./components/ReviewRoomPanel";
+import CraftLibraryPanel from "./components/CraftLibraryPanel";
+import SettingsHubPanel from "./components/SettingsHubPanel";
+import AppearanceHubPanel from "./components/AppearanceHubPanel";
 import OneiricHubPanel from "./components/OneiricHubPanel";
 import CollectionsHubPanel from "./components/CollectionsHubPanel";
 import MovementsHubPanel from "./components/MovementsHubPanel";
@@ -1177,6 +1182,59 @@ export default function App() {
                                 </div>
                                 <ProjectsHubPanel
                                     onNavigate={id => (id === "characters" ? openCharacters("char_lib") : setView(id))}
+                                />
+                            </section>
+                        )}
+
+                        {view === "story_bible" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-story-bible-shell">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <StoryBiblePanel
+                                    onNavigate={id => (id === "characters" ? openCharacters("char_lib") : setView(id))}
+                                />
+                            </section>
+                        )}
+
+                        {view === "review_room" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-review-room-shell">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <ReviewRoomPanel jobs={jobs} onNavigate={setView} />
+                            </section>
+                        )}
+
+                        {view === "craft_library" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-craft-library-shell">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <CraftLibraryPanel onNavigate={setView} />
+                            </section>
+                        )}
+
+                        {view === "settings_hub" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-settings-hub-shell">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <SettingsHubPanel
+                                    engineStatus={engineStatus}
+                                    onOpenEngineSettings={() => setDialogOpen(true)}
+                                />
+                            </section>
+                        )}
+
+                        {view === "appearance_hub" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-appearance-hub-shell">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <AppearanceHubPanel
+                                    theme={theme}
+                                    onToggleTheme={() => setTheme(t => (t === "dark" ? "light" : "dark"))}
                                 />
                             </section>
                         )}

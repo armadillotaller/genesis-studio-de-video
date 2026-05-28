@@ -38,8 +38,9 @@ export const NAV_INVENTORY = [
     { menu: "Entrenar LoRA", viewId: "training", component: "TrainingPanel", status: NAV_STATUS.PRODUCTIVO_REAL },
     { menu: "Continuidad", viewId: "continuity", component: "ContinuityPanel", status: NAV_STATUS.HUB_FRONTEND_OK },
     { menu: "Proyectos", viewId: "projects", component: "ProjectsHubPanel", status: NAV_STATUS.HUB_FRONTEND_OK },
-    { menu: "Story Bible", viewId: "stub_story_bible", component: "LovableStubPanel", status: NAV_STATUS.PREVIEW_FUTURO_OK },
-    { menu: "Sala de revisión", viewId: "stub_review", component: "LovableStubPanel", status: NAV_STATUS.PREVIEW_FUTURO_OK },
+    /* projects: crear/editar/activo localStorage; enlaces a motores reales */
+    { menu: "Story Bible", viewId: "story_bible", component: "StoryBiblePanel", status: NAV_STATUS.HUB_FRONTEND_OK },
+    { menu: "Sala de revisión", viewId: "review_room", component: "ReviewRoomPanel", status: NAV_STATUS.HUB_FRONTEND_OK },
     { menu: "Export Studio", viewId: "export_studio", component: "ExportStudioPanel", status: NAV_STATUS.HUB_FRONTEND_OK },
     { menu: "Libros", viewId: "books", component: "BooksHubPanel", status: NAV_STATUS.HUB_FRONTEND_OK },
     { menu: "Biblioteca de oficio", viewId: "stub_craft_library", component: "LovableStubPanel", status: NAV_STATUS.PREVIEW_FUTURO_OK },
@@ -47,8 +48,8 @@ export const NAV_INVENTORY = [
     { menu: "Activos", viewId: "assets", component: "AssetsRepositoryPanel", status: NAV_STATUS.HUB_FRONTEND_OK },
     { menu: "LoRAs / Marketplace", viewId: "marketplace", component: "LoraMarketplace", status: NAV_STATUS.PRODUCTIVO_REAL },
     { menu: "Cola de motores", viewId: "queue", component: "QueuePanel", status: NAV_STATUS.HUB_FRONTEND_OK },
-    { menu: "Ajustes", viewId: "stub_settings", component: "LovableStubPanel", status: NAV_STATUS.PREVIEW_FUTURO_OK },
-    { menu: "Apariencia", viewId: "stub_appearance", component: "LovableStubPanel", status: NAV_STATUS.PREVIEW_FUTURO_OK },
+    { menu: "Ajustes", viewId: "settings_hub", component: "SettingsHubPanel", status: NAV_STATUS.HUB_FRONTEND_OK },
+    { menu: "Apariencia", viewId: "appearance_hub", component: "AppearanceHubPanel", status: NAV_STATUS.HUB_FRONTEND_OK },
     { menu: "Academia", viewId: "academia", component: "AcademiaHubPanel", status: NAV_STATUS.HUB_FRONTEND_OK },
     /* Vistas internas (no flyout principal) */
     { menu: "(interno)", viewId: "char_lib", component: "→ characters", status: NAV_STATUS.DUPLICADO },

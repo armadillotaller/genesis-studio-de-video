@@ -32,17 +32,17 @@ export const NAV_EQUIVALENCE = [
     { block: "Personajes",  viewId: "training",         lovablePath: "/training",      label: "Entrenar LoRA",      icon: GraduationCap },
     { block: "Personajes",  viewId: "continuity",         lovablePath: "/continuidad",   label: "Continuidad",        icon: Clapperboard },
     { block: "Proyectos",   viewId: "projects",           lovablePath: "/projects",      label: "Proyectos",          icon: FolderOpen },
-    { block: "Proyectos",   viewId: "stub_story_bible",   lovablePath: "/story-bible",   label: "Story Bible",        icon: BookOpen, mock: true, stub: true },
-    { block: "Proyectos",   viewId: "stub_review",        lovablePath: "/review",        label: "Sala de revisión",   icon: PenLine, mock: true, stub: true },
+    { block: "Proyectos",   viewId: "story_bible",        lovablePath: "/story-bible",   label: "Story Bible",        icon: BookOpen },
+    { block: "Proyectos",   viewId: "review_room",        lovablePath: "/review",        label: "Sala de revisión",   icon: PenLine },
     { block: "Proyectos",   viewId: "export_studio",      lovablePath: "/export",        label: "Export Studio",      icon: Layers },
     { block: "Proyectos",   viewId: "books",              lovablePath: "/books",         label: "Libros",             icon: BookOpen },
-    { block: "Biblioteca",  viewId: "stub_craft_library", lovablePath: "/biblioteca-oficio", label: "Biblioteca de oficio", icon: BookOpen, mock: true, stub: true },
+    { block: "Biblioteca",  viewId: "craft_library",      lovablePath: "/biblioteca-oficio", label: "Biblioteca de oficio", icon: BookOpen },
     { block: "Biblioteca",  viewId: "gallery",          lovablePath: "/gallery",       label: "Historial",          icon: History },
     { block: "Biblioteca",  viewId: "assets",             lovablePath: "/assets",        label: "Activos",            icon: FolderOpen },
     { block: "Biblioteca",  viewId: "marketplace",        lovablePath: "/marketplace",   label: "LoRAs / Marketplace", icon: Sparkles },
     { block: "Sistema",     viewId: "queue",              lovablePath: "/queue",         label: "Cola de motores",    icon: Layers },
-    { block: "Sistema",     viewId: "stub_settings",      lovablePath: "/settings",      label: "Ajustes",            icon: Settings2, mock: true, stub: true },
-    { block: "Sistema",     viewId: "stub_appearance",    lovablePath: "/appearance",    label: "Apariencia",         icon: SlidersHorizontal, mock: true, stub: true },
+    { block: "Sistema",     viewId: "settings_hub",       lovablePath: "/settings",      label: "Ajustes",            icon: Settings2 },
+    { block: "Sistema",     viewId: "appearance_hub",     lovablePath: "/appearance",    label: "Apariencia",         icon: SlidersHorizontal },
     { block: "Sistema",     viewId: "academia",           lovablePath: "/academia",      label: "Academia",           icon: GraduationCap },
 ];
 
@@ -94,7 +94,7 @@ export const NAV_GROUPS = [
         title: "Sistema",
         icon: Settings2,
         /** Clic en icono del grupo → página Ajustes (preview honesta). Motor ⚙ sigue en topbar. */
-        defaultViewId: "stub_settings",
+        defaultViewId: "settings_hub",
         items: NAV_EQUIVALENCE.filter(r => r.block === "Sistema"),
     },
 ];
