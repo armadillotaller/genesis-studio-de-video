@@ -1,0 +1,80 @@
+[
+  {
+    "check": "port_3000_frontend",
+    "ok": true,
+    "detail": "listening",
+    "error": ""
+  },
+  {
+    "check": "port_8000_backend",
+    "ok": true,
+    "detail": "listening",
+    "error": ""
+  },
+  {
+    "check": "port_8188_comfyui",
+    "ok": true,
+    "detail": "listening",
+    "error": ""
+  },
+  {
+    "check": "port_8080_llama",
+    "ok": false,
+    "detail": "down",
+    "error": ""
+  },
+  {
+    "check": "engine_comfyui",
+    "ok": true,
+    "detail": "ComfyUI OK \u00b7 cuda:0 Quadro RTX 4000 : cudaMallocAsync \u00b7 win32",
+    "error": ""
+  },
+  {
+    "check": "director_llama_health",
+    "ok": false,
+    "detail": "{'url': 'http://127.0.0.1:8080/v1/models', 'engine_mode': 'llama_server', 'ok': False, 'http_status': None, 'message': 'All connection attempts failed'}",
+    "error": ""
+  },
+  {
+    "check": "upscale_image_url",
+    "ok": true,
+    "detail": "status=completed image_url=/static/uploads/sculptor_90a79e66-a58d-416e-8347-3f30853f45d7.png",
+    "error": ""
+  },
+  {
+    "check": "extend_method_meta",
+    "ok": true,
+    "detail": "status=completed extend_method=i2v_last_frame_concat",
+    "error": ""
+  },
+  {
+    "check": "director_scene",
+    "ok": false,
+    "detail": "error",
+    "error": "All connection attempts failed"
+  },
+  {
+    "check": "effects_multipart",
+    "ok": true,
+    "detail": "HTTP 200 url=/static/uploads/lab_fx_cdcade50a107416eacf2c3ed6120be61.png",
+    "error": ""
+  },
+  {
+    "check": "sculptor_rejects_tiny_mask",
+    "ok": false,
+    "detail": "{'id': '23fad54a-aac9-4f62-bacc-ca826905e901', 'type': 'sculptor', 'status': 'queued', 'stage': 'queued', 'message': 'En",
+    "error": ""
+  },
+  {
+    "check": "sculptor_valid_mask",
+    "ok": true,
+    "detail": "completed",
+    "error": ""
+  },
+  {
+    "check": "camera_ia_left_side",
+    "ok": false,
+    "detail": "job=22dcb3b0ac8d41c8b33aa9f41cac35d6",
+    "error": ""
+  }
+]
