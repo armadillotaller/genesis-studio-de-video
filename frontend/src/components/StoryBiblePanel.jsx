@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { BookOpen, Clapperboard, MapPin, Palette, Plus, Trash2, Users } from "lucide-react";
+import { BookOpen, Clapperboard, CheckCircle2, Copy, MapPin, Palette, Plus, Trash2, Users } from "lucide-react";
 import {
     addListItem,
     loadStoryBible,
@@ -7,6 +7,27 @@ import {
     saveStoryBible,
 } from "../lib/storyBibleStore";
 import "./projects-lovable.css";
+
+function buildDirectorContext(bible) {
+    const lines = [];
+    if (bible.characters?.length) {
+        lines.push("## Personajes");
+        bible.characters.forEach(c => lines.push(`- ${c.text}`));
+    }
+    if (bible.locations?.length) {
+        lines.push("\n## Lugares");
+        bible.locations.forEach(l => lines.push(`- ${l.text}`));
+    }
+    if (bible.props?.length) {
+        lines.push("\n## Props");
+        bible.props.forEach(p => lines.push(`- ${p.text}`));
+    }
+    if (bible.palette?.trim()) lines.push(`\n## Paleta\n${bible.palette.trim()}`);
+    if (bible.lutNotes?.trim()) lines.push(`\n## Grading / LUT\n${bible.lutNotes.trim()}`);
+    if (bible.styleNotes?.trim()) lines.push(`\n## Estilo visual\n${bible.styleNotes.trim()}`);
+    if (bible.references?.trim()) lines.push(`\n## Referencias\n${bible.references.trim()}`);
+    return lines.join("\n");
+}
 
 function ListSection({ title, icon: Icon, section, items, onAdd, onRemove }) {
     const [draft, setDraft] = useState("");
@@ -49,6 +70,7 @@ function ListSection({ title, icon: Icon, section, items, onAdd, onRemove }) {
 
 export default function StoryBiblePanel({ onNavigate }) {
     const [bible, setBible] = useState(() => loadStoryBible());
+    const [copied, setCopied] = useState(false);
 
     const refresh = useCallback(() => setBible(loadStoryBible()), []);
 
@@ -58,6 +80,17 @@ export default function StoryBiblePanel({ onNavigate }) {
 
     function saveFields(patch) {
         setBible(saveStoryBible({ ...bible, ...patch }));
+    }
+
+    function copyContextForDirector() {
+        const text = buildDirectorContext(bible);
+        if (!text.trim()) {
+            navigator.clipboard?.writeText("(Story Bible vacía — añade personajes, lugares y estilo primero)");
+        } else {
+            navigator.clipboard?.writeText(text);
+        }
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
     }
 
     return (
@@ -120,6 +153,32 @@ export default function StoryBiblePanel({ onNavigate }) {
                         <label>Referencias (URLs o notas)</label>
                         <textarea value={bible.references} onChange={e => saveFields({ references: e.target.value })} rows={2} />
                     </div>
+                </div>
+            </div>
+
+            <div className="cf-projects-panel" style={{ marginTop: "0.5rem" }}>
+                <h3 className="cf-projects-panel__title">Alimentar el Director</h3>
+                <p className="text-xs mb-2" style={{ color: "hsl(var(--lov-muted))" }}>
+                    Copia el contexto de esta Story Bible al portapapeles y pégalo en el Director de prompts como contexto inicial.
+                </p>
+                <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                    <button
+                        type="button"
+                        className="cf-projects-btn-primary"
+                        onClick={copyContextForDirector}
+                        data-testid="story-bible-copy-context"
+                    >
+                        {copied ? <CheckCircle2 size={12} /> : <Copy size={12} />}
+                        {copied ? "¡Copiado!" : "Copiar contexto para Director"}
+                    </button>
+                    <button
+                        type="button"
+                        className="cf-projects-link"
+                        onClick={() => { copyContextForDirector(); onNavigate?.("narrative_prompt"); }}
+                        data-testid="story-bible-open-director"
+                    >
+                        <BookOpen size={12} /> Copiar y abrir Director
+                    </button>
                 </div>
             </div>
 
