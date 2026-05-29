@@ -1244,7 +1244,7 @@ export default function App() {
                                 <div className="page--lov-panel__nav">
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
-                                <CraftLibraryPanel onNavigate={setView} />
+                                <CraftLibraryPanel onNavigate={setView} onError={setApiError} />
                             </section>
                         )}
 

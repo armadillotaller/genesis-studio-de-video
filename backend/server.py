@@ -32,6 +32,7 @@ _npe_bootstrap.apply_persisted_engine_mode()
 import camera_angle_engine
 import character_pipeline
 import character_dataset_audit
+from model_catalog.builder import build_catalog as build_model_catalog, load_catalog as load_model_catalog, save_catalog as save_model_catalog, write_report as write_model_catalog_report
 import engines
 import local_image_lab
 import lora_civitai_sync
@@ -885,6 +886,24 @@ async def providers_test(body: ProviderTestRequest):
 @api.get("/providers/estimate-cost")
 async def providers_estimate_cost(provider_id: str, job_kind: str = "text"):
     return estimate_cost_placeholder(provider_id, job_kind)
+
+
+@api.get("/models/catalog")
+async def models_catalog_get():
+    """Catálogo local ComfyUI (checkpoints, loras, ipadapter, vídeo) — sin escanear disco en cada request."""
+    return load_model_catalog()
+
+
+@api.post("/models/catalog/refresh")
+async def models_catalog_refresh():
+    """Reescanea carpetas ComfyUI y actualiza genesis_model_catalog.json."""
+    def _run():
+        cat = build_model_catalog()
+        save_model_catalog(cat)
+        write_model_catalog_report(cat)
+        return cat
+
+    return await asyncio.to_thread(_run)
 
 
 # ---------------------------------------------------------------------------

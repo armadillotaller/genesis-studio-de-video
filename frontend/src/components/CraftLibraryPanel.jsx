@@ -6,10 +6,12 @@ import {
     loadCraftLibrary,
     removeCraftItem,
 } from "../lib/craftLibraryStore";
+import ComfyModelCatalog from "./ComfyModelCatalog";
 import "./projects-lovable.css";
 
-export default function CraftLibraryPanel({ onNavigate }) {
+export default function CraftLibraryPanel({ onNavigate, onError }) {
     const [lib, setLib] = useState(() => loadCraftLibrary());
+    const [section, setSection] = useState("catalog");
     const [cat, setCat] = useState("loras");
     const [name, setName] = useState("");
     const [note, setNote] = useState("");
@@ -45,6 +47,31 @@ export default function CraftLibraryPanel({ onNavigate }) {
                 </p>
             </section>
 
+            <div className="cf-projects-links" style={{ flexWrap: "wrap", marginBottom: "0.5rem" }}>
+                <button
+                    type="button"
+                    className="cf-projects-link"
+                    data-active={section === "catalog" || undefined}
+                    onClick={() => setSection("catalog")}
+                    data-testid="craft-section-catalog"
+                >
+                    Catálogo ComfyUI
+                </button>
+                <button
+                    type="button"
+                    className="cf-projects-link"
+                    data-active={section === "craft" || undefined}
+                    onClick={() => setSection("craft")}
+                    data-testid="craft-section-notes"
+                >
+                    Mis notas craft
+                </button>
+            </div>
+
+            {section === "catalog" && <ComfyModelCatalog onError={onError} />}
+
+            {section === "craft" && (
+            <>
             <div className="cf-projects-links" style={{ flexWrap: "wrap" }}>
                 {CRAFT_CATEGORIES.map(c => (
                     <button
@@ -137,6 +164,8 @@ export default function CraftLibraryPanel({ onNavigate }) {
                     <BookOpen size={12} /> Libros
                 </button>
             </div>
+            </>
+            )}
         </div>
     );
 }

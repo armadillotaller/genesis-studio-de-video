@@ -1,0 +1,1030 @@
+{
+  "generated_at": "2026-05-29T10:57:34.460978+00:00",
+  "comfy_models_root": "D:\\ComfyUI_Portable\\ComfyUI\\models",
+  "checkpoints": [
+    {
+      "id": "animagineXLV31_v31",
+      "filename": "animagineXLV31_v31.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\checkpoints\\animagineXLV31_v31.safetensors",
+      "type": "checkpoint",
+      "family": "SDXL",
+      "display_name": "animagineXLV31 v31",
+      "description": "Checkpoint SDXL para generación de imagen.",
+      "recommended_for": [
+        "foto",
+        "illustration_comfyui"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 6616.9,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "animenaiv3stylemixNAIV3_cuteversion10",
+      "filename": "animenaiv3stylemixNAIV3_cuteversion10.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\checkpoints\\animenaiv3stylemixNAIV3_cuteversion10.safetensors",
+      "type": "checkpoint",
+      "family": "SD15",
+      "display_name": "animenaiv3stylemixNAIV3 cuteversion10",
+      "description": "Checkpoint SD15 para generación de imagen.",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 2033.86,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "darkSoulsDiffusion_v13",
+      "filename": "darkSoulsDiffusion_v13.ckpt",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\checkpoints\\darkSoulsDiffusion_v13.ckpt",
+      "type": "checkpoint",
+      "family": "SD15",
+      "display_name": "darkSoulsDiffusion v13",
+      "description": "Checkpoint SD15 para generación de imagen.",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 2034.05,
+      "extension": ".ckpt",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "dreamshaperXL_lightningDPMSDE",
+      "filename": "dreamshaperXL_lightningDPMSDE.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\checkpoints\\dreamshaperXL_lightningDPMSDE.safetensors",
+      "type": "checkpoint",
+      "family": "SDXL",
+      "display_name": "dreamshaperXL lightningDPMSDE",
+      "description": "Checkpoint SDXL para generación de imagen.",
+      "recommended_for": [
+        "foto",
+        "illustration_comfyui"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 6617.76,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "epicrealism_naturalSinRC1VAE",
+      "filename": "epicrealism_naturalSinRC1VAE.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\checkpoints\\epicrealism_naturalSinRC1VAE.safetensors",
+      "type": "checkpoint",
+      "family": "SD15",
+      "display_name": "epicrealism naturalSinRC1VAE",
+      "description": "Checkpoint SD15 para generación de imagen.",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 2033.83,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "Juggernaut-XL_v9_RunDiffusionPhoto_v2",
+      "filename": "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\checkpoints\\Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors",
+      "type": "checkpoint",
+      "family": "SDXL",
+      "display_name": "Juggernaut XL v9 RunDiffusionPhoto v2",
+      "description": "Checkpoint SDXL para generación de imagen.",
+      "recommended_for": [
+        "foto",
+        "illustration_comfyui"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 6776.19,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "juggernautXL_version6Rundiffusion",
+      "filename": "juggernautXL_version6Rundiffusion.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\checkpoints\\juggernautXL_version6Rundiffusion.safetensors",
+      "type": "checkpoint",
+      "family": "SDXL",
+      "display_name": "juggernautXL version6Rundiffusion",
+      "description": "Checkpoint SDXL para generación de imagen.",
+      "recommended_for": [
+        "foto",
+        "illustration_comfyui"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 6776.19,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "realistic-vision-v60-b1",
+      "filename": "realistic-vision-v60-b1.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\checkpoints\\realistic-vision-v60-b1.safetensors",
+      "type": "checkpoint",
+      "family": "SD15",
+      "display_name": "realistic vision v60 b1",
+      "description": "Checkpoint SD15 para generación de imagen.",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 2033.83,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "realisticVisionV60B1_v51HyperVAE",
+      "filename": "realisticVisionV60B1_v51HyperVAE.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\checkpoints\\realisticVisionV60B1_v51HyperVAE.safetensors",
+      "type": "checkpoint",
+      "family": "SD15",
+      "display_name": "realisticVisionV60B1 v51HyperVAE",
+      "description": "Checkpoint SD15 para generación de imagen.",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 2033.83,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "realisticVisionV60B1_v60B1VAE",
+      "filename": "realisticVisionV60B1_v60B1VAE.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\checkpoints\\realisticVisionV60B1_v60B1VAE.safetensors",
+      "type": "checkpoint",
+      "family": "SD15",
+      "display_name": "realisticVisionV60B1 v60B1VAE",
+      "description": "Checkpoint SD15 para generación de imagen.",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 2033.83,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "realvisxlV50_v50LightningBakedvae",
+      "filename": "realvisxlV50_v50LightningBakedvae.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\checkpoints\\realvisxlV50_v50LightningBakedvae.safetensors",
+      "type": "checkpoint",
+      "family": "SDXL",
+      "display_name": "realvisxlV50 v50LightningBakedvae",
+      "description": "Checkpoint SDXL para generación de imagen.",
+      "recommended_for": [
+        "foto",
+        "illustration_comfyui"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 6616.65,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "sd_xl_base_1_0",
+      "filename": "sd_xl_base_1.0.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\checkpoints\\sd_xl_base_1.0.safetensors",
+      "type": "checkpoint",
+      "family": "SDXL",
+      "display_name": "sd xl base 1.0",
+      "description": "Checkpoint SDXL para generación de imagen.",
+      "recommended_for": [
+        "foto",
+        "illustration_comfyui"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 2524.59,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "sd_xl_refiner_1_0",
+      "filename": "sd_xl_refiner_1.0.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\checkpoints\\sd_xl_refiner_1.0.safetensors",
+      "type": "checkpoint",
+      "family": "SDXL",
+      "display_name": "sd xl refiner 1.0",
+      "description": "Checkpoint SDXL para generación de imagen.",
+      "recommended_for": [
+        "foto",
+        "illustration_comfyui"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 5794.51,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "v1-5-pruned-emaonly",
+      "filename": "v1-5-pruned-emaonly.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\checkpoints\\v1-5-pruned-emaonly.safetensors",
+      "type": "checkpoint",
+      "family": "unknown",
+      "display_name": "v1 5 pruned emaonly",
+      "description": "Checkpoint unknown para generación de imagen.",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "needs_review",
+      "size_mb": 4067.56,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "wooden_horse_v0_2",
+      "filename": "wooden_horse_v0.2.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\checkpoints\\wooden_horse_v0.2.safetensors",
+      "type": "checkpoint",
+      "family": "SD15",
+      "display_name": "wooden horse v0.2",
+      "description": "Checkpoint SD15 para generación de imagen.",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 9.13,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    }
+  ],
+  "loras": [
+    {
+      "id": "Arlequin",
+      "filename": "Arlequin.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\Arlequin.safetensors",
+      "type": "lora",
+      "family": "SD15",
+      "display_name": "Arlequin",
+      "description": "LoRA (tipo por revisar).",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "needs_review",
+      "size_mb": 18.4,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "unknown"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "casting20style_20v3",
+      "filename": "casting20style%20v3.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\casting20style%20v3.safetensors",
+      "type": "lora",
+      "family": "SD15",
+      "display_name": "casting20style 20v3",
+      "description": "LoRA (style).",
+      "recommended_for": [
+        "foto",
+        "flux"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 870.28,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "style"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "Deep_Dark_Studio_XL-000003",
+      "filename": "Deep_Dark_Studio_XL-000003.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\Deep_Dark_Studio_XL-000003.safetensors",
+      "type": "lora",
+      "family": "SDXL",
+      "display_name": "Deep Dark Studio XL 000003",
+      "description": "LoRA (style).",
+      "recommended_for": [
+        "foto",
+        "flux"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 870.28,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "style"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "detail-enhancer-lora",
+      "filename": "detail-enhancer-lora.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\detail-enhancer-lora.safetensors",
+      "type": "lora",
+      "family": "SD15",
+      "display_name": "detail enhancer lora",
+      "description": "LoRA (lora_explicit, detail_enhancer).",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 9.11,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "lora_explicit",
+        "detail_enhancer"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "MonochromeDark-17",
+      "filename": "MonochromeDark-17.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\MonochromeDark-17.safetensors",
+      "type": "lora",
+      "family": "SD15",
+      "display_name": "MonochromeDark 17",
+      "description": "LoRA (style).",
+      "recommended_for": [
+        "foto",
+        "flux"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 217.88,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "style"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "RandoseruXLv10",
+      "filename": "RandoseruXLv10.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\RandoseruXLv10.safetensors",
+      "type": "lora",
+      "family": "SDXL",
+      "display_name": "RandoseruXLv10",
+      "description": "LoRA (tipo por revisar).",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "needs_review",
+      "size_mb": 162.64,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "unknown"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "Reika_LoRA",
+      "filename": "Reika_LoRA.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\Reika_LoRA.safetensors",
+      "type": "lora",
+      "family": "SD15",
+      "display_name": "Reika LoRA",
+      "description": "LoRA (lora_explicit, character).",
+      "recommended_for": [
+        "foto",
+        "characters",
+        "i2v"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 144.11,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "lora_explicit",
+        "character"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "Riley_Andersen",
+      "filename": "Riley_Andersen.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\Riley_Andersen.safetensors",
+      "type": "lora",
+      "family": "SD15",
+      "display_name": "Riley Andersen",
+      "description": "LoRA (character).",
+      "recommended_for": [
+        "foto",
+        "characters",
+        "i2v"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 96.1,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "character"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "Subspecies_style",
+      "filename": "Subspecies style.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\Subspecies style.safetensors",
+      "type": "lora",
+      "family": "SD15",
+      "display_name": "Subspecies style",
+      "description": "LoRA (style).",
+      "recommended_for": [
+        "foto",
+        "flux"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 870.29,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "style"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "vampire_ntc",
+      "filename": "vampire_ntc.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\vampire_ntc.safetensors",
+      "type": "lora",
+      "family": "SD15",
+      "display_name": "vampire ntc",
+      "description": "LoRA (tipo por revisar).",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "needs_review",
+      "size_mb": 32.75,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "unknown"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "WanNudeArt",
+      "filename": "WanNudeArt.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\WanNudeArt.safetensors",
+      "type": "lora",
+      "family": "Wan",
+      "display_name": "WanNudeArt",
+      "description": "LoRA (style, adult_style_or_anatomy).",
+      "recommended_for": [
+        "foto",
+        "flux"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 292.63,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "style",
+        "adult_style_or_anatomy"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "XDetail_light",
+      "filename": "XDetail_light.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\XDetail_light.safetensors",
+      "type": "lora",
+      "family": "SD15",
+      "display_name": "XDetail light",
+      "description": "LoRA (detail_enhancer).",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 109.13,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "detail_enhancer"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "xxaxix",
+      "filename": "xxaxix.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\xxaxix.safetensors",
+      "type": "lora",
+      "family": "SD15",
+      "display_name": "xxaxix",
+      "description": "LoRA (tipo por revisar).",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "needs_review",
+      "size_mb": 37.95,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "unknown"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "xxlustifySDXLNSFW_oltINPAINTING",
+      "filename": "xxlustifySDXLNSFW_oltINPAINTING.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\xxlustifySDXLNSFW_oltINPAINTING.safetensors",
+      "type": "lora",
+      "family": "SDXL",
+      "display_name": "xxlustifySDXLNSFW oltINPAINTING",
+      "description": "LoRA (adult_style_or_anatomy).",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 6616.66,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "adult_style_or_anatomy"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "xxpony_curesky",
+      "filename": "xxpony_curesky.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\xxpony_curesky.safetensors",
+      "type": "lora",
+      "family": "SD15",
+      "display_name": "xxpony curesky",
+      "description": "LoRA (character, style).",
+      "recommended_for": [
+        "foto",
+        "characters",
+        "i2v",
+        "flux"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 109.13,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "character",
+        "style"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "xxSDXL_Sevenof9_5th_NSFW_32",
+      "filename": "xxSDXL_Sevenof9_5th_NSFW_32.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\xxSDXL_Sevenof9_5th_NSFW_32.safetensors",
+      "type": "lora",
+      "family": "SDXL",
+      "display_name": "xxSDXL Sevenof9 5th NSFW 32",
+      "description": "LoRA (character, adult_style_or_anatomy).",
+      "recommended_for": [
+        "foto",
+        "characters",
+        "i2v"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 217.9,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "character",
+        "adult_style_or_anatomy"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "XXXNsfwPovAllInOneLoraSdxl-000009-fooocus",
+      "filename": "XXXNsfwPovAllInOneLoraSdxl-000009-fooocus.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\XXXNsfwPovAllInOneLoraSdxl-000009-fooocus.safetensors",
+      "type": "lora",
+      "family": "SDXL",
+      "display_name": "XXXNsfwPovAllInOneLoraSdxl 000009 fooocus",
+      "description": "LoRA (lora_explicit, adult_style_or_anatomy).",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 1740.34,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "lora_explicit",
+        "adult_style_or_anatomy"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "XXXNsfwPovAllInOneLoraSdxl-000009",
+      "filename": "XXXNsfwPovAllInOneLoraSdxl-000009.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\XXXNsfwPovAllInOneLoraSdxl-000009.safetensors",
+      "type": "lora",
+      "family": "SDXL",
+      "display_name": "XXXNsfwPovAllInOneLoraSdxl 000009",
+      "description": "LoRA (lora_explicit, adult_style_or_anatomy).",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 1740.34,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "lora_explicit",
+        "adult_style_or_anatomy"
+      ],
+      "probable_origin": "local_import"
+    }
+  ],
+  "ipadapters": [
+    {
+      "id": "ip-adapter-faceid-plusv2_sdxl_lora",
+      "filename": "ip-adapter-faceid-plusv2_sdxl_lora.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\ipadapter\\ip-adapter-faceid-plusv2_sdxl_lora.safetensors",
+      "type": "ipadapter",
+      "family": "IP-Adapter",
+      "display_name": "ip adapter faceid plusv2 sdxl lora",
+      "description": "Modelo IP-Adapter para referencia de imagen/rostro.",
+      "recommended_for": [
+        "foto",
+        "i2v",
+        "continuity"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 354.62,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "ip-adapter-plus-face_sdxl_vit-h",
+      "filename": "ip-adapter-plus-face_sdxl_vit-h.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\ipadapter\\ip-adapter-plus-face_sdxl_vit-h.safetensors",
+      "type": "ipadapter",
+      "family": "IP-Adapter",
+      "display_name": "ip adapter plus face sdxl vit h",
+      "description": "Modelo IP-Adapter para referencia de imagen/rostro.",
+      "recommended_for": [
+        "foto",
+        "i2v",
+        "continuity"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 808.26,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "ip-adapter-plus_sdxl_vit-h",
+      "filename": "ip-adapter-plus_sdxl_vit-h.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\ipadapter\\ip-adapter-plus_sdxl_vit-h.safetensors",
+      "type": "ipadapter",
+      "family": "IP-Adapter",
+      "display_name": "ip adapter plus sdxl vit h",
+      "description": "Modelo IP-Adapter para referencia de imagen/rostro.",
+      "recommended_for": [
+        "foto",
+        "i2v",
+        "continuity"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 808.26,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "ip-adapter_sdxl",
+      "filename": "ip-adapter_sdxl.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\ipadapter\\ip-adapter_sdxl.safetensors",
+      "type": "ipadapter",
+      "family": "IP-Adapter",
+      "display_name": "ip adapter sdxl",
+      "description": "Modelo IP-Adapter para referencia de imagen/rostro.",
+      "recommended_for": [
+        "foto",
+        "i2v",
+        "continuity"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 670.04,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    }
+  ],
+  "video_models": [
+    {
+      "id": "svd_xt",
+      "filename": "svd_xt.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\diffusion_models\\svd_xt.safetensors",
+      "type": "video_model",
+      "family": "SVD",
+      "display_name": "svd xt",
+      "description": "Modelo de difusión vídeo (SVD).",
+      "recommended_for": [
+        "video_legacy"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 9116.77,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "wan2_2_animate_14B_bf16",
+      "filename": "wan2.2_animate_14B_bf16.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\diffusion_models\\wan2.2_animate_14B_bf16.safetensors",
+      "type": "video_model",
+      "family": "Wan",
+      "display_name": "wan2.2 animate 14B bf16",
+      "description": "Modelo de difusión vídeo (Wan).",
+      "recommended_for": [
+        "i2v",
+        "t2v",
+        "extend"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 32949.24,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "wan2_2_fun_camera_high_noise_14B_bf16",
+      "filename": "wan2.2_fun_camera_high_noise_14B_bf16.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\diffusion_models\\wan2.2_fun_camera_high_noise_14B_bf16.safetensors",
+      "type": "video_model",
+      "family": "Wan",
+      "display_name": "wan2.2 fun camera high noise 14B bf16",
+      "description": "Modelo de difusión vídeo (Wan).",
+      "recommended_for": [
+        "i2v",
+        "t2v",
+        "extend"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 28214.05,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "wan2_2_fun_camera_high_noise_14B_fp8_scaled",
+      "filename": "wan2.2_fun_camera_high_noise_14B_fp8_scaled.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\diffusion_models\\wan2.2_fun_camera_high_noise_14B_fp8_scaled.safetensors",
+      "type": "video_model",
+      "family": "Wan",
+      "display_name": "wan2.2 fun camera high noise 14B fp8 scaled",
+      "description": "Modelo de difusión vídeo (Wan).",
+      "recommended_for": [
+        "i2v",
+        "t2v",
+        "extend"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 14592.56,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "wan2_2_fun_camera_low_noise_14B_bf16",
+      "filename": "wan2.2_fun_camera_low_noise_14B_bf16.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\diffusion_models\\wan2.2_fun_camera_low_noise_14B_bf16.safetensors",
+      "type": "video_model",
+      "family": "Wan",
+      "display_name": "wan2.2 fun camera low noise 14B bf16",
+      "description": "Modelo de difusión vídeo (Wan).",
+      "recommended_for": [
+        "i2v",
+        "t2v",
+        "extend"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 28214.05,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "wan2_2_fun_control_5B_bf16",
+      "filename": "wan2.2_fun_control_5B_bf16.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\diffusion_models\\wan2.2_fun_control_5B_bf16.safetensors",
+      "type": "video_model",
+      "family": "Wan",
+      "display_name": "wan2.2 fun control 5B bf16",
+      "description": "Modelo de difusión vídeo (Wan).",
+      "recommended_for": [
+        "i2v",
+        "t2v",
+        "extend"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 9539.89,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "wan2_2_fun_control_high_noise_14B_bf16",
+      "filename": "wan2.2_fun_control_high_noise_14B_bf16.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\diffusion_models\\wan2.2_fun_control_high_noise_14B_bf16.safetensors",
+      "type": "video_model",
+      "family": "Wan",
+      "display_name": "wan2.2 fun control high noise 14B bf16",
+      "description": "Modelo de difusión vídeo (Wan).",
+      "recommended_for": [
+        "i2v",
+        "t2v",
+        "extend"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 27255.28,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "wan2_2_fun_inpaint_low_noise_14B_bf16",
+      "filename": "wan2.2_fun_inpaint_low_noise_14B_bf16.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\diffusion_models\\wan2.2_fun_inpaint_low_noise_14B_bf16.safetensors",
+      "type": "video_model",
+      "family": "Wan",
+      "display_name": "wan2.2 fun inpaint low noise 14B bf16",
+      "description": "Modelo de difusión vídeo (Wan).",
+      "recommended_for": [
+        "i2v",
+        "t2v",
+        "extend"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 27254.02,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "wan2_2_i2v_high_noise_14B_fp16_safetensors",
+      "filename": "wan2.2_i2v_high_noise_14B_fp16.safetensors.crdownload",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\diffusion_models\\wan2.2_i2v_high_noise_14B_fp16.safetensors.crdownload",
+      "type": "video_model",
+      "family": "Wan",
+      "display_name": "wan2.2 i2v high noise 14B fp16.safetensors",
+      "description": "Modelo de difusión vídeo (Wan).",
+      "recommended_for": [
+        "i2v",
+        "t2v",
+        "extend"
+      ],
+      "warnings": [
+        "descarga_incompleta"
+      ],
+      "status": "needs_review",
+      "size_mb": 4833.98,
+      "extension": ".crdownload",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "wan2_2_i2v_low_noise_14B_fp16_safetensors",
+      "filename": "wan2.2_i2v_low_noise_14B_fp16.safetensors.crdownload",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\diffusion_models\\wan2.2_i2v_low_noise_14B_fp16.safetensors.crdownload",
+      "type": "video_model",
+      "family": "Wan",
+      "display_name": "wan2.2 i2v low noise 14B fp16.safetensors",
+      "description": "Modelo de difusión vídeo (Wan).",
+      "recommended_for": [
+        "i2v",
+        "t2v",
+        "extend"
+      ],
+      "warnings": [
+        "descarga_incompleta"
+      ],
+      "status": "needs_review",
+      "size_mb": 3508.87,
+      "extension": ".crdownload",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "wan2_2_t2v_high_noise_14B_fp16",
+      "filename": "wan2.2_t2v_high_noise_14B_fp16.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\diffusion_models\\wan2.2_t2v_high_noise_14B_fp16.safetensors",
+      "type": "video_model",
+      "family": "Wan",
+      "display_name": "wan2.2 t2v high noise 14B fp16",
+      "description": "Modelo de difusión vídeo (Wan).",
+      "recommended_for": [
+        "i2v",
+        "t2v",
+        "extend"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 27253.24,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "wan2_2_t2v_low_noise_14B_fp16",
+      "filename": "wan2.2_t2v_low_noise_14B_fp16.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\diffusion_models\\wan2.2_t2v_low_noise_14B_fp16.safetensors",
+      "type": "video_model",
+      "family": "Wan",
+      "display_name": "wan2.2 t2v low noise 14B fp16",
+      "description": "Modelo de difusión vídeo (Wan).",
+      "recommended_for": [
+        "i2v",
+        "t2v",
+        "extend"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 27253.24,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "wan2_2_ti2v_5B_fp16",
+      "filename": "wan2.2_ti2v_5B_fp16.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\diffusion_models\\wan2.2_ti2v_5B_fp16.safetensors",
+      "type": "video_model",
+      "family": "Wan",
+      "display_name": "wan2.2 ti2v 5B fp16",
+      "description": "Modelo de difusión vídeo (Wan).",
+      "recommended_for": [
+        "i2v",
+        "t2v",
+        "extend"
+      ],
+      "warnings": [],
+      "status": "active",
+      "size_mb": 9536.42,
+      "extension": ".safetensors",
+      "lora_tags": [],
+      "probable_origin": "local_import"
+    }
+  ],
+  "unknown": [],
+  "pending_safe_delete": {
+    "location": "D:\\IA_MODELOS\\models\\Stable-diffusion",
+    "confirmation_token": "BORRAR_DUPLICADOS_IA_MODELOS",
+    "recoverable_mb_approx": 0.0,
+    "files": [],
+    "note": "Solo duplicados por nombre ya presentes en ComfyUI. No borrar sin confirmación explícita."
+  },
+  "stats": {
+    "checkpoints": 15,
+    "loras": 18,
+    "ipadapters": 4,
+    "video_models": 13,
+    "unknown": 0,
+    "needs_review": 7,
+    "active": 43,
+    "duplicate": 0
+  }
+}
