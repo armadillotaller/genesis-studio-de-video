@@ -1,0 +1,31 @@
+{
+  "_comment": "Ejemplo sin secretos. No commitear config con API keys.",
+  "routing_mode": "local",
+  "providers": {
+    "qwen_dashscope": {
+      "enabled": false,
+      "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "model": "qwen-plus",
+      "api_key": "REDACTED_USE_ENV_OR_UI",
+      "batch_mode": true,
+      "usage": {
+        "director": true,
+        "image": false,
+        "video": false,
+        "batch_prompts": true
+      }
+    },
+    "custom_api": {
+      "enabled": false,
+      "base_url": "https://api.example.com/v1",
+      "model": "custom-model",
+      "api_key": "REDACTED",
+      "usage": {
+        "director": false,
+        "image": false,
+        "video": false,
+        "batch_prompts": false
+      }
+    }
+  }
+}
