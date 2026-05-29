@@ -48,6 +48,7 @@ import flux_anatomy_lora_bootstrap
 import narrative_ollama
 import narrative_prompt_engine
 import ollama_bridge
+from providers import estimate_cost_placeholder, list_registry, test_connection_placeholder
 
 STATIC_DIR = ROOT_DIR / "static"
 UPLOAD_DIR = STATIC_DIR / "uploads"
@@ -92,6 +93,13 @@ class EngineConfigUpdate(BaseModel):
     comfyui_url: Optional[str] = None
     hf_space_id: Optional[str] = None
     hf_api_name: Optional[str] = None
+
+
+class ProviderTestRequest(BaseModel):
+    provider_id: str
+    base_url: str = ""
+    model: str = ""
+    has_api_key: bool = False
 
 
 class ContinuityMetadataFields(BaseModel):
@@ -840,6 +848,28 @@ async def engine_models():
     if doc:
         engines.config.load_from(doc)
     return await engines.list_models()
+
+
+@api.get("/providers/registry")
+async def providers_registry():
+    """Catálogo público de proveedores (sin secretos)."""
+    return {"providers": list_registry(), "hybrid_ready": True, "implementation": "preview"}
+
+
+@api.post("/providers/test")
+async def providers_test(body: ProviderTestRequest):
+    """Prueba placeholder — no llama APIs de pago; valida forma y registro."""
+    return test_connection_placeholder(
+        body.provider_id,
+        base_url=body.base_url,
+        model=body.model,
+        has_api_key=body.has_api_key,
+    )
+
+
+@api.get("/providers/estimate-cost")
+async def providers_estimate_cost(provider_id: str, job_kind: str = "text"):
+    return estimate_cost_placeholder(provider_id, job_kind)
 
 
 # ---------------------------------------------------------------------------

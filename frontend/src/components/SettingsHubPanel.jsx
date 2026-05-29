@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Cpu, Settings2, Sparkles } from "lucide-react";
 import { api } from "../lib/api";
 import DirectorEngineSelector from "./DirectorEngineSelector";
+import ExternalProvidersPanel from "./ExternalProvidersPanel";
+import StudioRuntimeChecker from "./StudioRuntimeChecker";
 import "./projects-lovable.css";
 
 export default function SettingsHubPanel({ engineStatus, onOpenEngineSettings }) {
@@ -19,8 +21,8 @@ export default function SettingsHubPanel({ engineStatus, onOpenEngineSettings })
                 <p className="cf-projects-hero__eyebrow">Sistema · Ajustes</p>
                 <h1 className="cf-projects-hero__title">Preferencias del estudio</h1>
                 <p className="cf-projects-hero__sub">
-                    Motor de generación de imagen/vídeo (ComfyUI/HF), Director textual (Ollama / llama-server)
-                    y estado de servicios locales. Sin cuentas cloud ni sync en esta pantalla.
+                    Motor local (ComfyUI/HF), Director (Ollama / llama-server), proveedores cloud del usuario (Preview)
+                    y runtime checker. Sin cuentas SaaS ni pagos en esta pantalla.
                 </p>
             </section>
 
@@ -43,6 +45,14 @@ export default function SettingsHubPanel({ engineStatus, onOpenEngineSettings })
             </div>
 
             <DirectorEngineSelector compact />
+
+            <StudioRuntimeChecker
+                engineStatus={engineStatus}
+                runtimes={runtimes}
+                narrativeStatus={narrativeStatus}
+            />
+
+            <ExternalProvidersPanel />
 
             {runtimes && (
                 <div className="cf-projects-panel">
