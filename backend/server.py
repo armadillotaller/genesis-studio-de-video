@@ -347,6 +347,8 @@ class CharacterDatasetAuditBody(BaseModel):
     run_prepare: bool = False
     long_edge: int = Field(1536, ge=512, le=2048)
     confirm_large: bool = False
+    balanced_folders: bool = False
+    per_folder_max: int = Field(10, ge=1, le=100)
 
 
 class CharacterDatasetPrepareFromAuditBody(BaseModel):
@@ -1652,6 +1654,8 @@ async def character_dataset_audit_run(character_id: str, body: CharacterDatasetA
             reports_dir=reports_dir,
             max_images=body.max_images,
             max_train_core=body.max_train_core,
+            balanced_folders=body.balanced_folders,
+            per_folder_max=body.per_folder_max,
         )
 
     report = await asyncio.to_thread(_run)

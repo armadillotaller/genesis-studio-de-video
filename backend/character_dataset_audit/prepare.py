@@ -57,20 +57,27 @@ def resize_copy(
 
 
 def build_technical_caption(entry: dict[str, Any], trigger: str = "<CHARACTER_TRIGGER>") -> str:
+    """Caption neutro para entrenamiento — sin términos explícitos ni nombres de carpeta adulta."""
     parts = ["adult person", trigger]
-    for tag in entry.get("framing") or []:
-        if tag in (
-            "face_closeup", "bust", "half_body", "full_body", "seated", "standing",
-            "profile", "front", "three_quarter", "back_view",
-        ):
+    allowed = {
+        "face",
+        "head",
+        "full_body",
+        "body_detail",
+        "clothed",
+        "minimal_clothing",
+        "front_view",
+        "side_view",
+        "three_quarter_view",
+        "back_view",
+        "indoor",
+        "outdoor",
+    }
+    for tag in entry.get("caption_tags") or []:
+        if tag in allowed:
             parts.append(tag.replace("_", " "))
-    for tag in entry.get("content") or []:
-        if tag in ("indoor", "outdoor", "clothed", "nude_or_minimal_clothing"):
-            parts.append(tag.replace("_", " "))
-        elif tag == "clothing_unknown":
-            continue
     for tag in entry.get("quality") or []:
-        if tag in ("low_light", "sharp", "soft"):
+        if tag in ("low_light",):
             parts.append(tag.replace("_", " "))
     return ", ".join(dict.fromkeys(parts))
 

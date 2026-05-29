@@ -8,7 +8,36 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageOps
 
+from .sampling import classify_subfolder
+
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".heic", ".heif", ".tif", ".tiff"}
+
+_VIEW_TAGS = ("front_view", "side_view", "three_quarter_view", "back_view")
+
+
+def merge_folder_caption_tags(subfolder: str, entry: dict[str, Any]) -> list[str]:
+    """Etiquetas técnicas neutras a partir de carpeta + heurística de imagen."""
+    meta = classify_subfolder(subfolder)
+    tags: list[str] = list(meta.get("caption_tags") or [])
+    for tag in entry.get("framing") or []:
+        if tag == "face_closeup" and "face" not in tags:
+            tags.append("face")
+        elif tag == "full_body" and "full_body" not in tags:
+            tags.append("full_body")
+        elif tag in ("half_body", "bust") and "body_detail" not in tags:
+            tags.append("body_detail")
+        if tag == "front":
+            tags.append("front_view")
+        elif tag == "profile":
+            tags.append("side_view")
+        elif tag == "three_quarter":
+            tags.append("three_quarter_view")
+        elif tag == "back_view":
+            tags.append("back_view")
+    for tag in entry.get("content") or []:
+        if tag in ("indoor", "outdoor"):
+            tags.append(tag)
+    return list(dict.fromkeys(tags))
 
 
 def file_sha256(path: Path) -> str:
@@ -41,7 +70,21 @@ def laplacian_variance(gray: np.ndarray) -> float:
     return float(lap.var())
 
 
-def analyze_image_file(path: Path) -> dict[str, Any]:
+def file_fingerprint(path: Path) -> str:
+    """Huella rápida para deduplicar en muestreo (sin leer todo el archivo)."""
+    try:
+        st = path.stat()
+        return f"{st.st_size}:{int(st.st_mtime)}"
+    except OSError:
+        return str(path.resolve())
+
+
+def analyze_image_file_light(path: Path) -> dict[str, Any]:
+    """Análisis sin SHA256 — solo para ranking en muestreo."""
+    return analyze_image_file(path, include_sha256=False)
+
+
+def analyze_image_file(path: Path, *, include_sha256: bool = True) -> dict[str, Any]:
     rel = str(path)
     out: dict[str, Any] = {
         "path": rel,
@@ -71,13 +114,14 @@ def analyze_image_file(path: Path) -> dict[str, Any]:
         out["quality"].append("reject_candidate")
         return out
 
-    try:
-        out["sha256"] = file_sha256(path)
-    except OSError as e:
-        out["corrupt"] = True
-        out["error"] = str(e)
-        out["quality"].append("reject_candidate")
-        return out
+    if include_sha256:
+        try:
+            out["sha256"] = file_sha256(path)
+        except OSError as e:
+            out["corrupt"] = True
+            out["error"] = str(e)
+            out["quality"].append("reject_candidate")
+            return out
 
     try:
         with Image.open(path) as im:
@@ -163,6 +207,54 @@ def _classify_quality(meta: dict[str, Any]) -> list[str]:
     if "blurred" in tags and lv < 20:
         tags.append("reject_candidate")
     return list(dict.fromkeys(tags))
+
+
+def is_legs_visible_candidate(meta: dict[str, Any]) -> bool:
+    """Retrato alto con piernas probablemente visibles (heurística local)."""
+    if meta.get("corrupt") or meta.get("too_small"):
+        return False
+    w = int(meta.get("width") or 0)
+    h = int(meta.get("height") or 0)
+    if w < 1 or h < 1:
+        return False
+    if h < w * 1.2:
+        return False
+    if min(w, h) < 500:
+        return False
+    framing = meta.get("framing") or []
+    if "full_body" in framing or "standing" in framing:
+        return True
+    if h >= w * 1.45 and min(w, h) >= 650:
+        return True
+    return False
+
+
+def estimate_face_clearly_visible(meta: dict[str, Any], subfolder: str = "") -> bool:
+    sub = (subfolder or "").lower()
+    if "cara" in sub or "cabeza" in sub:
+        return True
+    framing = meta.get("framing") or []
+    if "face_closeup" in framing:
+        return True
+    w, h = int(meta.get("width") or 0), int(meta.get("height") or 0)
+    if w and h and 0.85 <= w / h <= 1.15 and min(w, h) >= 700:
+        if "front" in framing or "three_quarter" in framing:
+            return True
+    return False
+
+
+def estimate_full_body(meta: dict[str, Any], subfolder: str = "") -> bool:
+    sub = (subfolder or "").lower()
+    if any(x in sub for x in ("cuerpo entero", "desnud", "vestida", "entero")):
+        if "cuerpo" in sub or "vestida" in sub:
+            return True
+    framing = meta.get("framing") or []
+    if "full_body" in framing:
+        return True
+    w, h = int(meta.get("width") or 0), int(meta.get("height") or 0)
+    if h > w * 1.35 and min(w, h) >= 800:
+        return True
+    return False
 
 
 def _classify_content(im: Image.Image, gray: np.ndarray, meta: dict[str, Any]) -> list[str]:

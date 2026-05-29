@@ -7,10 +7,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .analyze import IMAGE_EXT, analyze_image_file
+from .analyze import IMAGE_EXT, analyze_image_file, merge_folder_caption_tags
 from .partition import assign_partitions
 from .prepare import prepare_partition_copies
 from .report import write_reports
+from .sampling import (
+    compute_training_metrics,
+    inventory_all_subfolders,
+    sample_balanced_paths,
+    sample_isa_identity_quotas,
+)
 
 
 def scan_image_paths(
@@ -67,12 +73,67 @@ def run_audit_pipeline(
     reports_dir: Path | None = None,
     max_images: int = 50_000,
     max_train_core: int = 120,
+    balanced_folders: bool = False,
+    per_folder_max: int = 10,
+    sampling_seed: int = 42,
+    manual_folder_priority: dict[str, int] | None = None,
+    quota_preset: str | None = None,
 ) -> dict[str, Any]:
     source_root = source_root.expanduser().resolve()
     if not source_root.is_dir():
         return {"ok": False, "error": f"No es una carpeta: {source_root}"}
 
-    paths, inv = scan_image_paths(source_root, max_images=max_images)
+    sampling_meta: dict[str, Any] | None = None
+    full_inventory = inventory_all_subfolders(source_root)
+
+    if quota_preset in ("isa_identity", "isa_identity_200"):
+        paths, sampling_meta = sample_isa_identity_quotas(
+            source_root,
+            max_total=max_images,
+            seed=sampling_seed,
+        )
+        inv = {
+            "total_images": len(paths),
+            "truncated": False,
+            "max_scan": max_images,
+            "by_subfolder": sampling_meta.get("by_subfolder_sampled", {}),
+            "by_format": defaultdict(int),
+            "corrupt": 0,
+            "exact_duplicate_groups": 0,
+            "balanced_sampling": True,
+            "quota_preset": quota_preset,
+        }
+    elif balanced_folders:
+        paths, sampling_meta = sample_balanced_paths(
+            source_root,
+            max_total=max_images,
+            per_folder_max=per_folder_max,
+            seed=sampling_seed,
+            manual_priority=manual_folder_priority,
+        )
+        inv = {
+            "total_images": len(paths),
+            "truncated": False,
+            "max_scan": max_images,
+            "by_subfolder": sampling_meta.get("by_subfolder_sampled", {}),
+            "by_format": defaultdict(int),
+            "corrupt": 0,
+            "exact_duplicate_groups": 0,
+            "balanced_sampling": True,
+            "full_dataset_total": full_inventory.get("total_images", 0),
+            "full_by_subfolder": {
+                k: v.get("total_images", 0)
+                for k, v in (full_inventory.get("subfolders") or {}).items()
+            },
+        }
+    else:
+        paths, inv = scan_image_paths(source_root, max_images=max_images)
+        inv["full_dataset_total"] = full_inventory.get("total_images", 0)
+        inv["full_by_subfolder"] = {
+            k: v.get("total_images", 0)
+            for k, v in (full_inventory.get("subfolders") or {}).items()
+        }
+
     entries: list[dict[str, Any]] = []
     sha_groups: dict[str, int] = defaultdict(int)
 
@@ -81,7 +142,9 @@ def run_audit_pipeline(
         row = analyze_image_file(fp)
         row["path"] = rel
         row["source_abs"] = str(fp)
-        row["subfolder"] = rel.split("/")[0] if "/" in rel else "__root__"
+        sub = rel.split("/")[0] if "/" in rel else "__root__"
+        row["subfolder"] = sub
+        row["caption_tags"] = merge_folder_caption_tags(sub, row)
         inv["by_format"][row.get("format") or "unknown"] += 1
         if row.get("corrupt"):
             inv["corrupt"] += 1
@@ -96,10 +159,30 @@ def run_audit_pipeline(
     partitions = part_result["partitions"]
     stats = part_result["stats"]
 
+    notes = (
+        "Clasificación heurística local. "
+        "Captions técnicos neutros (sin términos explícitos). "
+        "Revisar train_core y validation antes de entrenar."
+    )
+    training_metrics: dict[str, Any] | None = None
+    if sampling_meta:
+        if quota_preset:
+            notes += (
+                f" Cuotas Isa identidad: {sampling_meta.get('total_sampled')} de "
+                f"{sampling_meta.get('total_available')} imágenes."
+            )
+        elif balanced_folders:
+            notes += (
+                f" Muestreo equilibrado: {sampling_meta.get('total_sampled')} de "
+                f"{sampling_meta.get('total_available')} imágenes."
+            )
+        training_metrics = compute_training_metrics(entries, sampling_meta)
+        sampling_meta["training_metrics"] = training_metrics
+
     report: dict[str, Any] = {
         "ok": True,
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "pipeline_version": "genesis_character_dataset_audit_v1",
+        "pipeline_version": "genesis_character_dataset_audit_v2",
         "local_only": True,
         "source_root": str(source_root),
         "character_slug": character_slug,
@@ -107,11 +190,10 @@ def run_audit_pipeline(
         "entries": entries,
         "partitions": partitions,
         "partition_stats": stats,
-        "notes": (
-            "Clasificación heurística local. "
-            "nude_or_minimal_clothing no se infiere automáticamente (clothing_unknown). "
-            "Revisar train_core y validation antes de entrenar."
-        ),
+        "sampling": sampling_meta,
+        "training_metrics": training_metrics,
+        "folder_inventory": full_inventory,
+        "notes": notes,
     }
 
     if work_root:
