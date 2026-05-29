@@ -20,6 +20,7 @@ import {
     Wand2,
     X,
 } from "lucide-react";
+import CharacterDatasetPrepPanel from "./CharacterDatasetPrepPanel";
 import EmptyState from "./studio/EmptyState";
 import ExampleStrip from "./studio/ExampleStrip";
 import { CHARACTER_EXAMPLES, MODULE_HERO } from "../lib/moduleExamples";
@@ -711,6 +712,13 @@ export function CharactersWorkshop({
 
                             {sub === "dataset" && (
                                 <div className="char-workshop__panel space-y-3">
+                                    <CharacterDatasetPrepPanel
+                                        characterId={detail.id}
+                                        triggerWord={detail.trigger_word || detail.character_slug}
+                                        onError={onError}
+                                        onDone={() => loadDetail(detail.id)}
+                                    />
+                                    <hr style={{ borderColor: "var(--border)", margin: "1rem 0" }} />
                                     <p>
                                         Raw: <strong>{detail.raw_image_count}</strong> · Selected: <strong>{detail.selected_image_count}</strong> · Train listo:{" "}
                                         <strong>{detail.train_ready ? "sí" : "no"}</strong>

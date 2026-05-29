@@ -31,6 +31,7 @@ _npe_bootstrap.apply_persisted_engine_mode()
 
 import camera_angle_engine
 import character_pipeline
+import character_dataset_audit
 import engines
 import local_image_lab
 import lora_civitai_sync
@@ -336,6 +337,20 @@ class SyncSelectionBody(BaseModel):
 class PrepareCharacterDatasetBody(BaseModel):
     repeat: int = Field(50, ge=1, le=999)
     overwrite_captions: bool = False
+
+
+class CharacterDatasetAuditBody(BaseModel):
+    source_path: str = Field(..., min_length=3)
+    max_images: int = Field(500, ge=10, le=50_000)
+    max_train_core: int = Field(120, ge=10, le=500)
+    run_prepare: bool = False
+    long_edge: int = Field(1536, ge=512, le=2048)
+    confirm_large: bool = False
+
+
+class CharacterDatasetPrepareFromAuditBody(BaseModel):
+    long_edge: int = Field(1536, ge=512, le=2048)
+    partitions: list[str] = Field(default_factory=lambda: ["train_core", "train_optional", "validation"])
 
 
 class TrainCharacterLoraBody(BaseModel):
@@ -1588,6 +1603,134 @@ async def character_import_folder(character_id: str, body: ImportFolderBody):
         {"status": "solo_referencias", "error_message": "", "last_import_report": rep},
     )
     return rep
+
+
+@api.post("/characters/{character_id}/dataset-audit")
+async def character_dataset_audit_run(character_id: str, body: CharacterDatasetAuditBody):
+    """Auditoría local de carpeta de fotos — no sube a cloud; no modifica originales."""
+    doc = await _get_character_or_404(character_id)
+    slug = (doc.get("character_slug") or "").strip()
+    if not slug:
+        raise HTTPException(400, "Personaje sin slug")
+    if body.max_images > 500 and not body.confirm_large:
+        raise HTTPException(
+            400,
+            "Para auditar más de 500 imágenes envía confirm_large=true (proceso local largo).",
+        )
+    src = Path(body.source_path.strip()).expanduser()
+    if not src.is_dir():
+        raise HTTPException(400, f"Carpeta no encontrada: {src}")
+    root = character_pipeline.character_root(DATASETS_DIR, slug)
+    character_pipeline.ensure_character_tree(root)
+    reports_dir = root / "reports"
+    work_dir = root / "work" / "audit"
+
+    def _run():
+        return character_dataset_audit.run_audit_pipeline(
+            src,
+            character_slug=slug,
+            work_root=work_dir,
+            reports_dir=reports_dir,
+            max_images=body.max_images,
+            max_train_core=body.max_train_core,
+        )
+
+    report = await asyncio.to_thread(_run)
+    if not report.get("ok"):
+        raise HTTPException(400, report.get("error", "Auditoría fallida"))
+
+    prep_result = None
+    if body.run_prepare:
+        trigger = (doc.get("trigger_word") or slug).strip()
+        prepared_root = root / "prepared"
+
+        def _prep():
+            return character_dataset_audit.run_prepare_pipeline(
+                report,
+                src,
+                prepared_root,
+                long_edge=body.long_edge,
+                trigger=trigger,
+            )
+
+        prep_result = await asyncio.to_thread(_prep)
+
+    try:
+        repo_reports_dir = ROOT_DIR.parent / "reports"
+        repo_reports_dir.mkdir(parents=True, exist_ok=True)
+        import json as _json
+
+        summary = {
+            "character_slug": slug,
+            "generated_at": report.get("generated_at"),
+            "partition_stats": report.get("partition_stats"),
+            "source_root": report.get("source_root"),
+            "detail_path": str((reports_dir / "character_dataset_audit.json").resolve()),
+        }
+        (repo_reports_dir / "character_dataset_audit.json").write_text(
+            _json.dumps(summary, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+
+    await _char_update(
+        character_id,
+        {
+            "last_dataset_audit": {
+                "at": report.get("generated_at"),
+                "source": str(src),
+                "partition_stats": report.get("partition_stats"),
+                "report_paths": report.get("report_paths"),
+            },
+            "error_message": "",
+        },
+    )
+    return {"audit": report, "prepare": prep_result}
+
+
+@api.get("/characters/{character_id}/dataset-audit/report")
+async def character_dataset_audit_report(character_id: str):
+    doc = await _get_character_or_404(character_id)
+    slug = (doc.get("character_slug") or "").strip()
+    json_path = character_pipeline.character_root(DATASETS_DIR, slug) / "reports" / "character_dataset_audit.json"
+    if not json_path.is_file():
+        raise HTTPException(404, "No hay informe de auditoría. Ejecuta dataset-audit primero.")
+    import json as _json
+
+    return _json.loads(json_path.read_text(encoding="utf-8"))
+
+
+@api.post("/characters/{character_id}/dataset-audit/prepare")
+async def character_dataset_audit_prepare(character_id: str, body: CharacterDatasetPrepareFromAuditBody):
+    doc = await _get_character_or_404(character_id)
+    slug = (doc.get("character_slug") or "").strip()
+    root = character_pipeline.character_root(DATASETS_DIR, slug)
+    json_path = root / "reports" / "character_dataset_audit.json"
+    if not json_path.is_file():
+        raise HTTPException(404, "Ejecuta la auditoría antes de preparar copias.")
+    import json as _json
+
+    report = _json.loads(json_path.read_text(encoding="utf-8"))
+    src = Path(report.get("source_root") or "")
+    if not src.is_dir():
+        raise HTTPException(400, "source_root del informe no válido")
+    trigger = (doc.get("trigger_word") or slug).strip()
+    prepared_root = root / "prepared"
+
+    def _prep():
+        return character_dataset_audit.run_prepare_pipeline(
+            report,
+            src,
+            prepared_root,
+            long_edge=body.long_edge,
+            trigger=trigger,
+            partitions=body.partitions,
+        )
+
+    prep = await asyncio.to_thread(_prep)
+    await _char_update(character_id, {"status": "solo_referencias", "last_prepare_audit": prep})
+    return prep
 
 
 @api.post("/characters/{character_id}/upload-images")
