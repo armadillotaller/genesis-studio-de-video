@@ -144,8 +144,50 @@ for (const [viewId, panelTestId, groupLabel, navTestId, tipo] of VIEWS) {
   report.navigation.push(entry);
 }
 
+report.hybrid_ready = { status: "fail", checks: {} };
+try {
+  await navTo(page, "Sistema", "nav-settings_hub");
+  await page.waitForTimeout(700);
+  const checks = {
+    settings_hub: (await page.locator('[data-testid="page-settings-hub"]').count()) > 0,
+    external_providers: (await page.locator('[data-testid="external-providers-panel"]').count()) > 0,
+    runtime_checker: (await page.locator('[data-testid="studio-runtime-checker"]').count()) > 0,
+  };
+  const engineBtn = page.getByRole("button", { name: /diálogo de motor/i });
+  if ((await engineBtn.count()) > 0) {
+    await engineBtn.first().click({ timeout: 8000 });
+    await page.waitForTimeout(500);
+  }
+  checks.engine_dialog = (await page.locator('[data-testid="engine-dialog-backdrop"]').count()) > 0;
+  checks.engine_external_providers = (await page.locator('[data-testid="engine-dialog-external-providers"]').count()) > 0;
+  if (checks.engine_dialog) {
+    await page.locator('[data-testid="engine-dialog-close"]').click({ timeout: 5000 }).catch(() => {});
+  }
+  const bodyText = await page.locator("body").innerText();
+  checks.no_white_screen = bodyText.trim().length > 80;
+  report.hybrid_ready.checks = checks;
+  report.hybrid_ready.status = Object.values(checks).every(Boolean) ? "ok" : "fail";
+  if (report.hybrid_ready.status !== "ok") {
+    report.ok = false;
+    await page.screenshot({ path: path.join(OUT_DIR, "hybrid_ready_issue.png") });
+  }
+} catch (e) {
+  report.hybrid_ready.error = String(e).slice(0, 300);
+  report.ok = false;
+}
+
+const blockingErrors = report.console_errors.filter(
+  (e) => /ReferenceError|TypeError|is not defined|Cannot read properties/i.test(e.text),
+);
+report.blocking_console_errors = blockingErrors;
+if (blockingErrors.length) report.ok = false;
+
 await browser.close();
 const outPath = path.join(ROOT, "docs", "GENESIS_VISUAL_QA_FULL_2026-05-27.json");
 fs.writeFileSync(outPath, JSON.stringify(report, null, 2));
 console.log("Full visual QA:", report.ok ? "OK" : "ISSUES", outPath);
+if (report.hybrid_ready) {
+  console.log("Hybrid-ready:", report.hybrid_ready.status, report.hybrid_ready.checks || report.hybrid_ready.error);
+}
+console.log("Blocking console errors:", blockingErrors.length);
 process.exit(report.ok ? 0 : 2);

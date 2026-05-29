@@ -120,3 +120,21 @@ Interfaz conceptual:
 2. Licencia Trial / Pro Local.
 3. Primer adapter real: DashScope solo para Director/texto (con key del usuario).
 4. Adapters imagen/vídeo solo tras benchmark de coste.
+
+---
+
+## 11. Validación UI (2026-05-28)
+
+Con frontend `:3000` + API `:8000` y `node scripts/visual_qa_full_nav.mjs`:
+
+| Check | Resultado |
+|-------|-----------|
+| Navegación completa (33 vistas) | **OK** |
+| Settings (`page-settings-hub`) | **OK** |
+| `ExternalProvidersPanel` | **OK** |
+| `StudioRuntimeChecker` | **OK** |
+| Engine Dialog + proveedores externos | **OK** |
+| Pantalla blanca | **No** |
+| Errores consola bloqueantes | **0** |
+
+**Hybrid-ready UI:** validado en runtime local.

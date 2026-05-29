@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-05-28T20:32:17.250Z",
+  "generated_at": "2026-05-29T10:06:46.569Z",
   "base": "http://localhost:3000",
   "navigation": [
     {
@@ -285,144 +285,156 @@
   },
   "console_errors": [
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "In HTML, %s cannot be a child of <%s>.%s\nThis will cause a hydration error.%s <span> option  \n\n  ...\n    <StudioShell showAside={true} x-file-name=\"App\" x-line-number=\"792\" x-column=\"8\" x-component=\"StudioShell\" ...>\n      <div className=\"studio-shell\" data-lov-theme=\"sepia\" data-testid=\"studio-shell\" x-file-name=\"StudioShell\" ...>\n        <StudioTopbar>\n        <StudioSidebar>\n        <div className=\"g2-content...\" x-file-name=\"App\" x-line-number=\"830\" x-column=\"16\" x-component=\"div\" ...>\n          <main className=\"g2-main\" data-testid=\"main\" x-file-name=\"App\" x-line-number=\"832\" x-column=\"20",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "In HTML, %s cannot be a child of <%s>.%s\nThis will cause a hydration error.%s <span> option  \n\n  ...\n    <StudioShell showAside={true} x-file-name=\"App\" x-line-number=\"775\" x-column=\"8\" x-component=\"StudioShell\" ...>\n      <div className=\"studio-shell\" data-lov-theme=\"sepia\" data-testid=\"studio-shell\" x-file-name=\"StudioShell\" ...>\n        <StudioTopbar>\n        <StudioSidebar>\n        <div className=\"g2-content...\" x-file-name=\"App\" x-line-number=\"813\" x-column=\"16\" x-component=\"div\" ...>\n          <main className=\"g2-main\" data-testid=\"main\" x-file-name=\"App\" x-line-number=\"815\" x-column=\"20",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     },
     {
-      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
       "url": "http://localhost:3000/"
     }
   ],
   "hydration_warnings": [
-    "In HTML, %s cannot be a child of <%s>.%s\nThis will cause a hydration error.%s <span> option  \n\n  ...\n    <StudioShell showAside={true} x-file-name=\"App\" x-line-number=\"775\" x-column=\"8\" x-component=\"StudioShell\" ...>\n      <div className=\"studio-shell\" data-lov-theme=\"sepia\" data-testid=\"studio-shell\" x-file-name=\"StudioShell\" ...>\n        <StudioTopbar>\n        <StudioSidebar>\n        <div classN"
+    "In HTML, %s cannot be a child of <%s>.%s\nThis will cause a hydration error.%s <span> option  \n\n  ...\n    <StudioShell showAside={true} x-file-name=\"App\" x-line-number=\"792\" x-column=\"8\" x-component=\"StudioShell\" ...>\n      <div className=\"studio-shell\" data-lov-theme=\"sepia\" data-testid=\"studio-shell\" x-file-name=\"StudioShell\" ...>\n        <StudioTopbar>\n        <StudioSidebar>\n        <div classN"
   ],
-  "ok": true
+  "ok": true,
+  "hybrid_ready": {
+    "status": "ok",
+    "checks": {
+      "settings_hub": true,
+      "external_providers": true,
+      "runtime_checker": true,
+      "engine_dialog": true,
+      "engine_external_providers": true,
+      "no_white_screen": true
+    }
+  },
+  "blocking_console_errors": []
 }
