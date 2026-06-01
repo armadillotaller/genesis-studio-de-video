@@ -322,6 +322,9 @@ export default function ImageLabPanel({
     const [editError, setEditError] = useState("");
     const [editCompareMode, setEditCompareMode] = useState("result"); // result | original
     const [editMeta, setEditMeta] = useState(null);
+    const [editDirectorMessage, setEditDirectorMessage] = useState("");
+    const [editDirectorPlan, setEditDirectorPlan] = useState(null);
+    const [editDirectorBusy, setEditDirectorBusy] = useState(false);
     const editFileRef = useRef(null);
     const [editFile, setEditFile] = useState(null);
     const [editPreview, setEditPreview] = useState("");
@@ -391,7 +394,20 @@ export default function ImageLabPanel({
         setEditError("");
         setEditCompareMode("result");
         setEditMeta(null);
+        setEditDirectorPlan(null);
+        setEditDirectorMessage("");
     };
+
+    const ensureEditUploaded = useCallback(async () => {
+        if (editUploadedUrl) return editUploadedUrl;
+        if (!editFile) throw new Error("Selecciona una imagen primero.");
+        const fd = new FormData();
+        fd.append("file", editFile);
+        const up = await api.post("/upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
+        const uploadUrl = up.data.url;
+        setEditUploadedUrl(uploadUrl);
+        return uploadUrl;
+    }, [editFile, editUploadedUrl]);
 
     const applyEditAction = useCallback(async (action, params = {}) => {
         if (!editFile) { onError?.("Selecciona una imagen primero."); return; }
@@ -401,19 +417,12 @@ export default function ImageLabPanel({
         setEditResultUrl("");
         setEditError("");
         setEditMeta(null);
-        let uploadUrl = editUploadedUrl;
         const apiParams = params && Object.keys(params).length
             ? params
             : (EDIT_DEFAULT_PARAMS[action] || {});
         try {
-            if (!uploadUrl) {
-                setEditStatus("uploading");
-                const fd = new FormData();
-                fd.append("file", editFile);
-                const up = await api.post("/upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
-                uploadUrl = up.data.url;
-                setEditUploadedUrl(uploadUrl);
-            }
+            setEditStatus("uploading");
+            const uploadUrl = await ensureEditUploaded();
             setEditStatus("applying");
             const r = await api.post("/image-edit/apply", {
                 image_url: uploadUrl,
@@ -431,7 +440,65 @@ export default function ImageLabPanel({
         } finally {
             setEditBusy(false);
         }
-    }, [editFile, editUploadedUrl, onError]);
+    }, [editFile, ensureEditUploaded, onError]);
+
+    const proposeDirectorPlan = useCallback(async () => {
+        const msg = editDirectorMessage.trim();
+        if (!msg) {
+            onError?.("Escribe qué quieres lograr con el Director Visual.");
+            return;
+        }
+        if (!editFile) {
+            onError?.("Selecciona una imagen primero.");
+            return;
+        }
+        setEditDirectorBusy(true);
+        setEditDirectorPlan(null);
+        setEditError("");
+        try {
+            await ensureEditUploaded();
+            const r = await api.post("/assistant/visual-plan", {
+                message: msg,
+                view: "effects",
+                execute: false,
+            });
+            setEditDirectorPlan(r.data);
+        } catch (e) {
+            setEditError(formatAxiosDetail(e) || "Error al proponer el plan.");
+            onError?.(formatAxiosDetail(e));
+        } finally {
+            setEditDirectorBusy(false);
+        }
+    }, [editDirectorMessage, editFile, ensureEditUploaded, onError]);
+
+    const applyDirectorPlan = useCallback(async () => {
+        if (!editDirectorPlan || editDirectorPlan.blocked || !editDirectorPlan.can_execute) return;
+        setEditDirectorBusy(true);
+        setEditBusy(true);
+        setEditError("");
+        try {
+            const uploadUrl = await ensureEditUploaded();
+            setEditStatus("applying");
+            const r = await api.post("/assistant/visual-plan", {
+                message: editDirectorMessage.trim() || editDirectorPlan.text || "plan",
+                view: "effects",
+                image_url: uploadUrl,
+                execute: true,
+            });
+            setEditResultUrl(r.data.url);
+            setEditMeta(r.data);
+            setEditDirectorPlan(r.data);
+            setEditCompareMode("result");
+            setEditStatus("done");
+        } catch (e) {
+            setEditStatus("error");
+            setEditError(formatAxiosDetail(e) || "Error aplicando el plan.");
+            onError?.(formatAxiosDetail(e));
+        } finally {
+            setEditDirectorBusy(false);
+            setEditBusy(false);
+        }
+    }, [editDirectorPlan, editDirectorMessage, ensureEditUploaded, onError]);
 
     const selectedMaxChoice = useMemo(
         () => MAX_SIDE_CHOICES.find((c) => c.value === maxSide) || MAX_SIDE_CHOICES[2],
@@ -830,6 +897,79 @@ export default function ImageLabPanel({
                                             );
                                         })}
                                     </div>
+                                </div>
+
+                                <div className="cf-effects-composer" style={{ marginTop: "0.75rem" }}>
+                                    <label className="cf-effects-label">Director Visual</label>
+                                    <input
+                                        type="text"
+                                        className="cf-effects-drop"
+                                        style={{ minHeight: "auto", padding: "0.55rem 0.75rem", textAlign: "left" }}
+                                        placeholder="Pídele al Director Visual… (ej. hazla más cinematográfica)"
+                                        value={editDirectorMessage}
+                                        disabled={editBusy || editDirectorBusy || !editFile}
+                                        onChange={(e) => setEditDirectorMessage(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter") proposeDirectorPlan();
+                                        }}
+                                    />
+                                    <div className="cf-effects-actions" style={{ marginTop: "0.5rem" }}>
+                                        <button
+                                            type="button"
+                                            className="cf-effects-btn-ghost"
+                                            disabled={editBusy || editDirectorBusy || !editFile}
+                                            onClick={proposeDirectorPlan}
+                                        >
+                                            {editDirectorBusy && !editDirectorPlan?.executed
+                                                ? <Loader2 size={12} className="animate-spin" />
+                                                : <Wand2 size={12} />
+                                            }
+                                            {" "}Proponer plan
+                                        </button>
+                                        {editDirectorPlan && !editDirectorPlan.blocked && editDirectorPlan.can_execute && (
+                                            <button
+                                                type="button"
+                                                className="cf-effects-btn-primary"
+                                                style={{ padding: "0.35rem 0.75rem", fontSize: "0.72rem" }}
+                                                disabled={editBusy || editDirectorBusy || !editFile}
+                                                onClick={applyDirectorPlan}
+                                            >
+                                                {editDirectorBusy ? <Loader2 size={12} className="animate-spin" /> : null}
+                                                {" "}Aplicar plan
+                                            </button>
+                                        )}
+                                    </div>
+                                    {editDirectorPlan && (
+                                        <div
+                                            className="mt-2 px-3 py-2 rounded-lg text-[11px]"
+                                            style={{ background: "var(--surface-2)", color: "var(--text-muted)" }}
+                                        >
+                                            {editDirectorPlan.blocked ? (
+                                                <p style={{ color: "var(--err)", margin: 0 }}>{editDirectorPlan.text}</p>
+                                            ) : (
+                                                <>
+                                                    <p style={{ margin: "0 0 0.35rem", color: "var(--text)" }}>
+                                                        {editDirectorPlan.text}
+                                                    </p>
+                                                    {Array.isArray(editDirectorPlan.plan) && editDirectorPlan.plan.length > 0 && (
+                                                        <ul style={{ margin: 0, paddingLeft: "1.1rem" }}>
+                                                            {editDirectorPlan.plan.map((step, idx) => (
+                                                                <li key={`${step.action}-${idx}`}>
+                                                                    {step.action}
+                                                                    {step.params?.preset ? ` (${step.params.preset})` : ""}
+                                                                </li>
+                                                            ))}
+                                                        </ul>
+                                                    )}
+                                                    {editDirectorPlan.requires_confirmation && (
+                                                        <p style={{ margin: "0.35rem 0 0", opacity: 0.85 }}>
+                                                            Requiere confirmación antes de aplicar.
+                                                        </p>
+                                                    )}
+                                                </>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
 
                                 {/* Status bar */}
