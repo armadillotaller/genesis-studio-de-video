@@ -1,101 +1,160 @@
-"""Contexto por pantalla para el Asistente IA canónico (ASISTENTE-IA-2).
+"""Contexto por pantalla para el Asistente IA canónico (ASISTENTE-IA-2/3).
 
 Reglas de sugerencias/acciones: solo placeholders (enabled=false); no ejecutan motores.
 """
 from __future__ import annotations
 
-import re
 from typing import Any
 
-# ---------------------------------------------------------------------------
-# System prompts por pantalla
-# ---------------------------------------------------------------------------
-
-BASE_PROMPT = (
-    "Eres el asistente visual de Génesis Studio de Video (Halia). "
-    "Ayudas con fotografía, edición, prompts, personajes, LoRAs, estilos, composición, color e iluminación. "
-    "No cambias archivos ni ejecutas motores. Respuestas en español: cortas (1–3 párrafos), prácticas y accionables. "
-    "Si recomiendas una acción de Mejora IA, nómbrala exactamente: auto_color, smart_contrast, structure, "
-    "sharpen, cinematic_grade o bw_dramatic."
-)
-
-VIEW_PROMPTS: dict[str, str] = {
-    "foto": (
-        "\n\n[PANTALLA: Crear Fotografía]\n"
-        "Ayuda con: prompts fotográficos editoriales, negative prompts, estilo, composición, luz, ratio, "
-        "modos Desde texto / Desde referencias / Con personaje. "
-        "En modo Con personaje: el LoRA, trigger y checkpoint se cargan solos; el usuario solo describe escena, "
-        "ropa, lugar y emoción. No pidas rutas ComfyUI ni archivos .safetensors manualmente. "
-        "Sugiere negatives anti-plástico: cgi, plastic skin, deformed face, bad anatomy, overprocessed. "
-        "Para retratos: lente 85mm, luz natural, fondo desenfocado, piel realista."
-    ),
-    "effects": (
-        "\n\n[PANTALLA: Efectos · pestaña Mejora IA]\n"
-        "Explica y recomienda estas acciones locales (Pillow, sin modelos pesados):\n"
-        "- auto_color: balance automático de color/exposición por canal.\n"
-        "- smart_contrast: contraste local (claridad sin quemar luces).\n"
-        "- structure: microcontraste / textura.\n"
-        "- sharpen: nitidez básica (usar con moderación).\n"
-        "- cinematic_grade: look editorial/cinematográfico (curvas, viñeta suave).\n"
-        "- bw_dramatic: blanco y negro dramático.\n"
-        "Mapeo de intención → acción:\n"
-        "· «más cinematográfica» → cinematic_grade\n"
-        "· «le falta fuerza / plana» → smart_contrast + structure\n"
-        "· «blanco y negro dramático» → bw_dramatic\n"
-        "· «se ve blanda / falta nitidez» → sharpen (con cuidado, poco)\n"
-        "· «mal color / deslavada» → auto_color"
-    ),
-    "characters": (
-        "\n\n[PANTALLA: Personajes]\n"
-        "Ayuda con el flujo Génesis:\n"
-        "- Personaje rápido por referencias: ficha + fotos de referencia, sin entrenar LoRA; sirve para probar.\n"
-        "- LoRA Pro: dataset preparado, entrenamiento Kohya, trigger único, .safetensors en biblioteca.\n"
-        "Explica: trigger_word en cada prompt; captions con el token; dataset limpio (caras reales en carpeta cara); "
-        "por qué una LoRA falla (pocas fotos, duplicados, mismo outfit, trigger ausente, peso LoRA alto, "
-        "referencia de sujeto compitiendo con LoRA en modo Con personaje). "
-        "Personajes prepara; Crear Fotografía produce."
-    ),
-    "gallery": (
-        "\n\n[PANTALLA: Galería / Historial]\n"
-        "Ayuda a: elegir la mejor variante, detectar problemas (ojos borrosos, piel plástica, anatomía), "
-        "sugerir pasar a Efectos → Mejora IA, o nueva generación con prompt/negative ajustado. "
-        "Si hay metadata de job (checkpoint, LoRA, seed), úsala para explicar diferencias entre resultados."
-    ),
-}
-
-# Acciones Mejora IA (placeholder)
-EDIT_ACTIONS: dict[str, str] = {
+# Acciones Mejora IA (16 + preset encadenado)
+EDIT_ACTION_LABELS: dict[str, str] = {
     "auto_color": "Aplicar balance automático de color",
     "smart_contrast": "Aplicar contraste inteligente",
     "structure": "Aplicar estructura / microcontraste",
     "sharpen": "Aplicar nitidez (con moderación)",
     "cinematic_grade": "Aplicar grado cinematográfico",
     "bw_dramatic": "Aplicar blanco y negro dramático",
+    "exposure": "Ajustar exposición y tonos",
+    "curves": "Aplicar curva S",
+    "hsl_basic": "Ajustar saturación / vibrance / WB",
+    "dehaze_basic": "Aplicar dehaze básico",
+    "denoise_basic": "Aplicar reducción de ruido suave",
+    "vignette": "Aplicar viñeta",
+    "grain": "Aplicar grano fílmico",
+    "matte": "Aplicar look matte",
+    "glow": "Aplicar glow suave",
+    "skin_refine_basic": "Suavizar piel (básico, sin IA pesada)",
+    "preset": "Aplicar preset encadenado",
 }
 
-# Fallbacks contextuales cuando Ollama no está disponible
+ALL_EDIT_ACTION_IDS = frozenset(EDIT_ACTION_LABELS.keys())
+
+BASE_PROMPT = (
+    "Eres el asistente visual de Génesis Studio de Video (Halia). "
+    "Ayudas con fotografía, edición, prompts, personajes, LoRAs, estilos, composición, color e iluminación. "
+    "No cambias archivos ni ejecutas motores. Respuestas en español: cortas (1–3 párrafos), prácticas y accionables. "
+    "Si recomiendas Mejora IA, nombra acciones exactas: "
+    "auto_color, smart_contrast, structure, sharpen, cinematic_grade, bw_dramatic, "
+    "exposure, curves, hsl_basic, dehaze_basic, denoise_basic, vignette, grain, matte, glow, skin_refine_basic. "
+    "También presets: cinematic_editorial, portrait_clean, flat_photo_rescue, vintage_archive, product_crisp "
+    "(action preset + param preset)."
+)
+
+VIEW_PROMPTS: dict[str, str] = {
+    "foto": (
+        "\n\n[PANTALLA: Crear Fotografía]\n"
+        "Ayuda con prompts, negatives, modo Con personaje (LoRA/trigger automáticos), composición y luz."
+    ),
+    "effects": (
+        "\n\n[PANTALLA: Efectos · Mejora IA]\n"
+        "16 acciones locales Pillow + presets encadenados. Sin ejecutar por tu cuenta; solo recomienda.\n"
+        "Mapeo rápido:\n"
+        "· plana / sin fuerza → smart_contrast, curves, structure (o preset flat_photo_rescue)\n"
+        "· más cine / editorial → cinematic_grade, matte, grain, vignette (o preset cinematic_editorial)\n"
+        "· bruma / neblina → dehaze_basic\n"
+        "· ruido / grano digital → denoise_basic\n"
+        "· apagada / oscura → exposure, hsl_basic\n"
+        "· vintage / archivo → matte, grain, curves soft (o preset vintage_archive)\n"
+        "· piel suave → skin_refine_basic (básico; puede afectar toda la imagen si no hay máscara facial)\n"
+        "· sombras / levantar → exposure con shadows positivo\n"
+        "· B/N → bw_dramatic\n"
+        "· producto nítido → preset product_crisp o sharpen + smart_contrast"
+    ),
+    "characters": (
+        "\n\n[PANTALLA: Personajes]\n"
+        "LoRA, trigger, dataset, por qué no se parece el personaje; Personajes prepara, Crear Fotografía produce."
+    ),
+    "gallery": (
+        "\n\n[PANTALLA: Galería]\n"
+        "Elegir mejor variante, pasar a Mejora IA, regenerar con negative ajustado."
+    ),
+}
+
+# (keywords_any, action_ids, suggestion_lines)
+_PHRASE_RULES: list[tuple[tuple[str, ...], list[str], list[str]]] = [
+    (
+        ("plana", "plano", "sin contraste", "sin fuerza", "arreglo una foto plana", "foto plana"),
+        ["smart_contrast", "curves", "structure"],
+        ["Contraste local + curvas", "Preset flat_photo_rescue en Mejora IA"],
+    ),
+    (
+        ("cinematográf", "cinematograf", "cinematic", "más cine", "editorial", "película", "pelicula"),
+        ["cinematic_grade", "matte", "grain", "vignette"],
+        ["Look cinematográfico", "Preset cinematic_editorial"],
+    ),
+    (
+        ("bruma", "neblina", "haze", "mucho bruma", "hay bruma"),
+        ["dehaze_basic"],
+        ["Quitar bruma con dehaze_basic"],
+    ),
+    (
+        ("ruido", "noise", "granulado digital", "tiene ruido", "foto tiene ruido"),
+        ["denoise_basic"],
+        ["Denoise suave; no exagerar para no perder detalle"],
+    ),
+    (
+        ("apagada", "oscura", "subexpon", "muy oscura", "está muy apagada"),
+        ["exposure", "hsl_basic"],
+        ["Subir exposure y sombras; vibrance en hsl_basic"],
+    ),
+    (
+        ("vintage", "retro", "archivo", "antigua", "look vintage"),
+        ["matte", "grain", "curves"],
+        ["Preset vintage_archive"],
+    ),
+    (
+        ("piel", "suavizar", "suave sin plástico", "plastic", "poros"),
+        ["skin_refine_basic"],
+        ["skin_refine_basic es suave y global; no es retoque facial IA"],
+    ),
+    (
+        ("sombras", "más luz en sombras", "levantar sombras"),
+        ["exposure"],
+        ["exposure con shadows positivo (~0.2–0.35)"],
+    ),
+    (
+        ("blanco y negro", "b&w", "blanco negro", "monocrom"),
+        ["bw_dramatic"],
+        ["Blanco y negro dramático"],
+    ),
+    (
+        ("deslavada", "mal color", "amarill", "balance color"),
+        ["auto_color", "hsl_basic"],
+        ["Balance auto_color primero"],
+    ),
+    (
+        ("blanda", "desenfocad", "falta nitidez", "sharp"),
+        ["sharpen", "structure"],
+        ["Poco sharpen al final"],
+    ),
+    (
+        ("retrato", "portrait", "cara limpia"),
+        ["preset"],
+        ["Preset portrait_clean"],
+    ),
+    (
+        ("producto", "packshot", "ecommerce"),
+        ["preset", "sharpen"],
+        ["Preset product_crisp"],
+    ),
+]
+
 FALLBACK_BY_VIEW: dict[str, list[str]] = {
-    "foto": [
-        "En Crear Fotografía, escribe la escena en lenguaje natural. En modo Con personaje el trigger y LoRA "
-        "ya van cargados: no los repitas a mano salvo que quieras reforzar identidad.",
-        "Negative útil: cgi, plastic skin, deformed face, bad anatomy, blurry eyes, overprocessed.",
-        "Para retrato editorial: 85mm, luz natural lateral, fondo desenfocado, piel realista, mirada a cámara.",
-    ],
     "effects": [
-        "Para un look más cinematográfico, prueba cinematic_grade en Mejora IA.",
-        "Si la foto se ve plana: smart_contrast y luego structure. Si queda blanda, un toque de sharpen.",
-        "Blanco y negro dramático: bw_dramatic. Mal balance de color: auto_color.",
+        "Foto plana: smart_contrast + curves + structure, o preset flat_photo_rescue.",
+        "Más cine: cinematic_grade o preset cinematic_editorial.",
+        "Bruma: dehaze_basic. Ruido: denoise_basic con moderación.",
+        "Piel: skin_refine_basic (básico). B/N: bw_dramatic.",
+    ],
+    "foto": [
+        "En modo Con personaje no repitas trigger/LoRA manualmente.",
+        "Negative útil: plastic skin, deformed face, blurry eyes.",
     ],
     "characters": [
-        "Si el personaje no se parece: revisa que el trigger esté en el prompt, peso LoRA ~0.7–0.85, "
-        "dataset de cara limpio y sin referencia de sujeto en modo Con personaje.",
-        "LoRA Pro necesita dataset variado (ángulos, luz, ropa). Personaje por referencias es más rápido pero menos fiable.",
-        "Captions coherentes con el trigger ayudan en el entrenamiento.",
+        "Si no se parece: trigger en prompt, LoRA 0.7–0.85, sin ref. sujeto en modo Con personaje.",
     ],
     "gallery": [
-        "Compara variantes por ojos, piel y manos. La mejor suele tener mirada nítida y sin artefactos en bordes.",
-        "Si una imagen casi funciona, llévala a Efectos → Mejora IA antes de regenerar.",
-        "Para la siguiente generación, anota qué negative corregiría el fallo que ves.",
+        "Compara ojos y piel; si casi funciona, Mejora IA antes de regenerar.",
     ],
 }
 
@@ -119,24 +178,13 @@ def build_system_prompt(current_view: str, context: dict[str, Any] | None) -> st
     ctx = context or {}
     view = normalize_view(current_view)
     parts = [BASE_PROMPT]
-
     label = (ctx.get("screen_label") or "").strip()
     if label:
         parts.append(f"\nEtiqueta de pantalla: {label}.")
-
     chips = ctx.get("chips")
     if isinstance(chips, list) and chips:
         parts.append(f" Chips activos: {', '.join(str(c) for c in chips)}.")
-
-    mode = (ctx.get("creation_mode") or ctx.get("mode") or "").strip()
-    if mode:
-        parts.append(f" Modo UI: {mode}.")
-
-    char_name = (ctx.get("character_name") or ctx.get("selected_character") or "").strip()
-    if char_name:
-        parts.append(f" Personaje seleccionado: {char_name}.")
-
-    parts.append(VIEW_PROMPTS.get(view, "\n\n[PANTALLA: general]\nAyuda creativa breve según la pregunta."))
+    parts.append(VIEW_PROMPTS.get(view, "\n\n[PANTALLA: general]\nAyuda creativa breve."))
     return "".join(parts)
 
 
@@ -144,52 +192,65 @@ def _msg_lower(message: str) -> str:
     return (message or "").lower()
 
 
-def _pick_fallback_text(view: str, message: str) -> str:
-    """Respuesta fallback determinista para preguntas frecuentes."""
-    m = _msg_lower(message)
-    view = normalize_view(view)
-
-    if any(k in m for k in ("cinematográf", "cinematograf", "cinematic", "película", "pelicula")):
-        return (
-            "Para un look más cinematográfico, en Efectos → Mejora IA usa **cinematic_grade**: "
-            "curvas tipo editorial, viñeta suave y contraste controlado. "
-            "Si antes la imagen está deslavada, aplica antes **auto_color** o **smart_contrast**."
-        )
-
-    if any(k in m for k in ("no se parece", "no parece", "identidad", "no se ve como", "no reconoce")):
-        return (
-            "Si el personaje no se parece: (1) confirma el **trigger** en el prompt en modo Con personaje; "
-            "(2) peso LoRA 0.7–0.85; (3) no uses referencia de sujeto/cara — compite con el LoRA; "
-            "(4) revisa el dataset (caras limpias, variedad de ángulos y luz); "
-            "(5) si v1 falla, prepara v2 con más recortes faciales reales antes de reentrenar."
-        )
-
-    if any(k in m for k in ("plana", "plano", "sin contraste", "deslavada", "sin fuerza", "mejoro una foto")):
-        return (
-            "Para una foto plana: en Mejora IA prueba **smart_contrast** (contraste local) y luego **structure** "
-            "(microcontraste). Si el color global falla, **auto_color** antes. "
-            "Nitidez solo al final y con poco: **sharpen**."
-        )
-
-    if "blanco y negro" in m or "b&w" in m or "blanco negro" in m:
-        return "Para blanco y negro dramático usa **bw_dramatic** en Mejora IA. Si el contraste base es bajo, aplica antes smart_contrast."
-
-    if "blanda" in m or "desenfocad" in m or "nitidez" in m:
-        return "Si se ve blanda, un toque de **sharpen** puede ayudar — poco, para no crear halos. Antes valora smart_contrast + structure."
-
-    pool = FALLBACK_BY_VIEW.get(view) or FALLBACK_BY_VIEW.get("foto", [])
-    if pool:
-        import random
-        return random.choice(pool)
-    return "Puedo ayudarte con prompts, personajes, Mejora IA o elegir resultados. ¿Qué quieres conseguir?"
-
-
-def _edit_action(action_id: str) -> dict[str, Any]:
+def _edit_action(action_id: str, label: str | None = None) -> dict[str, Any]:
     return {
-        "label": EDIT_ACTIONS.get(action_id, action_id),
+        "label": label or EDIT_ACTION_LABELS.get(action_id, action_id),
         "action": action_id,
         "enabled": False,
     }
+
+
+def _preset_action(preset_id: str) -> dict[str, Any]:
+    labels = {
+        "cinematic_editorial": "Preset: Cine editorial",
+        "portrait_clean": "Preset: Retrato limpio",
+        "flat_photo_rescue": "Preset: Rescate foto plana",
+        "vintage_archive": "Preset: Vintage archivo",
+        "product_crisp": "Preset: Producto nítido",
+    }
+    return {
+        "label": labels.get(preset_id, f"Preset: {preset_id}"),
+        "action": "preset",
+        "preset": preset_id,
+        "enabled": False,
+    }
+
+
+def _pick_fallback_text(view: str, message: str) -> str:
+    m = _msg_lower(message)
+    view = normalize_view(view)
+
+    if any(k in m for k in ("cinematográf", "cinematograf", "cinematic", "más cine", "cinematografica")):
+        return (
+            "Para un look cinematográfico: **cinematic_grade** o el preset **cinematic_editorial** "
+            "(contraste + grade + matte + grano + viñeta). Si está deslavada, **auto_color** o **smart_contrast** antes."
+        )
+    if any(k in m for k in ("plana", "arreglo", "sin fuerza", "sin contraste", "mejoro una foto")):
+        return (
+            "Foto plana: **smart_contrast**, **curves** (medium) y **structure**. "
+            "Atajo: preset **flat_photo_rescue** en Efectos → Mejora IA."
+        )
+    if any(k in m for k in ("ruido", "noise", "granulado digital")):
+        return "**denoise_basic** con strength ~0.35–0.5. No abuses o perderás textura fina."
+    if any(k in m for k in ("bruma", "neblina", "haze")):
+        return "Con bruma usa **dehaze_basic** (strength ~0.4–0.7). Luego puedes afinar con **exposure** o **hsl_basic**."
+    if any(k in m for k in ("piel", "suave", "plástico", "plastic")):
+        return (
+            "**skin_refine_basic** (strength ~0.2–0.3) suaviza sin GFPGAN. Es básico: puede actuar globalmente. "
+            "Para retrato completo prueba preset **portrait_clean**."
+        )
+    if any(k in m for k in ("no se parece", "identidad", "personaje")):
+        return (
+            "Identidad: trigger en prompt, LoRA 0.7–0.85, sin referencia de sujeto en modo Con personaje, dataset de cara limpio."
+        )
+    if "blanco y negro" in m or "b&w" in m:
+        return "**bw_dramatic** para B/N dramático."
+
+    pool = FALLBACK_BY_VIEW.get(view) or FALLBACK_BY_VIEW.get("effects", [])
+    if pool:
+        import random
+        return random.choice(pool)
+    return "Puedo ayudarte con Mejora IA, prompts o personajes. ¿Qué buscas?"
 
 
 def enrich_response(
@@ -198,78 +259,72 @@ def enrich_response(
     text: str,
     context: dict[str, Any] | None,
 ) -> tuple[list[str], list[dict[str, Any]]]:
-    """Deriva suggestions y actions placeholder desde pantalla + mensaje."""
     view = normalize_view(current_view)
     m = _msg_lower(message)
     suggestions: list[str] = []
     actions: list[dict[str, Any]] = []
+    seen_a: set[str] = set()
 
-    if view == "effects" or any(k in m for k in ("mejora", "efecto", "editar", "cinematográf", "contraste", "nitidez", "plana")):
-        if any(k in m for k in ("cinematográf", "cinematograf", "cinematic", "película")):
-            actions.append(_edit_action("cinematic_grade"))
-            suggestions.extend(["Aplicar grado cinematográfico", "Revisar contraste antes del grade"])
-        if any(k in m for k in ("plana", "plano", "sin contraste", "deslavada", "sin fuerza", "mejoro")):
-            actions.append(_edit_action("smart_contrast"))
-            actions.append(_edit_action("structure"))
-            suggestions.extend(["Contraste local + estructura", "Balance de color previo (auto_color)"])
-        if "blanco y negro" in m or "b&w" in m:
-            actions.append(_edit_action("bw_dramatic"))
-            suggestions.append("Blanco y negro dramático")
-        if any(k in m for k in ("blanda", "desenfocad", "nitidez", "sharp")):
-            actions.append(_edit_action("sharpen"))
-            suggestions.append("Nitidez moderada al final del pipeline")
-        if any(k in m for k in ("color", "balance", "deslavada", "amarill")):
-            actions.append(_edit_action("auto_color"))
-            suggestions.append("Balance automático de color")
+    def add_action(aid: str, label: str | None = None) -> None:
+        key = aid
+        if aid == "preset" and label:
+            key = f"preset:{label}"
+        if key in seen_a:
+            return
+        seen_a.add(key)
+        if aid == "preset" and label:
+            actions.append(_preset_action(label))
+        else:
+            actions.append(_edit_action(aid))
 
-    if view == "foto":
-        suggestions.extend([
-            "Añadir negative anti-plástico",
-            "Modo Con personaje + escena en una frase",
-            "Luz lateral + 85mm en el prompt",
-        ])
-        if any(k in m for k in ("negative", "negativo")):
-            suggestions.append("cgi, plastic skin, deformed face, blurry eyes")
+    edit_context = view == "effects" or any(
+        k in m
+        for k in (
+            "mejora", "efecto", "editar", "foto", "imagen", "plana", "ruido", "bruma",
+            "cinematográf", "piel", "vintage", "exposición", "exposicion",
+        )
+    )
 
-    if view == "characters":
-        suggestions.extend([
-            "Revisar trigger en el prompt",
-            "Peso LoRA 0.7–0.85",
-            "Dataset cara limpio para v2",
-        ])
-        if any(k in m for k in ("no se parece", "identidad", "lora", "trigger", "dataset")):
-            suggestions.append("Quitar referencia de sujeto en modo Con personaje")
+    if edit_context:
+        for keywords, action_ids, sug_lines in _PHRASE_RULES:
+            if any(kw in m for kw in keywords):
+                for aid in action_ids:
+                    if aid == "preset":
+                        if "retrato" in m or "portrait" in m:
+                            add_action("preset", "portrait_clean")
+                        elif "producto" in m or "packshot" in m:
+                            add_action("preset", "product_crisp")
+                        elif any(k in m for k in ("plana", "plano")):
+                            add_action("preset", "flat_photo_rescue")
+                        elif any(k in m for k in ("vintage", "retro")):
+                            add_action("preset", "vintage_archive")
+                        elif any(k in m for k in ("cine", "cinematográf", "editorial")):
+                            add_action("preset", "cinematic_editorial")
+                    else:
+                        add_action(aid)
+                for s in sug_lines:
+                    if s not in suggestions:
+                        suggestions.append(s)
 
-    if view == "gallery":
-        suggestions.extend([
-            "Comparar ojos y piel entre variantes",
-            "Llevar a Mejora IA si casi funciona",
-            "Regenerar con negative más estricto",
-        ])
+    if view == "foto" and any(k in m for k in ("negative", "negativo")):
+        suggestions.append("cgi, plastic skin, deformed face, blurry eyes")
 
-    # Deduplicate preserving order
+    if view == "characters" and any(k in m for k in ("no se parece", "lora", "trigger")):
+        suggestions.append("Quitar referencia de sujeto en modo Con personaje")
+
+    if edit_context and not actions:
+        add_action("smart_contrast")
+        add_action("cinematic_grade")
+
+    # dedupe suggestions
     seen_s: set[str] = set()
-    uniq_s: list[str] = []
+    uniq_s = []
     for s in suggestions:
         if s not in seen_s:
             seen_s.add(s)
             uniq_s.append(s)
-    suggestions = uniq_s[:5]
 
-    seen_a: set[str] = set()
-    uniq_a: list[dict[str, Any]] = []
-    for a in actions:
-        aid = a.get("action", "")
-        if aid and aid not in seen_a:
-            seen_a.add(aid)
-            uniq_a.append(a)
-    actions = uniq_a[:4]
-
-    # Generic placeholders if nothing matched (effects screen)
-    if view == "effects" and not actions:
-        actions = [_edit_action("cinematic_grade"), _edit_action("smart_contrast")]
-
-    return suggestions, actions
+    return uniq_s[:6], actions[:6]
 
 
 def fallback_response(current_view: str, message: str) -> str:
