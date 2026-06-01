@@ -1,10 +1,9 @@
-import { ArrowUpRight, Film, Palette, Sparkles, Video, Wand2 } from "lucide-react";
+import { ArrowUpRight, Film, Palette, Sparkles, Video, Wand2, Wifi, WifiOff, Settings } from "lucide-react";
 import { absUrl } from "../lib/api";
 import { displayJobTitle } from "../lib/jobDisplay";
 import HomeProjectOnboarding from "./HomeProjectOnboarding";
 import "./hub-lovable.css";
 
-const HUB_HERO = "/assets/photo/photo/example_foto.jpg";
 
 function HubRule({ title, count, actionLabel, onAction }) {
     return (
@@ -33,38 +32,54 @@ export default function HubHomePanel({
     recentJobs = [],
     jobCount = 0,
     onFirstImage,
+    engineStatus,
 }) {
+    const motorOk = engineStatus?.connected;
+
     return (
         <div className="cf-hub-lov" data-testid="hub-home-lov">
+
+            {/* ── Estado del motor ── */}
+            <div className={`cf-hub-motor-bar ${motorOk ? "cf-hub-motor-bar--ok" : "cf-hub-motor-bar--off"}`}>
+                {motorOk
+                    ? <><Wifi size={12} /> Motor conectado · {engineStatus?.mode || "local_comfyui"} · listo para generar</>
+                    : <><WifiOff size={12} /> Motor no conectado — activa ComfyUI para generar imágenes.{" "}
+                        <button type="button" className="cf-hub-motor-bar__cta" onClick={() => onNavigate?.("settings_hub")}>
+                            <Settings size={11} /> Configurar motor
+                        </button>
+                    </>
+                }
+            </div>
+
             <HomeProjectOnboarding onNavigate={onNavigate} jobCount={jobCount} onFirstImage={onFirstImage} />
-            <section className="cf-hub-canon">
-                <div className="cf-hub-canon__inner">
-                    <div className="cf-hub-canon__copy">
-                        <span className="cf-hub-canon__eyebrow">
-                            <Sparkles size={11} /> Tu estudio visual con IA
-                        </span>
-                        <h1 className="cf-hub-canon__title">
-                            Crea con<br /><em>alma y oficio.</em>
-                        </h1>
-                        <p className="cf-hub-canon__sub">
-                            Fotografía, vídeo, laboratorio de imagen y personajes. Accesos rápidos a herramientas reales del estudio.
-                        </p>
-                        <div className="cf-hub-canon__actions">
-                            <button type="button" className="cf-hub-btn-primary" onClick={() => onNavigate?.("foto")}>
-                                <Sparkles size={14} /> Crear fotografía
-                            </button>
-                            <button type="button" className="cf-hub-btn-ghost" onClick={() => onNavigate?.("i2v")}>
-                                <Video size={14} /> Imagen → Vídeo
-                            </button>
-                            <button type="button" className="cf-hub-btn-ghost" onClick={() => onNavigate?.("artist_styles")}>
-                                Ver referentes
-                            </button>
-                        </div>
-                    </div>
-                    <div className="cf-hub-canon__art" aria-hidden="true">
-                        <img src={HUB_HERO} alt="" />
-                        <span className="cf-hub-canon__halo" />
-                    </div>
+
+            {/* ── Accesos principales ── */}
+            <section className="cf-hub-main-access">
+                <div className="cf-hub-main-access__grid">
+                    <button type="button" className="cf-hub-access-card cf-hub-access-card--primary" onClick={() => onNavigate?.("foto")}>
+                        <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
+                        <Sparkles size={18} />
+                        <strong>Crear Fotografía</strong>
+                        <span>Genera imágenes con motor local</span>
+                    </button>
+                    <button type="button" className="cf-hub-access-card" onClick={() => onNavigate?.("effects")}>
+                        <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
+                        <Palette size={18} />
+                        <strong>Mejora IA</strong>
+                        <span>Editar y aplicar efectos</span>
+                    </button>
+                    <button type="button" className="cf-hub-access-card" onClick={() => onNavigate?.("characters")}>
+                        <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
+                        <Video size={18} />
+                        <strong>Personajes</strong>
+                        <span>LoRA e identidad visual</span>
+                    </button>
+                    <button type="button" className="cf-hub-access-card" onClick={() => onNavigate?.("camera_ia")}>
+                        <span className="cf-hub-access-card__badge cf-hub-access-card__badge--demo">DEMO</span>
+                        <Film size={18} />
+                        <strong>Cámara IA</strong>
+                        <span>Variantes de encuadre · modo demo</span>
+                    </button>
                 </div>
             </section>
 

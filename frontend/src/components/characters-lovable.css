@@ -164,17 +164,18 @@
     cursor: pointer;
 }
 
-.cf-char-toolbar__search {
+.cf-char-toolbar__search-placeholder {
     margin-left: auto;
-    min-width: 200px;
-    padding: 0.4rem 0.65rem 0.4rem 2rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 180px;
+    padding: 0.4rem 0.75rem;
     border-radius: 10px;
-    border: 1px solid hsl(var(--lov-border) / 0.55);
-    background: hsl(var(--lov-bg) / 0.5);
-    color: hsl(var(--lov-muted));
-    font-size: 12px;
-    opacity: 0.55;
+    border: 1px dashed hsl(var(--lov-border) / 0.4);
+    background: hsl(var(--lov-bg) / 0.3);
     pointer-events: none;
+    user-select: none;
 }
 
 /* ── Nav tabs ── */

@@ -52,13 +52,6 @@ const EFFECT_QUICK = [
     { icon: SlidersHorizontal, label: "Parámetros" },
 ];
 
-const EFFECT_RECENT_MOCK = [
-    { title: "Film grain editorial", time: "Hoy, 11:42", img: EFFECT_CATALOG[0]?.thumb },
-    { title: "Vintage cálido", time: "Hoy, 10:35", img: EFFECT_CATALOG[2]?.thumb },
-    { title: "Bloom suave", time: "Ayer, 18:22", img: EFFECT_CATALOG[3]?.thumb },
-    { title: "Blanco y negro", time: "Ayer, 15:10", img: EFFECT_CATALOG[1]?.thumb },
-    { title: "Vivid color", time: "Ayer, 12:03", img: EFFECT_CATALOG[5]?.thumb },
-];
 
 const MAX_SIDE_CHOICES = [
     { label: "HD ~1920", value: 1920 },
@@ -742,20 +735,11 @@ export default function ImageLabPanel({
 
                             <div className="cf-effects-surface">
                                 <div className="cf-effects-surface__head">
-                                    <h2>Aplicados recientemente</h2>
+                                    <h2>Historial de edición</h2>
                                 </div>
-                                <ul className="cf-effects-recent">
-                                    {EFFECT_RECENT_MOCK.map((item) => (
-                                        <li key={item.title}>
-                                            <img src={item.img} alt="" />
-                                            <div>
-                                                <strong>{item.title}</strong>
-                                                <span>{item.time}</span>
-                                            </div>
-                                            <em>Completado</em>
-                                        </li>
-                                    ))}
-                                </ul>
+                                <div style={{ padding: "1.2rem 1rem", textAlign: "center", fontSize: "11px", color: "hsl(var(--lov-muted))", lineHeight: 1.6 }}>
+                                    Aplica una acción o preset a una imagen<br />y el historial aparecerá aquí.
+                                </div>
                             </div>
                         </aside>
                     </div>

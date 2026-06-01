@@ -441,9 +441,12 @@ export function CharactersWorkshop({
                     <button type="button" className="cf-char-toolbar__accent" onClick={() => { setMain("create"); onNavigateView?.("char_create"); }}>
                         <Plus size={14} /> Nuevo personaje
                     </button>
-                    <button type="button" disabled title="Próximamente"><FolderOpen size={14} /> Abrir</button>
-                    <button type="button" disabled title="Próximamente"><Upload size={14} /> Importar</button>
-                    <input className="cf-char-toolbar__search" placeholder="Buscar personaje, etiqueta…" readOnly tabIndex={-1} aria-hidden="true" />
+                    <button type="button" disabled title="Próximamente" style={{ opacity: 0.4, cursor: "not-allowed" }}><FolderOpen size={14} /> Abrir</button>
+                    <button type="button" disabled title="Próximamente" style={{ opacity: 0.4, cursor: "not-allowed" }}><Upload size={14} /> Importar</button>
+                    <span className="cf-char-toolbar__search-placeholder" title="Buscar — próximamente">
+                        <Search size={13} style={{ color: "hsl(var(--lov-muted))", opacity: 0.5 }} />
+                        <span style={{ fontSize: 11, color: "hsl(var(--lov-muted))", opacity: 0.5 }}>Buscar (próximamente)</span>
+                    </span>
                 </div>
             )}
 

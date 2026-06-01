@@ -110,17 +110,16 @@ const ASPECT_OPTIONS = [
 
 const OUTPUT_COUNTS = [1, 2, 3, 4, 6, 9, 12];
 
-/** Chips visuales Lovable → presets productivos (sin tocar submit). */
+/** Chips visuales → presets fotográficos (no artísticos) para no confundir al usuario */
 const FOTO_STYLE_TABS = [
-    { label: "Editorial",        preset: "",                      colorMode: "color" },
+    { label: "Fotográfico",      preset: "",                      colorMode: "color" },
     { label: "Cinematográfico",  preset: "cinematic",             colorMode: "color" },
+    { label: "Fine Art",         preset: "fine_art",              colorMode: "color" },
+    { label: "B&N",              preset: "bw",                    colorMode: "bw" },
+    { label: "Vintage",          preset: "vintage",               colorMode: "color" },
     { label: "Documental",       preset: "color",                 colorMode: "color" },
-    { label: "Pintura",          preset: "paint_oil_impressionism", colorMode: "color" },
-    { label: "Ilustración",      preset: "engraving",             colorMode: "color" },
-    { label: "Estudio",          preset: "fine_art",              colorMode: "color" },
 ];
 
-const FOTO_HERO_ART = "/assets/photo/photo/example_foto.jpg";
 
 function FotoParamRow({ label, value }) {
     return (
@@ -509,40 +508,16 @@ export default function CrearFotografiaPanel({
     return (
         <div className="cf-foto-lov cf-panel cf-panel--studio" data-testid="crear-foto-panel">
 
-            <section className="cf-foto-hero">
-                <div className="cf-foto-hero__inner">
-                    <div className="cf-foto-hero__copy">
-                        <span className="cf-foto-hero__eyebrow"><Sparkles size={11} /> Crear Fotografía</span>
-                        <h1 className="cf-foto-hero__title">Genera<br /><em>imágenes</em> reales.</h1>
-                        <p className="cf-foto-hero__sub">
-                            Escribe una descripción, añade referencias visuales o usa un personaje entrenado.
-                            El motor local o FLUX produce la imagen — sin enviar datos a la nube si usas motor local.
-                        </p>
-                        <div className="cf-foto-hero__actions">
-                            <button
-                                type="button"
-                                className="cf-foto-btn-primary"
-                                onClick={handleGenerate}
-                                disabled={submitting}
-                            >
-                                {submitting ? <Loader2 size={15} className="animate-spin" /> : <Wand2 size={15} />}
-                                Generar foto
-                            </button>
-                            <button
-                                type="button"
-                                className="cf-foto-btn-ghost"
-                                onClick={() => document.getElementById("cf-foto-refs")?.scrollIntoView({ behavior: "smooth" })}
-                            >
-                                <ImagePlus size={14} /> Subir referencia
-                            </button>
-                        </div>
-                    </div>
-                    <div className="cf-foto-hero__art" aria-hidden="true">
-                        <img src={FOTO_HERO_ART} alt="" />
-                        <span className="cf-foto-hero__halo" />
-                    </div>
+            <div className="cf-foto-topbar">
+                <div className="cf-foto-topbar__left">
+                    <Sparkles size={13} style={{ color: "var(--accent)" }} />
+                    <span className="cf-foto-topbar__title">Crear Fotografía</span>
+                    <span className="cf-foto-topbar__badge cf-foto-topbar__badge--real">REAL</span>
                 </div>
-            </section>
+                <span className="cf-foto-topbar__sub">
+                    Genera imágenes reales con motor local (ComfyUI / FLUX). Sin límites de nube.
+                </span>
+            </div>
 
             {/* ── Tabs de modo de creación ─────────────────────── */}
             <div className="cf-foto-mode-toggle" style={{ marginBottom: 0 }}>
@@ -719,21 +694,27 @@ export default function CrearFotografiaPanel({
                             </button>
                         ))}
                     </div>
-                    <button
-                        type="button"
-                        className="cf-foto-btn-primary"
-                        onClick={handleGenerate}
-                        disabled={submitting || !engineStatus?.connected}
-                        title={!engineStatus?.connected ? "Motor no conectado" : ""}
-                        data-testid="foto-generate"
-                    >
-                        {submitting
-                            ? <><Loader2 size={14} className="animate-spin" /> Generando…</>
-                            : !engineStatus?.connected
-                                ? <><WifiOff size={14} /> Motor no conectado</>
-                                : <><Wand2 size={14} /> Generar {outputCount > 1 ? `${outputCount} fotos` : "foto"}</>
-                        }
-                    </button>
+                    <div className="flex flex-col items-end gap-1">
+                        <button
+                            type="button"
+                            className="cf-foto-btn-primary"
+                            onClick={handleGenerate}
+                            disabled={submitting || !engineStatus?.connected}
+                            title={!engineStatus?.connected ? "Motor no conectado" : ""}
+                            data-testid="foto-generate"
+                        >
+                            {submitting
+                                ? <><Loader2 size={14} className="animate-spin" /> Generando…</>
+                                : !engineStatus?.connected
+                                    ? <><WifiOff size={14} /> Motor no conectado</>
+                                    : <><Wand2 size={14} /> Generar {outputCount > 1 ? `${outputCount} fotos` : "foto"}</>
+                            }
+                        </button>
+                        <span className="text-[10px]" style={{ color: "hsl(var(--lov-muted))", opacity: 0.8 }}>
+                            ⚙ {checkpointLabel}
+                            {qualityMode === "fast" && <span style={{ color: "hsl(38 80% 60%)" }}> · estilo artístico</span>}
+                        </span>
+                    </div>
                 </div>
             </div>
 

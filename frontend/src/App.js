@@ -746,6 +746,7 @@ export default function App() {
             : null;
     const hubProps = {
         onNavigate: id => (id === "characters" ? openCharacters("char_lib") : setView(id)),
+        engineStatus,
         jobCount: historyJobCount,
         onFirstImage: () => {
             try {

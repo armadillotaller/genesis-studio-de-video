@@ -3,8 +3,129 @@
 .cf-hub-lov {
     display: flex;
     flex-direction: column;
-    gap: 2.5rem;
+    gap: 2rem;
     margin-top: 0;
+}
+
+/* ── Barra de estado de motor ── */
+.cf-hub-motor-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.55rem 1rem;
+    border-radius: 10px;
+    font-size: 11.5px;
+    font-weight: 500;
+    border: 1px solid transparent;
+}
+
+.cf-hub-motor-bar--ok {
+    background: hsl(142 55% 25% / 0.18);
+    border-color: hsl(142 55% 40% / 0.35);
+    color: hsl(142 55% 70%);
+}
+
+.cf-hub-motor-bar--off {
+    background: hsl(0 60% 40% / 0.12);
+    border-color: hsl(0 60% 50% / 0.30);
+    color: hsl(0 60% 70%);
+}
+
+.cf-hub-motor-bar__cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 6px;
+    border: 1px solid currentColor;
+    font-size: 10.5px;
+    font-weight: 600;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    margin-left: 0.5rem;
+    opacity: 0.9;
+    transition: opacity 0.15s;
+}
+
+.cf-hub-motor-bar__cta:hover { opacity: 1; }
+
+/* ── Accesos principales ── */
+.cf-hub-main-access {
+    margin: -0.5rem 0;
+}
+
+.cf-hub-main-access__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 0.75rem;
+}
+
+.cf-hub-access-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+    padding: 1rem 1rem 0.85rem;
+    border-radius: 14px;
+    border: 1px solid hsl(var(--lov-border) / 0.5);
+    background: hsl(var(--lov-panel));
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    color: hsl(var(--lov-text));
+}
+
+.cf-hub-access-card:hover {
+    border-color: hsl(var(--lov-accent) / 0.5);
+    background: hsl(var(--lov-elev));
+}
+
+.cf-hub-access-card--primary {
+    border-color: hsl(var(--lov-accent) / 0.35);
+    background: hsl(var(--lov-accent) / 0.06);
+}
+
+.cf-hub-access-card--primary:hover {
+    background: hsl(var(--lov-accent) / 0.12);
+}
+
+.cf-hub-access-card strong {
+    font-size: 13px;
+    font-weight: 600;
+    color: hsl(var(--lov-text));
+    line-height: 1.2;
+}
+
+.cf-hub-access-card span:not(.cf-hub-access-card__badge) {
+    font-size: 11px;
+    color: hsl(var(--lov-muted));
+    line-height: 1.35;
+}
+
+.cf-hub-access-card__badge {
+    position: absolute;
+    top: 0.55rem;
+    right: 0.65rem;
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    padding: 1px 5px;
+    border-radius: 4px;
+}
+
+.cf-hub-access-card__badge--real {
+    background: hsl(142 55% 30% / 0.22);
+    color: hsl(142 55% 68%);
+    border: 1px solid hsl(142 55% 40% / 0.3);
+}
+
+.cf-hub-access-card__badge--demo {
+    background: hsl(38 80% 40% / 0.20);
+    color: hsl(38 80% 72%);
+    border: 1px solid hsl(38 80% 50% / 0.30);
 }
 
 .cf-hub-canon {
