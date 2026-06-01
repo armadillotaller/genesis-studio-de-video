@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Mic, MicOff, Volume2, VolumeX, Brain, X, Settings as SettingsIcon, Send, Sparkles } from "lucide-react";
-import { createMockEngine } from "./assistantBridge";
+import { createRealEngine } from "./assistantBridge";
 import { getScreenInfo } from "./screenMap";
 import "./assistant.css";
 
@@ -23,7 +23,7 @@ function loadPersisted() {
 export default function AssistantTripleMenu({ view = "i2v" }) {
     const screenInfo = useMemo(() => getScreenInfo(view), [view]);
     const route = `/${view}`;
-    const engine = useMemo(() => createMockEngine(), []);
+    const engine = useMemo(() => createRealEngine(), []);
 
     const [persisted, setPersisted] = useState(() => loadPersisted());
     const { tone, character, rhythm, voiceEnabled } = persisted;

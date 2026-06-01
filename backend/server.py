@@ -2346,6 +2346,106 @@ async def ollama_chat_route(body: OllamaProxyChatBody):
 
 
 # ---------------------------------------------------------------------------
+# Routes — Asistente IA canónico (AssistantTripleMenu → motor real)
+# ---------------------------------------------------------------------------
+
+ASSISTANT_SYSTEM_PROMPT = (
+    "Eres el asistente visual de Génesis/Halia. "
+    "Ayudas con fotografía, edición de imagen, prompts, personajes, LoRAs, estilos, "
+    "composición, color, iluminación y flujo creativo. "
+    "No cambias archivos ni ejecutas motores por tu cuenta. "
+    "Das respuestas prácticas y breves, en español, de 1 a 3 párrafos máximo. "
+    "Cuando el usuario te diga en qué pantalla está, adapta tu ayuda a ese contexto."
+)
+
+ASSISTANT_FALLBACK_REPLIES = [
+    "Interesante dirección. ¿Qué pasaría si dejaras respirar el plano al inicio?",
+    "Puedo estructurarlo en tres bloques editoriales. ¿Quieres que lo prepare?",
+    "Sugiero un tono más sepia, con luz lateral cálida. ¿Lo apunto al brief?",
+    "Eso encaja con la continuidad actual. Lo dejo listo para el generador.",
+    "Buena intuición. Añadiría textura de película 35 mm y una pausa más larga.",
+]
+
+
+class AssistantChatRequest(BaseModel):
+    message: str = Field(..., min_length=1)
+    current_view: str = ""
+    context: dict = Field(default_factory=dict)
+    model: str = ""
+
+
+@api.post("/assistant/chat")
+async def assistant_chat(req: AssistantChatRequest):
+    """Motor real del Asistente IA canónico. Usa Ollama local si está disponible, fallback mock si no.
+
+    Motor preferente: gemma4:e4b (configurable con OLLAMA_DEFAULT_MODEL).
+    Si Ollama no está disponible o falla, devuelve fallback funcional sin error 500.
+    """
+    import random as _random
+
+    view_label = (req.current_view or "").strip() or "pantalla desconocida"
+    user_msg = req.message.strip()
+
+    # Contexto de pantalla enriquecido en el system prompt
+    context_note = f" El usuario está en la pantalla: {view_label}."
+    system = ASSISTANT_SYSTEM_PROMPT + context_note
+
+    # Modelos en orden de preferencia — se prueba el primero funcional
+    _ASSISTANT_MODELS = [
+        (os.environ.get("ASSISTANT_MODEL") or "").strip() or None,
+        "llama3.2:latest",
+        ollama_bridge.default_chat_model(),
+    ]
+    candidate_models = [m for m in _ASSISTANT_MODELS if m]
+
+    model = (req.model or "").strip() or candidate_models[0]
+    base = ollama_bridge.normalize_base("")
+    raw_response = None
+    used_model = "fallback"
+    engine = "mock"
+
+    for _model in candidate_models:
+        try:
+            ollama_bridge.assert_safe_ollama_base(base)
+            raw_response = await ollama_bridge.chat_completion(
+                base=base,
+                model=_model,
+                messages=[
+                    {"role": "system", "content": system},
+                    {"role": "user",   "content": user_msg},
+                ],
+                reference_image_urls=[],
+                target_image_urls=[],
+                static_root=STATIC_DIR,
+            )
+            used_model = ollama_bridge.extract_model(raw_response) or _model
+            engine = "ollama"
+            break
+        except Exception as _exc:
+            logger.warning("assistant/chat: modelo %s fallido — probando siguiente. %s", _model, _exc)
+            continue
+
+    if raw_response is not None:
+        text = ollama_bridge.extract_message_text(raw_response)
+    else:
+        text = _random.choice(ASSISTANT_FALLBACK_REPLIES)
+        used_model = "fallback"
+        engine = "mock"
+
+    return {
+        "text": text,
+        "model": used_model,
+        "engine": engine,
+        "view": view_label,
+        "suggestions": [],
+        "actions": [
+            {"id": "insert", "label": "Insertar en pantalla", "type": "insert"},
+            {"id": "save",   "label": "Guardar en brief",     "type": "save"},
+        ],
+    }
+
+
+# ---------------------------------------------------------------------------
 # Routes — Motor textual (Narrative / Ollama + fallback)
 # ---------------------------------------------------------------------------
 
