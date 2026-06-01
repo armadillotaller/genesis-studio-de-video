@@ -320,6 +320,8 @@ export default function ImageLabPanel({
     const [editResultUrl, setEditResultUrl] = useState("");
     const [editStatus, setEditStatus] = useState("idle"); // idle | uploading | applying | done | error
     const [editError, setEditError] = useState("");
+    const [editCompareMode, setEditCompareMode] = useState("result"); // result | original
+    const [editMeta, setEditMeta] = useState(null);
     const editFileRef = useRef(null);
     const [editFile, setEditFile] = useState(null);
     const [editPreview, setEditPreview] = useState("");
@@ -387,6 +389,8 @@ export default function ImageLabPanel({
         setEditResultUrl("");
         setEditStatus("idle");
         setEditError("");
+        setEditCompareMode("result");
+        setEditMeta(null);
     };
 
     const applyEditAction = useCallback(async (action, params = {}) => {
@@ -396,6 +400,7 @@ export default function ImageLabPanel({
         setEditActiveAction(actionKey);
         setEditResultUrl("");
         setEditError("");
+        setEditMeta(null);
         let uploadUrl = editUploadedUrl;
         const apiParams = params && Object.keys(params).length
             ? params
@@ -416,6 +421,8 @@ export default function ImageLabPanel({
                 params: apiParams,
             });
             setEditResultUrl(r.data.url);
+            setEditMeta(r.data);
+            setEditCompareMode("result");
             setEditStatus("done");
         } catch (e) {
             setEditStatus("error");
@@ -691,7 +698,13 @@ export default function ImageLabPanel({
     }
 
     if (tab === "edit") {
-        const editPreviewDisplay = editResultUrl ? absUrl(editResultUrl) : editPreview;
+        const editHasCompare = Boolean(editResultUrl && editPreview);
+        const editMainSrc = editHasCompare && editCompareMode === "original"
+            ? editPreview
+            : (editResultUrl ? absUrl(editResultUrl) : editPreview);
+        const editBadge = editHasCompare
+            ? (editCompareMode === "original" ? "Original" : "Resultado")
+            : (editResultUrl ? "Resultado" : "Original");
         const statusLabel = {
             idle:      "",
             uploading: "Subiendo imagen…",
@@ -884,15 +897,35 @@ export default function ImageLabPanel({
                             <div className="cf-effects-surface">
                                 <div className="cf-effects-surface__head">
                                     <h2>Vista previa</h2>
-                                    <span>{editStatus === "done" ? "Editado" : "Original"}</span>
+                                    <span>{editBadge}</span>
                                 </div>
+                                {editHasCompare && (
+                                    <div className="cf-effects-pills" style={{ marginBottom: "0.5rem", flexWrap: "wrap", gap: "0.35rem" }}>
+                                        <button
+                                            type="button"
+                                            className="cf-effects-pill"
+                                            data-active={editCompareMode === "original" || undefined}
+                                            onClick={() => setEditCompareMode("original")}
+                                        >
+                                            Original
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="cf-effects-pill"
+                                            data-active={editCompareMode === "result" || undefined}
+                                            onClick={() => setEditCompareMode("result")}
+                                        >
+                                            Resultado
+                                        </button>
+                                    </div>
+                                )}
                                 <div className="cf-effects-preview-wrap">
-                                    {editPreviewDisplay ? (
+                                    {editMainSrc ? (
                                         <>
-                                            <img src={editPreviewDisplay} alt={editResultUrl ? "Resultado" : "Original"} />
+                                            <img src={editMainSrc} alt={editBadge} />
                                             <div className="cf-effects-preview-badge">
                                                 <span className="cf-effect-card__status-dot" />
-                                                {editResultUrl ? "Resultado" : "Original"}
+                                                {editBadge}
                                             </div>
                                         </>
                                     ) : (
@@ -902,18 +935,6 @@ export default function ImageLabPanel({
                                         </div>
                                     )}
                                 </div>
-
-                                {/* Mostrar original/resultado lado a lado cuando hay resultado */}
-                                {editResultUrl && editPreview && (
-                                    <div className="mt-3">
-                                        <div className="cf-effects-surface__head" style={{ marginBottom: "0.5rem" }}>
-                                            <h2>Original</h2>
-                                        </div>
-                                        <div className="cf-effects-preview-wrap" style={{ maxHeight: "160px" }}>
-                                            <img src={editPreview} alt="Original" style={{ opacity: 0.75 }} />
-                                        </div>
-                                    </div>
-                                )}
 
                                 {editResultUrl && (
                                     <div className="cf-effects-actions">
@@ -934,9 +955,10 @@ export default function ImageLabPanel({
                                         </a>
                                     </div>
                                 )}
-                                {editResultUrl && (
+                                {(editResultUrl || editMeta?.edit_id) && (
                                     <p className="cf-effects-meta">
                                         Original intacto · nueva imagen guardada
+                                        {editMeta?.edit_id ? ` · id ${editMeta.edit_id.slice(0, 8)}` : ""}
                                     </p>
                                 )}
                             </div>
