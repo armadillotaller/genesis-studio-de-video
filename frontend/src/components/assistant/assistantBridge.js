@@ -1,12 +1,12 @@
 /**
  * ASSISTANT BRIDGE — Génesis/Halia
  *
- * Motor real: POST /api/assistant/chat (Ollama local via backend).
- * Fallback: mock si el backend no está disponible.
- * Contrato: sustituir createMockEngine por createRealEngine sin tocar la UI.
+ * Motor real: POST /api/assistant/chat (Ollama local + contexto por pantalla).
+ * Fallback: mock contextual si el backend no está disponible.
  */
 
 import { api } from "../../lib/api";
+import { getScreenInfo } from "./screenMap";
 
 export const ASSISTANT_COMMANDS = {
     GENERATE_SCENE: "generate_scene",
@@ -24,64 +24,91 @@ const MOCK_REPLIES = [
     "Buena intuición. Añadiría textura de película 35 mm y una pausa más larga.",
 ];
 
+function resolveViewId(context) {
+    const raw = context?.screen ?? context?.route?.replace(/^\//, "") ?? "";
+    return raw || "global";
+}
+
+function buildRequestContext(context) {
+    const viewId = resolveViewId(context);
+    const info = getScreenInfo(viewId);
+    return {
+        screen_label: info.label,
+        output_target: info.outputTarget,
+        chips: info.chips ?? [],
+        mode: context?.mode,
+        creation_mode: context?.creation_mode,
+        character_name: context?.character_name,
+        selected_character: context?.selected_character,
+        job_metadata: context?.job_metadata,
+    };
+}
+
+function normalizeActions(actions) {
+    if (!Array.isArray(actions)) return [];
+    return actions.map((a, i) => ({
+        id: a.id || a.action || `action-${i}`,
+        label: a.label || a.action || "Acción",
+        type: a.type || a.action || "suggest",
+        action: a.action,
+        enabled: a.enabled === true,
+    }));
+}
+
+function assistantReply(data, context) {
+    return {
+        role: "assistant",
+        content: data.text || MOCK_REPLIES[0],
+        createdAt: new Date().toISOString(),
+        mode: context?.mode ?? "conversar",
+        engine: data.engine,
+        model: data.model,
+        suggestions: data.suggestions || [],
+        actions: normalizeActions(data.actions),
+    };
+}
+
 function mockReply(content, context) {
     return {
         role: "assistant",
         content,
         createdAt: new Date().toISOString(),
         mode: context?.mode ?? "conversar",
+        suggestions: [],
         actions: [
-            { id: "insert", label: "Insertar en pantalla", type: "insert", target: context?.outputTarget ?? "editor" },
-            { id: "save",   label: "Guardar en brief",     type: "save",   target: "brief" },
+            { id: "insert", label: "Insertar en pantalla", type: "insert", enabled: false, target: context?.outputTarget ?? "editor" },
+            { id: "save", label: "Guardar en brief", type: "save", enabled: false, target: "brief" },
         ],
     };
 }
 
-/** Motor real — POST /api/assistant/chat → Ollama local vía backend. */
+/** Motor real — POST /api/assistant/chat → Ollama + contexto screenMap. */
 export function createRealEngine(_config) {
     return {
         async sendMessage(text, context) {
+            const viewId = resolveViewId(context);
             try {
                 const r = await api.post("/assistant/chat", {
                     message: text,
-                    current_view: context?.screen ?? context?.route?.replace("/", "") ?? "",
-                    context: {
-                        outputTarget: context?.outputTarget,
-                        mode: context?.mode,
-                    },
+                    current_view: viewId,
+                    context: buildRequestContext(context),
                 });
-                const data = r.data;
-                return {
-                    role: "assistant",
-                    content: data.text || MOCK_REPLIES[0],
-                    createdAt: new Date().toISOString(),
-                    mode: context?.mode ?? "conversar",
-                    engine: data.engine,
-                    actions: data.actions || [],
-                };
+                return assistantReply(r.data, context);
             } catch (_err) {
-                // Backend no disponible: fallback silencioso
                 const fallback = MOCK_REPLIES[Math.floor(Math.random() * MOCK_REPLIES.length)];
                 return mockReply(fallback, context);
             }
         },
 
         async runCommand(commandId, context) {
+            const viewId = resolveViewId(context);
             try {
                 const r = await api.post("/assistant/chat", {
                     message: `Comando: ${commandId}`,
-                    current_view: context?.screen ?? "",
-                    context: { mode: "comandos", outputTarget: context?.outputTarget },
+                    current_view: viewId,
+                    context: { ...buildRequestContext(context), mode: "comandos" },
                 });
-                const data = r.data;
-                return {
-                    role: "assistant",
-                    content: data.text || `Comando "${commandId}" procesado.`,
-                    createdAt: new Date().toISOString(),
-                    mode: "comandos",
-                    engine: data.engine,
-                    actions: data.actions || [],
-                };
+                return { ...assistantReply(r.data, context), mode: "comandos" };
             } catch (_err) {
                 return {
                     role: "assistant",
@@ -94,7 +121,7 @@ export function createRealEngine(_config) {
     };
 }
 
-/** Mock — se mantiene para tests y entornos sin backend. */
+/** Mock — tests y entornos sin backend. */
 export function createMockEngine(_config) {
     return {
         async sendMessage(_text, context) {
