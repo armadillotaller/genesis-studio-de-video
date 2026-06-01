@@ -13,6 +13,9 @@ import {
     Sparkles,
     SunMedium,
     Wand2,
+    Sliders,
+    CheckCircle2,
+    AlertCircle,
 } from "lucide-react";
 import { api, absUrl, formatAxiosDetail } from "../lib/api";
 import { EFFECT_CATALOG } from "../lib/moduleExamples";
@@ -275,12 +278,16 @@ export default function ImageLabPanel({
         if (variant === "studio") {
             const t = [
                 { id: "effects", label: "Efectos", icon: Palette },
+                { id: "edit",    label: "Mejora IA", icon: Sliders },
                 { id: "upscale", label: "Upscale", icon: Maximize2 },
             ];
             if (onFluxSubmit) t.push({ id: "flux", label: "FLUX", icon: Wand2 });
             return t;
         }
-        if (variant === "effects") return [{ id: "effects", label: "Efectos", icon: Palette }];
+        if (variant === "effects") return [
+            { id: "effects", label: "Efectos", icon: Palette },
+            { id: "edit",    label: "Mejora IA", icon: Sliders },
+        ];
         return [{ id: "upscale", label: "Upscale", icon: Maximize2 }];
     }, [variant, onFluxSubmit]);
 
@@ -305,6 +312,75 @@ export default function ImageLabPanel({
     const applyEffect = () => postForm("/process/image-effect", { effect: effectId });
 
     const applyUpscale = () => postForm("/process/image-upscale", { max_side: maxSide });
+
+    // ── Mejora IA state ──────────────────────────────────────────
+    const [editUploadedUrl, setEditUploadedUrl] = useState(""); // URL en /static/uploads/ tras subir
+    const [editBusy, setEditBusy] = useState(false);
+    const [editActiveAction, setEditActiveAction] = useState("");
+    const [editResultUrl, setEditResultUrl] = useState("");
+    const [editStatus, setEditStatus] = useState("idle"); // idle | uploading | applying | done | error
+    const [editError, setEditError] = useState("");
+    const editFileRef = useRef(null);
+    const [editFile, setEditFile] = useState(null);
+    const [editPreview, setEditPreview] = useState("");
+
+    useEffect(() => {
+        if (!editFile) { setEditPreview(""); return; }
+        const u = URL.createObjectURL(editFile);
+        setEditPreview(u);
+        return () => URL.revokeObjectURL(u);
+    }, [editFile]);
+
+    const EDIT_ACTIONS = [
+        { id: "auto_color",      label: "Auto color",   desc: "Balance automático de exposición y color por canal" },
+        { id: "smart_contrast",  label: "Contraste",    desc: "Contraste local sin quemar altas luces" },
+        { id: "structure",       label: "Estructura",   desc: "Microcontraste tipo Luminar Structure" },
+        { id: "sharpen",         label: "Nitidez",      desc: "Unsharp mask clásico" },
+        { id: "cinematic_grade", label: "Cinemático",   desc: "Curva S · split tone · grano · viñeta" },
+        { id: "bw_dramatic",     label: "B/N",          desc: "Blanco y negro dramático con mixer de canales" },
+    ];
+
+    const handleEditFileChange = (e) => {
+        const f = e.target.files?.[0] || null;
+        setEditFile(f);
+        setEditUploadedUrl("");
+        setEditResultUrl("");
+        setEditStatus("idle");
+        setEditError("");
+    };
+
+    const applyEditAction = useCallback(async (action) => {
+        if (!editFile) { onError?.("Selecciona una imagen primero."); return; }
+        setEditBusy(true);
+        setEditActiveAction(action);
+        setEditResultUrl("");
+        setEditError("");
+        let uploadUrl = editUploadedUrl;
+        try {
+            if (!uploadUrl) {
+                setEditStatus("uploading");
+                const fd = new FormData();
+                fd.append("file", editFile);
+                const up = await api.post("/upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
+                uploadUrl = up.data.url;
+                setEditUploadedUrl(uploadUrl);
+            }
+            setEditStatus("applying");
+            const r = await api.post("/image-edit/apply", {
+                image_url: uploadUrl,
+                action,
+                params: {},
+            });
+            setEditResultUrl(r.data.url);
+            setEditStatus("done");
+        } catch (e) {
+            setEditStatus("error");
+            setEditError(formatAxiosDetail(e) || "Error aplicando la acción.");
+            onError?.(formatAxiosDetail(e));
+        } finally {
+            setEditBusy(false);
+        }
+    }, [editFile, editUploadedUrl, onError]);
 
     const selectedMaxChoice = useMemo(
         () => MAX_SIDE_CHOICES.find((c) => c.value === maxSide) || MAX_SIDE_CHOICES[2],
@@ -562,6 +638,219 @@ export default function ImageLabPanel({
                                         </li>
                                     ))}
                                 </ul>
+                            </div>
+                        </aside>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    if (tab === "edit") {
+        const editPreviewDisplay = editResultUrl ? absUrl(editResultUrl) : editPreview;
+        const statusLabel = {
+            idle:      "",
+            uploading: "Subiendo imagen…",
+            applying:  `Aplicando ${EDIT_ACTIONS.find(a => a.id === editActiveAction)?.label || editActiveAction}…`,
+            done:      "Listo",
+            error:     editError,
+        }[editStatus];
+
+        return (
+            <div className="g2-image-lab" data-testid="image-lab-panel">
+                <div className="cf-effects-lov" data-testid="edit-panel-lov">
+                    {tabBar}
+
+                    <section className="cf-effects-hero">
+                        <div className="cf-effects-hero__inner">
+                            <div className="cf-effects-hero__copy">
+                                <span className="cf-effects-hero__eyebrow">
+                                    <Sliders size={11} /> Laboratorio · Mejora IA
+                                </span>
+                                <h1 className="cf-effects-hero__title">
+                                    Edición<br />fotográfica
+                                </h1>
+                                <p className="cf-effects-hero__sub">
+                                    Auto color, contraste inteligente, microestructura, nitidez,
+                                    grado cinemático y B/N dramático. Motor local Pillow — sin modelos pesados.
+                                </p>
+                            </div>
+                            <div className="cf-effects-hero__art" aria-hidden="true">
+                                <img src={EFFECTS_HERO_ART} alt="" />
+                                <span className="cf-effects-hero__halo" />
+                            </div>
+                        </div>
+                    </section>
+
+                    <div className="cf-effects-layout">
+                        <main className="cf-effects-board">
+                            <section className="cf-effects-composer">
+                                <label className="cf-effects-label">Imagen de entrada</label>
+                                <button
+                                    type="button"
+                                    className="cf-effects-drop"
+                                    onClick={() => editFileRef.current?.click()}
+                                    disabled={editBusy}
+                                >
+                                    <span>
+                                        {editFile
+                                            ? <><strong>{editFile.name}</strong>{" · Elige una acción para aplicar"}</>
+                                            : "Arrastra o selecciona una imagen PNG/JPEG/WebP."
+                                        }
+                                    </span>
+                                    <Sliders size={16} />
+                                </button>
+                                <input
+                                    ref={editFileRef}
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    className="hidden"
+                                    onChange={handleEditFileChange}
+                                />
+
+                                {/* Chips de acción */}
+                                <div className="cf-effects-controls">
+                                    <div className="cf-effects-pills" style={{ flexWrap: "wrap", gap: "0.5rem" }}>
+                                        {EDIT_ACTIONS.map((a) => (
+                                            <button
+                                                key={a.id}
+                                                type="button"
+                                                className="cf-effects-pill"
+                                                data-active={(editActiveAction === a.id && editStatus === "done") || undefined}
+                                                disabled={editBusy || !editFile}
+                                                title={a.desc}
+                                                onClick={() => applyEditAction(a.id)}
+                                            >
+                                                {editBusy && editActiveAction === a.id
+                                                    ? <Loader2 size={12} className="animate-spin" />
+                                                    : null
+                                                }
+                                                {a.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Status bar */}
+                                {editStatus !== "idle" && (
+                                    <div
+                                        className="flex items-center gap-2 mt-2 px-3 py-2 rounded-lg text-[11px]"
+                                        style={{
+                                            background: editStatus === "error"
+                                                ? "color-mix(in srgb, var(--err) 10%, var(--surface-2))"
+                                                : editStatus === "done"
+                                                ? "color-mix(in srgb, var(--ok) 10%, var(--surface-2))"
+                                                : "var(--surface-2)",
+                                            color: editStatus === "error" ? "var(--err)"
+                                                : editStatus === "done" ? "var(--ok)"
+                                                : "var(--text-muted)",
+                                        }}
+                                    >
+                                        {editStatus === "done" && <CheckCircle2 size={12} />}
+                                        {editStatus === "error" && <AlertCircle size={12} />}
+                                        {(editStatus === "uploading" || editStatus === "applying") && (
+                                            <Loader2 size={12} className="animate-spin" />
+                                        )}
+                                        {statusLabel}
+                                    </div>
+                                )}
+                            </section>
+
+                            {/* Catálogo de acciones */}
+                            <div>
+                                <div className="cf-effects-section-head">
+                                    <div>
+                                        <div className="cf-effects-section-eyebrow">Motor local · Pillow</div>
+                                        <h2>Acciones disponibles <span>· {EDIT_ACTIONS.length}</span></h2>
+                                    </div>
+                                </div>
+                                <div className="cf-effects-grid">
+                                    {EDIT_ACTIONS.map((a) => (
+                                        <button
+                                            key={a.id}
+                                            type="button"
+                                            className="cf-effect-card"
+                                            data-active={(editActiveAction === a.id && (editStatus === "done" || editStatus === "applying")) || undefined}
+                                            disabled={editBusy || !editFile}
+                                            onClick={() => applyEditAction(a.id)}
+                                        >
+                                            <div className="cf-effect-card__image" style={{ background: "var(--surface)" }}>
+                                                <Sliders size={28} style={{ color: "var(--text-muted)", margin: "auto" }} />
+                                                <div className="cf-effect-card__shade" />
+                                                <div className="cf-effect-card__status">
+                                                    <span className="cf-effect-card__status-dot" />
+                                                    {editBusy && editActiveAction === a.id ? "Aplicando…" : "Listo"}
+                                                </div>
+                                            </div>
+                                            <div className="cf-effect-card__body">
+                                                <div className="cf-effect-card__title">{a.label}</div>
+                                                <div className="cf-effect-card__desc">{a.desc}</div>
+                                            </div>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        </main>
+
+                        <aside className="cf-effects-aside">
+                            <div className="cf-effects-surface">
+                                <div className="cf-effects-surface__head">
+                                    <h2>Vista previa</h2>
+                                    <span>{editStatus === "done" ? "Editado" : "Original"}</span>
+                                </div>
+                                <div className="cf-effects-preview-wrap">
+                                    {editPreviewDisplay ? (
+                                        <>
+                                            <img src={editPreviewDisplay} alt={editResultUrl ? "Resultado" : "Original"} />
+                                            <div className="cf-effects-preview-badge">
+                                                <span className="cf-effect-card__status-dot" />
+                                                {editResultUrl ? "Resultado" : "Original"}
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <div className="cf-effects-preview-empty">
+                                            <Sliders size={28} />
+                                            <span>Sube una imagen y elige una acción</span>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Mostrar original/resultado lado a lado cuando hay resultado */}
+                                {editResultUrl && editPreview && (
+                                    <div className="mt-3">
+                                        <div className="cf-effects-surface__head" style={{ marginBottom: "0.5rem" }}>
+                                            <h2>Original</h2>
+                                        </div>
+                                        <div className="cf-effects-preview-wrap" style={{ maxHeight: "160px" }}>
+                                            <img src={editPreview} alt="Original" style={{ opacity: 0.75 }} />
+                                        </div>
+                                    </div>
+                                )}
+
+                                {editResultUrl && (
+                                    <div className="cf-effects-actions">
+                                        <a
+                                            className="cf-effects-btn-ghost"
+                                            href={absUrl(editResultUrl)}
+                                            download="genesis-edit.png"
+                                        >
+                                            <Download size={13} /> Descargar
+                                        </a>
+                                        <a
+                                            className="cf-effects-btn-ghost"
+                                            href={absUrl(editResultUrl)}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                        >
+                                            Abrir
+                                        </a>
+                                    </div>
+                                )}
+                                {editResultUrl && (
+                                    <p className="cf-effects-meta">
+                                        Original intacto · nueva imagen guardada
+                                    </p>
+                                )}
                             </div>
                         </aside>
                     </div>
