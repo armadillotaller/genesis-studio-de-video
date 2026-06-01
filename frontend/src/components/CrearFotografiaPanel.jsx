@@ -3,7 +3,7 @@ import {
     Camera, ChevronDown, ChevronUp, Image as ImageIcon, ImagePlus,
     Loader2, MapPin, Palette, Sparkles, User, X, Zap, Wand2, RefreshCw,
     CheckCircle2, AlertCircle, Wifi, WifiOff, Brush,
-    ArrowUpToLine, Download, ExternalLink, Layers,
+    ArrowUpToLine, Download, ExternalLink, Layers, Users,
 } from "lucide-react";
 import "./foto-lovable.css";
 import { ILLUSTRATION_PROMPTS } from "../stylePresetCatalog";
@@ -13,6 +13,7 @@ import ModelPicker from "./ModelPicker";
 import LoraRecommender from "./LoraRecommender";
 import FooocusStylePicker from "./FooocusStylePicker";
 import BatchSeriesPanel from "./BatchSeriesPanel";
+import CharacterPicker from "./CharacterPicker";
 
 /* ─── Presets de estilo (agrupados) ─────────────────────────── */
 const STYLE_PRESET_GROUPS = [
@@ -298,18 +299,30 @@ function StatusPanel({ engineStatus }) {
     );
 }
 
+/* ─── Creation mode tabs ───────────────────────────────────── */
+const CREATION_MODES = [
+    { id: "texto",       label: "Desde texto",       Icon: Wand2 },
+    { id: "referencias", label: "Desde referencias",  Icon: ImagePlus },
+    { id: "personaje",   label: "Con personaje",      Icon: Users },
+];
+
 /* ─── Panel principal ───────────────────────────────────────── */
 export default function CrearFotografiaPanel({
     onSubmit,
     submitting = false,
     engineStatus,
     onError,
+    initialCharacterId = null,
+    initialCharacterNonce = 0,
     initialContinuityNarrative = "",
     initialContinuityNarrativeNonce = 0,
     initialContinuityStyleRef = "",
     initialContinuityNegativeAppend = "",
     initialContinuityProfileName = "",
 }) {
+    const [creationMode, setCreationMode] = useState("texto"); // "texto" | "referencias" | "personaje"
+    const [selectedCharId, setSelectedCharId] = useState(null);
+    const [characterProfile, setCharacterProfile] = useState(null);
     const [narrative, setNarrative] = useState("");
     const [subjectRefs, setSubjectRefs] = useState([]);
     const [poseRefs, setPoseRefs] = useState([]);
@@ -357,6 +370,21 @@ export default function CrearFotografiaPanel({
         }).catch(() => {});
     }, []);
 
+    // Prefill desde personaje (viene de App.js via botón "Generar con este personaje")
+    useEffect(() => {
+        if (!initialCharacterNonce || !initialCharacterId) return;
+        setCreationMode("personaje");
+        setSelectedCharId(initialCharacterId);
+    }, [initialCharacterNonce, initialCharacterId]);
+
+    // Cuando cambia el perfil del personaje, rellenar LoRA + checkpoint automáticamente
+    const handleCharacterProfileLoaded = useCallback((profile) => {
+        setCharacterProfile(profile);
+        if (profile?.lora_filename) setLoraName(profile.lora_filename);
+        if (profile?.lora_weight_default != null) setLoraStrength(profile.lora_weight_default);
+        if (profile?.checkpoint_recommended) setCheckpoint(profile.checkpoint_recommended);
+    }, []);
+
     useEffect(() => {
         if (!initialContinuityNarrativeNonce) return;
         if (initialContinuityNarrative) setNarrative(initialContinuityNarrative);
@@ -389,6 +417,10 @@ export default function CrearFotografiaPanel({
             onError?.("Escribe un prompt o relato antes de generar.");
             return;
         }
+        if (creationMode === "personaje" && !selectedCharId) {
+            onError?.("Selecciona un personaje primero.");
+            return;
+        }
         setResultImages([]);
         setUpscaleResult(null);
 
@@ -399,10 +431,18 @@ export default function CrearFotografiaPanel({
             ? ILLUSTRATION_PROMPTS[stylePreset]
             : "";
 
+        // En modo personaje: prepend trigger al prompt
+        const trigger = creationMode === "personaje" && characterProfile?.trigger
+            ? characterProfile.trigger
+            : "";
+        const finalPrompt = trigger && !narrative.startsWith(trigger)
+            ? `${trigger}, ${narrative}`
+            : narrative;
+
         const payload = {
-            prompt: narrative,
-            narrative,
-            subject_refs: subjectRefs,
+            prompt: finalPrompt,
+            narrative: finalPrompt,
+            subject_refs: creationMode === "personaje" ? [] : subjectRefs,
             pose_refs: poseRefs,
             location_refs: locationRefs,
             style_refs: styleRefs,
@@ -504,6 +544,21 @@ export default function CrearFotografiaPanel({
                 </div>
             </section>
 
+            {/* ── Tabs de modo de creación ─────────────────────── */}
+            <div className="cf-foto-mode-toggle" style={{ marginBottom: 0 }}>
+                {CREATION_MODES.map(({ id, label, Icon }) => (
+                    <button
+                        key={id}
+                        type="button"
+                        data-active={creationMode === id || undefined}
+                        onClick={() => setCreationMode(id)}
+                    >
+                        <Icon size={14} />
+                        {label}
+                    </button>
+                ))}
+            </div>
+
             <div className="flex items-center justify-end">
                 <button
                     type="button"
@@ -520,6 +575,35 @@ export default function CrearFotografiaPanel({
                 <StatusPanel engineStatus={{ ...engineStatus, lora_count: loraCount }} />
             )}
 
+            {/* ── Selector de personaje (solo en modo personaje) ── */}
+            {creationMode === "personaje" && (
+                <div
+                    className="rounded-xl border p-4 space-y-3"
+                    style={{ borderColor: "color-mix(in srgb, var(--accent) 30%, var(--border))", background: "color-mix(in srgb, var(--accent) 6%, var(--surface-2))" }}
+                >
+                    <div className="flex items-center gap-2">
+                        <Users size={15} style={{ color: "var(--accent)" }} />
+                        <span className="font-semibold text-sm" style={{ color: "var(--text)" }}>
+                            Selecciona personaje
+                        </span>
+                        {characterProfile && (
+                            <span className="ml-auto text-[11px] px-2 py-0.5 rounded-full"
+                                  style={{ background: "color-mix(in srgb, var(--accent) 15%, transparent)", color: "var(--accent)" }}>
+                                LoRA + trigger cargados automáticamente
+                            </span>
+                        )}
+                    </div>
+                    <CharacterPicker
+                        selectedId={selectedCharId}
+                        onSelect={(profile) => {
+                            setSelectedCharId(profile.character_id);
+                            handleCharacterProfileLoaded(profile);
+                        }}
+                    />
+                </div>
+            )}
+
+            {/* ── Modo single / batch ─────────────────────────── */}
             <div className="cf-foto-mode-toggle">
                 {[
                     { id: "single", label: "Imagen única", Icon: Camera },
@@ -593,7 +677,11 @@ export default function CrearFotografiaPanel({
                     ref={narrativeRef}
                     className="cf-foto-composer__textarea cf-prompt-hero"
                     rows={5}
-                    placeholder="Describe la escena, el personaje, el ambiente, la luz… Cuanto más detalle, mejor el resultado."
+                    placeholder={
+                        creationMode === "personaje"
+                            ? "Describe la escena: ropa, lugar, emoción, postura, luz… El personaje se incluye automáticamente."
+                            : "Describe la escena, el personaje, el ambiente, la luz… Cuanto más detalle, mejor el resultado."
+                    }
                     value={narrative}
                     onChange={e => setNarrative(e.target.value)}
                     data-testid="foto-narrative"
@@ -633,7 +721,9 @@ export default function CrearFotografiaPanel({
 
             <div className="cf-foto-surface" id="cf-foto-refs">
                 <div className="cf-foto-surface__head">
-                    <div className="cf-foto-eyebrow">Referencias visuales</div>
+                    <div className="cf-foto-eyebrow">
+                        {creationMode === "personaje" ? "Referencias opcionales" : "Referencias visuales"}
+                    </div>
                     {totalRefs > 0 && (
                         <button
                             type="button"
@@ -645,15 +735,23 @@ export default function CrearFotografiaPanel({
                         </button>
                     )}
                 </div>
+                {creationMode === "personaje" && (
+                    <p className="text-[11px] mb-2" style={{ color: "var(--text-muted)" }}>
+                        En modo personaje, la referencia de sujeto no es necesaria — el LoRA define la identidad.
+                        Puedes añadir pose, lugar o estilo opcionales.
+                    </p>
+                )}
                 <div className="space-y-2">
-                <RefGroup
-                    icon={User}
-                    label="Modelo / Sujeto"
-                    color="#8b5cf6"
-                    images={subjectRefs}
-                    onAdd={addRef(setSubjectRefs)}
-                    onRemove={removeRef(setSubjectRefs)}
-                />
+                {creationMode !== "personaje" && (
+                    <RefGroup
+                        icon={User}
+                        label="Modelo / Sujeto"
+                        color="#8b5cf6"
+                        images={subjectRefs}
+                        onAdd={addRef(setSubjectRefs)}
+                        onRemove={removeRef(setSubjectRefs)}
+                    />
+                )}
                 <RefGroup
                     icon={Sparkles}
                     label="Pose / Composición"
@@ -877,22 +975,30 @@ export default function CrearFotografiaPanel({
                             </select>
                         </div>
 
-                        {/* LoRA — recomendación inteligente + override manual */}
-                        <LoraRecommender
-                            prompt={narrative}
-                            stylePreset={stylePreset}
-                            paintingStylePrompt={
-                                fooocusStyle?.prompt
-                                    ? fooocusStyle.prompt.replace("{prompt}", "").trim()
-                                    : ""
-                            }
-                            colorMode={colorMode}
-                            hasSubjectRefs={subjectRefs.length > 0}
-                            value={loraName}
-                            strength={loraStrength}
-                            onChange={setLoraName}
-                            onStrengthChange={setLoraStrength}
-                        />
+                        {/* LoRA — auto en modo personaje, manual en otros modos */}
+                        {creationMode === "personaje" ? (
+                            <div className="rounded-lg px-3 py-2 text-[11px]"
+                                 style={{ background: "color-mix(in srgb, var(--accent) 10%, var(--surface-2))", color: "var(--accent)" }}>
+                                <span className="font-semibold">LoRA automático:</span>{" "}
+                                {loraName ? loraName.replace(/\.safetensors$/i, "") : "cargando…"} · fuerza {loraStrength.toFixed(2)}
+                            </div>
+                        ) : (
+                            <LoraRecommender
+                                prompt={narrative}
+                                stylePreset={stylePreset}
+                                paintingStylePrompt={
+                                    fooocusStyle?.prompt
+                                        ? fooocusStyle.prompt.replace("{prompt}", "").trim()
+                                        : ""
+                                }
+                                colorMode={colorMode}
+                                hasSubjectRefs={subjectRefs.length > 0}
+                                value={loraName}
+                                strength={loraStrength}
+                                onChange={setLoraName}
+                                onStrengthChange={setLoraStrength}
+                            />
+                        )}
 
                         {/* Diagnóstico */}
                         <div className="rounded-lg p-2 text-[10px] font-mono space-y-0.5" style={{ background: "var(--surface-3)", color: "var(--text-muted)" }}>

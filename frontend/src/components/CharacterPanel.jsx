@@ -692,8 +692,8 @@ export function CharactersWorkshop({
                                         <button type="button" className="btn btn-ghost" onClick={() => onUseInVideo?.(detail)}>
                                             <Video size={14} /> Usar en vídeo
                                         </button>
-                                        <button type="button" className="btn btn-ghost" onClick={() => onUseInImage?.(detail)}>
-                                            <ImageIcon size={14} /> Usar en imagen
+                                        <button type="button" className="btn btn-primary" onClick={() => onUseInImage?.(detail)}>
+                                            <ImageIcon size={14} /> Generar con este personaje
                                         </button>
                                         <button type="button" className="btn btn-ghost" onClick={() => { activateLoraPack(); onNavigateView?.("sculptor"); }}>
                                             <Brush size={14} /> Escultor (LoRA)

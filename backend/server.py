@@ -241,8 +241,12 @@ class KohyaLaunchBody(BaseModel):
     train_data_subpath: str = "entrenamiento"
     output_name: str = "genesis_lora"
     max_train_steps: int = Field(2000, ge=100, le=100_000)
-    pretrained_model_name_or_path: str = "runwayml/stable-diffusion-v1-5"
-    network_dim: int = Field(16, ge=4, le=128)
+    pretrained_model_name_or_path: str = ""
+    model_family: str = Field("sd15", pattern="^(sd15|sdxl)$")
+    network_dim: int = Field(16, ge=4, le=256)
+    network_alpha: int | None = Field(None, ge=1, le=256)
+    train_batch_size: int = Field(1, ge=1, le=8)
+    mixed_precision: str = Field("fp16", pattern="^(fp16|bf16)$")
     run_caption_first: bool = True
     caption_overwrite: bool = False
 
@@ -324,6 +328,7 @@ class UpdateCharacterBody(BaseModel):
     notes_style: Optional[str] = None
     notes: Optional[str] = None
     status: Optional[str] = None
+    lora_library_filename: Optional[str] = None
 
 
 class ImportFolderBody(BaseModel):
@@ -356,13 +361,33 @@ class CharacterDatasetPrepareFromAuditBody(BaseModel):
     partitions: list[str] = Field(default_factory=lambda: ["train_core", "train_optional", "validation"])
 
 
+class DatasetFolderCropsBody(BaseModel):
+    """Recortes locales dentro de carpetas madre existentes — no mueve originales."""
+
+    source_path: str = Field(..., min_length=3)
+    folders: list[str] = Field(default_factory=list, description="Vacío = todas las carpetas madre")
+    max_per_folder: int = Field(0, ge=0, le=10_000, description="0 = todas las imágenes en raíz de carpeta")
+    priority_only: bool = False
+    dry_run: bool = False
+    skip_existing: bool = True
+
+
 class TrainCharacterLoraBody(BaseModel):
     output_name: str = ""
     max_train_steps: int = Field(2000, ge=100, le=100_000)
-    pretrained_model_name_or_path: str = "runwayml/stable-diffusion-v1-5"
-    network_dim: int = Field(16, ge=4, le=128)
+    pretrained_model_name_or_path: str = ""
+    model_family: str = Field("sd15", pattern="^(sd15|sdxl)$")
+    network_dim: int = Field(16, ge=4, le=256)
+    network_alpha: int | None = Field(None, ge=1, le=256)
+    train_batch_size: int = Field(1, ge=1, le=8)
+    mixed_precision: str = Field("fp16", pattern="^(fp16|bf16)$")
     run_caption_first: bool = True
     caption_overwrite: bool = False
+    copy_prepared_partition: str = Field(
+        "",
+        description="Si se indica (p. ej. train_core), copia prepared/ → train/ antes de lanzar.",
+    )
+    kohya_repeat: int = Field(50, ge=1, le=999)
 
 
 class RegisterCharacterLoraBody(BaseModel):
@@ -1350,6 +1375,51 @@ async def datasets_training_summary(path: str = "entrenamiento"):
     }
 
 
+@api.get("/datasets/folder-crops/inventory")
+async def datasets_folder_crops_inventory(source_path: str):
+    """Lista carpetas madre existentes y subcarpetas de recorte planificadas (local)."""
+    src = Path(source_path.strip()).expanduser()
+    if not src.is_dir():
+        raise HTTPException(400, f"Carpeta no encontrada: {src}")
+    from character_dataset_audit.crop_templates import inventory_existing_folders
+
+    inv = await asyncio.to_thread(inventory_existing_folders, src)
+    if not inv.get("ok"):
+        raise HTTPException(400, inv.get("error", "Inventario fallido"))
+    return inv
+
+
+@api.post("/datasets/folder-crops")
+async def datasets_folder_crops_run(body: DatasetFolderCropsBody):
+    """Crea subcarpetas recorte/… dentro de cada carpeta madre y genera JPEG sin tocar originales."""
+    src = Path(body.source_path.strip()).expanduser()
+    if not src.is_dir():
+        raise HTTPException(400, f"Carpeta no encontrada: {src}")
+    if body.max_per_folder > 500 and not body.dry_run:
+        raise HTTPException(
+            400,
+            "Para más de 500 imágenes por carpeta usa dry_run primero o limita --folders / max_per_folder.",
+        )
+    from character_dataset_audit.crops import run_folder_crops_pipeline
+
+    folder_names = [f.strip() for f in body.folders if f.strip()] or None
+
+    def _run():
+        return run_folder_crops_pipeline(
+            src,
+            folder_names=folder_names,
+            max_per_folder=body.max_per_folder,
+            priority_only=body.priority_only,
+            skip_existing=body.skip_existing,
+            dry_run=body.dry_run,
+        )
+
+    report = await asyncio.to_thread(_run)
+    if not report.get("ok"):
+        raise HTTPException(400, report.get("error", "Recortes fallidos"))
+    return report
+
+
 @api.post("/datasets/prepare")
 async def datasets_prepare(body: PrepareDatasetBody):
     """Organiza nombres estilo Kohya y/o genera captions .txt por imagen."""
@@ -1399,14 +1469,31 @@ async def training_kohya_launch(body: KohyaLaunchBody):
 
     out_dir = trainer_engine.default_output_dir(DATASETS_DIR.resolve())
     name = (body.output_name or "genesis_lora").strip().replace(" ", "_") or "genesis_lora"
+    mf = (body.model_family or "sd15").strip().lower()
+    pretrained = body.pretrained_model_name_or_path.strip()
+    if mf == "sdxl" and not pretrained:
+        ck = trainer_engine.resolve_sdxl_checkpoint_path()
+        if ck:
+            pretrained = str(ck)
+    if not pretrained:
+        pretrained = (
+            str(trainer_engine.resolve_sdxl_checkpoint_path() or "")
+            if mf == "sdxl"
+            else "runwayml/stable-diffusion-v1-5"
+        )
+    dim = body.network_dim if body.network_dim else (64 if mf == "sdxl" else 16)
     run_train = functools.partial(
         trainer_engine.launch_kohya_training,
         train_data_dir=train_root,
         output_dir=out_dir,
         output_name=name,
         max_train_steps=body.max_train_steps,
-        pretrained_model_name_or_path=body.pretrained_model_name_or_path.strip(),
-        network_dim=body.network_dim,
+        pretrained_model_name_or_path=pretrained,
+        model_family=mf,  # type: ignore[arg-type]
+        network_dim=dim,
+        network_alpha=body.network_alpha,
+        train_batch_size=body.train_batch_size,
+        mixed_precision=body.mixed_precision,
         run_tagging_first=body.run_caption_first,
         caption_overwrite=body.caption_overwrite,
     )
@@ -1414,6 +1501,7 @@ async def training_kohya_launch(body: KohyaLaunchBody):
     if not result.get("ok"):
         raise HTTPException(400, result.get("error", "No se pudo lanzar el entrenamiento"))
     return result
+
 
 @api.post("/upload")
 async def upload(file: UploadFile = File(...)):
@@ -1573,6 +1661,34 @@ async def list_characters(limit: int = 200):
 async def get_character(character_id: str):
     doc = await _get_character_or_404(character_id)
     return _build_character_out(doc)
+
+
+@api.get("/characters/{character_id}/generation-profile")
+async def character_generation_profile(character_id: str):
+    """Perfil de generación listo para Crear Fotografía — resuelve LoRA + trigger + checkpoint."""
+    doc = await _get_character_or_404(character_id)
+    slug = (doc.get("character_slug") or "").strip()
+    trigger = (doc.get("trigger_word") or slug.replace("_", " ")).strip()
+    lora_fn = (doc.get("lora_library_filename") or "").strip()
+    if lora_fn and "\\" not in lora_fn and "/" not in lora_fn:
+        lora_comfy = f"characters\\{lora_fn}"
+    else:
+        lora_comfy = lora_fn
+    ckpt = trainer_engine.resolve_sdxl_checkpoint_path()
+    thumb = ((doc.get("image_urls") or []) + [""])[0]
+    return {
+        "character_id": character_id,
+        "name": doc.get("name") or slug,
+        "slug": slug,
+        "trigger": trigger,
+        "lora_filename": lora_comfy,
+        "lora_weight_default": 0.8,
+        "checkpoint_recommended": ckpt.name if ckpt else "",
+        "notes_physical": (doc.get("notes_physical") or "").strip(),
+        "thumbnail": thumb,
+        "status": doc.get("status") or "solo_referencias",
+        "has_lora": bool(lora_fn),
+    }
 
 
 @api.patch("/characters/{character_id}", response_model=CharacterOut)
@@ -1821,21 +1937,51 @@ async def character_prepare_dataset(character_id: str, body: PrepareCharacterDat
 async def character_train_lora(character_id: str, body: TrainCharacterLoraBody):
     doc = await _get_character_or_404(character_id)
     slug = (doc.get("character_slug") or "").strip()
+    tw = (doc.get("trigger_word") or slug).strip()
     root = character_pipeline.character_root(DATASETS_DIR, slug)
+    if (body.copy_prepared_partition or "").strip():
+        part = body.copy_prepared_partition.strip()
+        copy_res = character_pipeline.copy_prepared_to_kohya_tree(
+            root,
+            prepared_partition=part,
+            repeat=body.kohya_repeat,
+            trigger_word=tw,
+            overwrite=True,
+        )
+        if not copy_res.get("ok"):
+            raise HTTPException(400, copy_res.get("error", "No se pudo copiar prepared → train"))
     train_root = root / "train"
     if not train_root.is_dir() or not any(train_root.iterdir()):
         raise HTTPException(400, "Primero prepara el dataset (train/ vacío).")
     out_dir = root / "output"
     out_dir.mkdir(parents=True, exist_ok=True)
     name = (body.output_name or "").strip().replace(" ", "_") or f"lora_{slug}"
+    mf = (body.model_family or "sd15").strip().lower()
+    pretrained = body.pretrained_model_name_or_path.strip()
+    if mf == "sdxl" and not pretrained:
+        ck = trainer_engine.resolve_sdxl_checkpoint_path()
+        if ck:
+            pretrained = str(ck)
+    if not pretrained:
+        pretrained = (
+            str(trainer_engine.resolve_sdxl_checkpoint_path() or "")
+            if mf == "sdxl"
+            else "runwayml/stable-diffusion-v1-5"
+        )
+    dim = body.network_dim if body.network_dim else (64 if mf == "sdxl" else 16)
+    alpha = body.network_alpha
     run_train = functools.partial(
         trainer_engine.launch_kohya_training,
         train_data_dir=train_root,
         output_dir=out_dir,
         output_name=name,
         max_train_steps=body.max_train_steps,
-        pretrained_model_name_or_path=body.pretrained_model_name_or_path.strip(),
-        network_dim=body.network_dim,
+        pretrained_model_name_or_path=pretrained,
+        model_family=mf,  # type: ignore[arg-type]
+        network_dim=dim,
+        network_alpha=alpha,
+        train_batch_size=body.train_batch_size,
+        mixed_precision=body.mixed_precision,
         run_tagging_first=body.run_caption_first,
         caption_overwrite=body.caption_overwrite,
     )

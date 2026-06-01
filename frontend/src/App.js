@@ -327,6 +327,7 @@ export default function App() {
     const [submitting,   setSubmitting]   = useState(false);
     const [apiError,     setApiError]     = useState(null);
     const [promptPrefill, setPromptPrefill] = useState({ text: "", nonce: 0 });
+    const [fotoPrefill, setFotoPrefill] = useState({ characterId: null, nonce: 0 });
     /** Pestaña inicial del taller Personajes (también alias legacy: char_lib | char_create | lora_train). */
     const [charactersTab, setCharactersTab] = useState("char_lib");
     const [imageLabEffectId, setImageLabEffectId] = useState(null);
@@ -689,10 +690,10 @@ export default function App() {
     }
 
     function useCharacterForImage(detail) {
-        if (detail?.lora_library_filename) saveLoraPack({ loraName: detail.lora_library_filename });
-        const tw = (detail?.trigger_word || "").trim();
-        if (tw) setPromptPrefill({ text: `${tw}, `, nonce: Date.now() });
-        setView("img_gen");
+        if (detail?.id) {
+            setFotoPrefill({ characterId: detail.id, nonce: Date.now() });
+        }
+        setView("foto");
     }
 
     function applyNarrativeToImage(text) {
@@ -971,6 +972,8 @@ export default function App() {
                                     submitting={submitting}
                                     engineStatus={engineStatus}
                                     onError={setApiError}
+                                    initialCharacterId={fotoPrefill.nonce > 0 ? fotoPrefill.characterId : null}
+                                    initialCharacterNonce={fotoPrefill.nonce}
                                     initialContinuityNarrative={
                                         continuityPrefill.target === "foto" ? continuityPrefill.narrative : ""
                                     }
