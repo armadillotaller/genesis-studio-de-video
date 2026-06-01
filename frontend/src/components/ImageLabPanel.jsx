@@ -790,13 +790,25 @@ export default function ImageLabPanel({
                             <div className="cf-effects-hero__copy">
                                 <span className="cf-effects-hero__eyebrow">
                                     <Sliders size={11} /> Laboratorio · Mejora IA
+                                    <span style={{
+                                        marginLeft: "0.5rem",
+                                        padding: "2px 7px",
+                                        borderRadius: "999px",
+                                        fontSize: "9px",
+                                        fontWeight: 700,
+                                        letterSpacing: "0.1em",
+                                        background: "hsl(var(--lov-success, 158 38% 52%) / 0.15)",
+                                        color: "hsl(var(--lov-success, 158 38% 52%))",
+                                        border: "1px solid hsl(var(--lov-success, 158 38% 52%) / 0.4)",
+                                    }}>REAL</span>
                                 </span>
                                 <h1 className="cf-effects-hero__title">
-                                    Edición<br />fotográfica
+                                    Editar<br />imagen
                                 </h1>
                                 <p className="cf-effects-hero__sub">
-                                    Ajustes rápidos y bloque Develop (exposición, curvas, HSL, dehaze, denoise,
-                                    viñeta, grano, matte, glow, piel). Motor local Pillow — sin modelos pesados.
+                                    Edita una imagen existente — no genera desde cero.
+                                    Acciones locales (Pillow): color, contraste, exposición, dehaze, denoise, grano, piel.
+                                    También puedes pedir un plan al Director Visual.
                                 </p>
                             </div>
                             <div className="cf-effects-hero__art" aria-hidden="true">

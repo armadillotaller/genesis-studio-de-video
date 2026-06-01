@@ -189,11 +189,28 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
             <section className="cf-camera-hero">
                 <div className="cf-camera-hero__inner">
                     <div className="cf-camera-hero__copy">
-                        <span className="cf-camera-hero__eyebrow"><Sparkles size={11} /> Laboratorio · Cámara IA</span>
-                        <h1 className="cf-camera-hero__title">Una cara, <em>ocho</em> miradas.</h1>
+                        <span className="cf-camera-hero__eyebrow">
+                            <Sparkles size={11} /> Laboratorio · Cámara IA
+                            {(engineMode || status?.engine_mode || "mock") === "mock" && (
+                                <span style={{
+                                    marginLeft: "0.5rem",
+                                    padding: "2px 7px",
+                                    borderRadius: "999px",
+                                    fontSize: "9px",
+                                    fontWeight: 700,
+                                    letterSpacing: "0.12em",
+                                    background: "hsl(var(--lov-accent) / 0.18)",
+                                    color: "hsl(var(--lov-accent))",
+                                    border: "1px solid hsl(var(--lov-accent) / 0.35)",
+                                }}>DEMO</span>
+                            )}
+                        </span>
+                        <h1 className="cf-camera-hero__title">Variantes de <em>encuadre</em>.</h1>
                         <p className="cf-camera-hero__sub">
-                            A partir de una sola fotografía, genera la misma escena desde múltiples ángulos
-                            manteniendo coherencia de identidad y luz.
+                            Genera la misma escena desde múltiples ángulos a partir de una fotografía.
+                            {(engineMode || status?.engine_mode || "mock") === "mock"
+                                ? " Modo demo activo — conecta fal.ai o ComfyUI para resultados reales."
+                                : " Selecciona ángulo, encuadre y genera."}
                         </p>
                         <div className="cf-camera-hero__actions">
                             <button
@@ -228,7 +245,14 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
             </section>
 
             {warnBanner && (
-                <div className="cf-camera-warn">{warnBanner}</div>
+                <div className="cf-camera-warn" role="status">
+                    <strong>Estado del motor: </strong>{warnBanner}
+                </div>
+            )}
+            {!warnBanner && status && (
+                <div className="cf-camera-warn" style={{ borderLeftColor: "hsl(var(--lov-success, 158 38% 52%))", background: "hsl(158 38% 52% / 0.1)" }}>
+                    <strong>Motor activo.</strong> Listo para generar.
+                </div>
             )}
 
             <div className="cf-camera-grid">

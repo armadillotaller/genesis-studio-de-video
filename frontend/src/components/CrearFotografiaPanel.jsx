@@ -512,11 +512,11 @@ export default function CrearFotografiaPanel({
             <section className="cf-foto-hero">
                 <div className="cf-foto-hero__inner">
                     <div className="cf-foto-hero__copy">
-                        <span className="cf-foto-hero__eyebrow"><Sparkles size={11} /> Crear · Fotografía</span>
-                        <h1 className="cf-foto-hero__title">Una <em>imagen</em><br />que respira.</h1>
+                        <span className="cf-foto-hero__eyebrow"><Sparkles size={11} /> Crear Fotografía</span>
+                        <h1 className="cf-foto-hero__title">Genera<br /><em>imágenes</em> reales.</h1>
                         <p className="cf-foto-hero__sub">
-                            Compón con FLUX. Mezcla un estilo curado, referencias visuales y un personaje entrenado.
-                            Genera variantes editoriales en segundos.
+                            Escribe una descripción, añade referencias visuales o usa un personaje entrenado.
+                            El motor local o FLUX produce la imagen — sin enviar datos a la nube si usas motor local.
                         </p>
                         <div className="cf-foto-hero__actions">
                             <button
@@ -559,15 +559,30 @@ export default function CrearFotografiaPanel({
                 ))}
             </div>
 
-            <div className="flex items-center justify-end">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+                {!engineStatus?.connected && (
+                    <div
+                        className="flex items-center gap-2 px-3 py-2 rounded-lg text-[12px]"
+                        style={{ background: "color-mix(in srgb, var(--err) 12%, var(--surface-2))", color: "var(--err)", border: "1px solid color-mix(in srgb, var(--err) 30%, transparent)" }}
+                    >
+                        <WifiOff size={13} /> Motor no conectado — activa ComfyUI o FLUX para generar
+                    </div>
+                )}
+                {engineStatus?.connected && (
+                    <div
+                        className="flex items-center gap-2 px-3 py-2 rounded-lg text-[12px]"
+                        style={{ background: "color-mix(in srgb, var(--ok) 10%, var(--surface-2))", color: "var(--ok)" }}
+                    >
+                        <Wifi size={13} /> Motor conectado
+                    </div>
+                )}
                 <button
                     type="button"
-                    className="text-[11px] flex items-center gap-1 px-2 py-1 rounded-lg"
+                    className="text-[11px] flex items-center gap-1 px-2 py-1 rounded-lg ml-auto"
                     style={{ color: "var(--text-muted)", background: "var(--surface-2)" }}
                     onClick={() => setShowStatus(s => !s)}
                 >
-                    {(engineStatus?.connected) ? <Wifi size={11} style={{ color: "var(--ok)" }} /> : <WifiOff size={11} style={{ color: "var(--err)" }} />}
-                    Estado motor
+                    {showStatus ? "Ocultar detalle" : "Ver detalle motor"}
                 </button>
             </div>
 
@@ -708,12 +723,15 @@ export default function CrearFotografiaPanel({
                         type="button"
                         className="cf-foto-btn-primary"
                         onClick={handleGenerate}
-                        disabled={submitting}
+                        disabled={submitting || !engineStatus?.connected}
+                        title={!engineStatus?.connected ? "Motor no conectado" : ""}
                         data-testid="foto-generate"
                     >
                         {submitting
                             ? <><Loader2 size={14} className="animate-spin" /> Generando…</>
-                            : <><Wand2 size={14} /> Generar {outputCount > 1 ? `${outputCount} fotos` : "foto"}</>
+                            : !engineStatus?.connected
+                                ? <><WifiOff size={14} /> Motor no conectado</>
+                                : <><Wand2 size={14} /> Generar {outputCount > 1 ? `${outputCount} fotos` : "foto"}</>
                         }
                     </button>
                 </div>

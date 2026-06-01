@@ -13,7 +13,7 @@ html[data-lov-theme="sepia"] {
     --lov-elev: 30 15% 13%;
     --lov-border: 32 14% 18%;
     --lov-text: 38 28% 89%;
-    --lov-muted: 36 12% 58%;
+    --lov-muted: 36 12% 73%;
     --lov-accent: 32 56% 54%;
     --lov-accent-soft: 32 56% 54%;
     --lov-success: 158 38% 52%;
@@ -43,7 +43,7 @@ html[data-lov-theme="graphite"] {
     --lov-elev: 240 5% 13%;
     --lov-border: 240 5% 19%;
     --lov-text: 40 12% 92%;
-    --lov-muted: 240 5% 60%;
+    --lov-muted: 240 5% 74%;
     --lov-accent: 42 48% 64%;
     --lov-accent-soft: 42 48% 64%;
     --lov-success: 158 38% 55%;
@@ -71,7 +71,7 @@ html[data-lov-theme="cinema"] {
     --lov-elev: 350 7% 12%;
     --lov-border: 350 8% 17%;
     --lov-text: 20 18% 91%;
-    --lov-muted: 350 6% 58%;
+    --lov-muted: 350 6% 73%;
     --lov-accent: 352 48% 42%;
     --lov-accent-soft: 352 48% 42%;
     --lov-success: 158 38% 50%;
@@ -84,7 +84,7 @@ html[data-lov-theme="forest"] {
     --lov-elev: 165 14% 13%;
     --lov-border: 165 14% 18%;
     --lov-text: 145 18% 91%;
-    --lov-muted: 160 8% 58%;
+    --lov-muted: 160 8% 73%;
     --lov-accent: 152 32% 51%;
     --lov-accent-soft: 152 32% 51%;
     --lov-success: 152 38% 52%;
