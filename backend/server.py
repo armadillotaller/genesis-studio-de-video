@@ -51,6 +51,7 @@ import narrative_ollama
 import narrative_prompt_engine
 import assistant_context as ac
 import visual_director as vd
+import edit_history as edit_hist
 import ollama_bridge
 from providers import estimate_cost_placeholder, list_registry, test_connection_placeholder
 
@@ -1629,6 +1630,38 @@ async def image_edit_capabilities():
     }
 
 
+def _history_from_image_apply(
+    original_url: str,
+    output_url: str,
+    action: str,
+    params: dict,
+    meta: dict,
+) -> dict:
+    source = "preset" if action == "preset" else "image_edit_apply"
+    preset_id = None
+    if action == "preset":
+        preset_id = (params.get("preset") or meta.get("params_applied", {}).get("preset") or "").strip() or None
+    steps = meta.get("preset_steps") or meta.get("steps_applied") or []
+    item = edit_hist.append_item(
+        original_url=original_url,
+        output_url=output_url,
+        source=source,
+        action=action if action != "preset" else None,
+        preset=preset_id,
+        params=params if action != "preset" else {"preset": preset_id},
+        steps_applied=steps if isinstance(steps, list) else [],
+    )
+    return {"edit_id": item["id"], "edit_history_item": item}
+
+
+@api.get("/image-edit/history")
+async def image_edit_history(image_url: Optional[str] = None, limit: int = 100):
+    """Historial de ediciones (sidecar JSON). Filtra por original_url si se indica."""
+    lim = max(1, min(int(limit or 100), 500))
+    items = edit_hist.list_items((image_url or "").strip() or None, limit=lim)
+    return {"items": items, "count": len(items)}
+
+
 @api.post("/image-edit/apply")
 async def image_edit_apply(req: ImageEditRequest):
     """Aplica una acción de edición fotográfica a una imagen existente.
@@ -1670,14 +1703,18 @@ async def image_edit_apply(req: ImageEditRequest):
         logger.exception("image-edit/apply")
         raise HTTPException(500, str(e)) from e
 
+    out_url = f"/static/uploads/{out_name}"
+    hist = _history_from_image_apply(req.image_url, out_url, action, req.params, meta)
+
     return {
-        "url": f"/static/uploads/{out_name}",
+        "url": out_url,
         "action": action,
         "params_applied": meta.get("params_applied", {}),
         "width": meta["width"],
         "height": meta["height"],
         "format": meta["format"],
         "original_url": req.image_url,
+        **hist,
     }
 
 
@@ -2467,15 +2504,30 @@ async def assistant_visual_plan(req: VisualPlanRequest):
         logger.exception("assistant/visual-plan execute")
         raise HTTPException(500, str(e)) from e
 
+    out_url = f"/static/uploads/{out_name}"
+    steps = meta.get("steps_applied", [])
+    hist_item = edit_hist.append_item(
+        original_url=url,
+        output_url=out_url,
+        source="visual_director",
+        action=None,
+        preset=None,
+        params={"plan": plan_payload.get("plan", [])},
+        steps_applied=steps if isinstance(steps, list) else [],
+        intent=plan_payload.get("intent"),
+    )
+
     return {
         **plan_payload,
-        "url": f"/static/uploads/{out_name}",
+        "url": out_url,
         "width": meta["width"],
         "height": meta["height"],
         "format": meta["format"],
-        "steps_applied": meta.get("steps_applied", []),
+        "steps_applied": steps,
         "original_url": url,
         "executed": True,
+        "edit_id": hist_item["id"],
+        "edit_history_item": hist_item,
     }
 
 

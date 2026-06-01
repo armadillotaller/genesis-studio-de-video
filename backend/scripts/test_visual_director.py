@@ -11,10 +11,13 @@ sys.path.insert(0, str(BACKEND_DIR))
 
 import image_edit_engine as ied
 import visual_director as vd
+import edit_history as eh
 from PIL import Image
 import numpy as np
+import os
 
 OUTPUT_DIR = BACKEND_DIR / "data" / "test_edit_outputs"
+HISTORY_TEST_PATH = OUTPUT_DIR / "_test_edit_history.json"
 
 
 def make_dummy(path: Path) -> None:
@@ -26,10 +29,30 @@ def make_dummy(path: Path) -> None:
     Image.fromarray(arr, "RGB").save(path)
 
 
+def _test_edit_history() -> bool:
+    os.environ["GENESIS_EDIT_HISTORY_PATH"] = str(HISTORY_TEST_PATH)
+    if HISTORY_TEST_PATH.exists():
+        HISTORY_TEST_PATH.unlink()
+    item = eh.append_item(
+        original_url="/static/uploads/orig.png",
+        output_url="/static/uploads/edit_x.png",
+        source="image_edit_apply",
+        action="smart_contrast",
+        params={"strength": 1.1},
+    )
+    listed = eh.list_items("/static/uploads/orig.png")
+    ok = bool(item.get("id") and len(listed) == 1 and listed[0].get("id") == item["id"])
+    print(f"[HIST] append/list ok={ok} id={item['id'][:8]}")
+    return ok
+
+
 def main() -> int:
     src = OUTPUT_DIR / "_visual_plan_input.png"
     if not src.exists():
         make_dummy(src)
+
+    if not _test_edit_history():
+        return 1
 
     cases = [
         ("hazla mas cinematografica", False),
@@ -68,7 +91,7 @@ def main() -> int:
 
     orig_mtime = src.stat().st_mtime
     print(f"Original intacto: {src.name} mtime unchanged={orig_mtime == src.stat().st_mtime}")
-    return 0 if ok >= 7 else 1
+    return 0 if ok >= 7 else 1  # noqa: includes history smoke
 
 
 if __name__ == "__main__":
