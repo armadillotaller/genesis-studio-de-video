@@ -1620,6 +1620,8 @@ async def image_edit_capabilities():
     """Lista las acciones disponibles en el motor de edición fotográfica."""
     return {
         "actions": sorted(_ied.SUPPORTED_ACTIONS),
+        "presets": sorted(_ied.PRESET_IDS),
+        "preset_descriptions": dict(_ied.PRESET_DESCRIPTIONS),
         "descriptions": dict(_ied.ACTION_DESCRIPTIONS),
         "params_reference": dict(_ied.ACTION_PARAMS_REFERENCE),
         "note": "Motor Pillow+numpy (OpenCV opcional solo para denoise si ya está instalado). Original intacto.",

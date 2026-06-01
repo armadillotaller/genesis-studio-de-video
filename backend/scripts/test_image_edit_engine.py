@@ -40,6 +40,11 @@ ALL_TESTS = [
     ("matte", {"lift": 0.1}),
     ("glow", {"opacity": 0.3}),
     ("skin_refine_basic", {"strength": 0.35}),
+    ("preset", {"preset": "cinematic_editorial"}),
+    ("preset", {"preset": "portrait_clean"}),
+    ("preset", {"preset": "flat_photo_rescue"}),
+    ("preset", {"preset": "vintage_archive"}),
+    ("preset", {"preset": "product_crisp"}),
 ]
 
 
@@ -74,7 +79,10 @@ def run_all_actions(src: Path) -> None:
 
     results = []
     for action, params in ALL_TESTS:
-        dest = OUTPUT_DIR / f"out_{action}.png"
+        suffix = action
+        if action == "preset" and params.get("preset"):
+            suffix = f"preset_{params['preset']}"
+        dest = OUTPUT_DIR / f"out_{suffix}.png"
         print(f"  [{action}]", end=" ", flush=True)
         t0 = time.perf_counter()
         try:

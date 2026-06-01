@@ -351,7 +351,34 @@ export default function ImageLabPanel({
         { id: "glow",              label: "Glow",         desc: "Brillo suave tipo Orton" },
         { id: "skin_refine_basic", label: "Piel",         desc: "Suavizado bilateral básico" },
     ];
+    const EDIT_ACTIONS_PRESETS = [
+        { id: "preset", label: "Cine editorial", desc: "Contraste + grade + matte + grano + viñeta", params: { preset: "cinematic_editorial" } },
+        { id: "preset", label: "Retrato limpio", desc: "Color + piel suave + nitidez + vibrance", params: { preset: "portrait_clean" } },
+        { id: "preset", label: "Rescate plana", desc: "Sombras + contraste + curvas + estructura", params: { preset: "flat_photo_rescue" } },
+        { id: "preset", label: "Vintage", desc: "Matte + grano + viñeta + curvas suaves", params: { preset: "vintage_archive" } },
+        { id: "preset", label: "Producto", desc: "Color + nitidez + contraste + vibrance", params: { preset: "product_crisp" } },
+    ];
+    const EDIT_DEFAULT_PARAMS = {
+        exposure: { exposure: 0.25, shadows: 0.2, highlights: -0.1 },
+        curves: { preset: "medium" },
+        hsl_basic: { vibrance: 0.25, saturation: 1.1 },
+        dehaze_basic: { strength: 0.35 },
+        denoise_basic: { strength: 0.35 },
+        vignette: { strength: 0.25, feather: 1.6 },
+        grain: { amount: 10 },
+        matte: { lift: 0.06 },
+        glow: { opacity: 0.25, radius: 16 },
+        skin_refine_basic: { strength: 0.25 },
+    };
     const EDIT_ACTIONS = [...EDIT_ACTIONS_BASE, ...EDIT_ACTIONS_DEVELOP];
+
+    const editActionLabel = (key) => {
+        if (key?.startsWith("preset:")) {
+            const pid = key.replace("preset:", "");
+            return EDIT_ACTIONS_PRESETS.find((p) => p.params?.preset === pid)?.label || key;
+        }
+        return [...EDIT_ACTIONS_BASE, ...EDIT_ACTIONS_DEVELOP].find((a) => a.id === key)?.label || key;
+    };
 
     const handleEditFileChange = (e) => {
         const f = e.target.files?.[0] || null;
@@ -362,13 +389,17 @@ export default function ImageLabPanel({
         setEditError("");
     };
 
-    const applyEditAction = useCallback(async (action) => {
+    const applyEditAction = useCallback(async (action, params = {}) => {
         if (!editFile) { onError?.("Selecciona una imagen primero."); return; }
+        const actionKey = action === "preset" ? `preset:${params.preset || "custom"}` : action;
         setEditBusy(true);
-        setEditActiveAction(action);
+        setEditActiveAction(actionKey);
         setEditResultUrl("");
         setEditError("");
         let uploadUrl = editUploadedUrl;
+        const apiParams = params && Object.keys(params).length
+            ? params
+            : (EDIT_DEFAULT_PARAMS[action] || {});
         try {
             if (!uploadUrl) {
                 setEditStatus("uploading");
@@ -382,7 +413,7 @@ export default function ImageLabPanel({
             const r = await api.post("/image-edit/apply", {
                 image_url: uploadUrl,
                 action,
-                params: {},
+                params: apiParams,
             });
             setEditResultUrl(r.data.url);
             setEditStatus("done");
@@ -664,7 +695,7 @@ export default function ImageLabPanel({
         const statusLabel = {
             idle:      "",
             uploading: "Subiendo imagen…",
-            applying:  `Aplicando ${EDIT_ACTIONS.find(a => a.id === editActiveAction)?.label || editActiveAction}…`,
+            applying:  `Aplicando ${editActionLabel(editActiveAction)}…`,
             done:      "Listo",
             error:     editError,
         }[editStatus];
@@ -733,7 +764,7 @@ export default function ImageLabPanel({
                                                 data-active={(editActiveAction === a.id && editStatus === "done") || undefined}
                                                 disabled={editBusy || !editFile}
                                                 title={a.desc}
-                                                onClick={() => applyEditAction(a.id)}
+                                                onClick={() => applyEditAction(a.id, EDIT_DEFAULT_PARAMS[a.id])}
                                             >
                                                 {editBusy && editActiveAction === a.id
                                                     ? <Loader2 size={12} className="animate-spin" />
@@ -753,7 +784,7 @@ export default function ImageLabPanel({
                                                 data-active={(editActiveAction === a.id && editStatus === "done") || undefined}
                                                 disabled={editBusy || !editFile}
                                                 title={a.desc}
-                                                onClick={() => applyEditAction(a.id)}
+                                                onClick={() => applyEditAction(a.id, EDIT_DEFAULT_PARAMS[a.id])}
                                             >
                                                 {editBusy && editActiveAction === a.id
                                                     ? <Loader2 size={12} className="animate-spin" />
@@ -762,6 +793,29 @@ export default function ImageLabPanel({
                                                 {a.label}
                                             </button>
                                         ))}
+                                    </div>
+                                    <div className="cf-effects-label" style={{ marginBottom: "0.35rem", marginTop: "0.5rem", fontSize: "0.68rem", opacity: 0.75 }}>Presets</div>
+                                    <div className="cf-effects-pills" style={{ flexWrap: "wrap", gap: "0.5rem" }}>
+                                        {EDIT_ACTIONS_PRESETS.map((a) => {
+                                            const pkey = `preset:${a.params.preset}`;
+                                            return (
+                                                <button
+                                                    key={pkey}
+                                                    type="button"
+                                                    className="cf-effects-pill"
+                                                    data-active={(editActiveAction === pkey && editStatus === "done") || undefined}
+                                                    disabled={editBusy || !editFile}
+                                                    title={a.desc}
+                                                    onClick={() => applyEditAction("preset", a.params)}
+                                                >
+                                                    {editBusy && editActiveAction === pkey
+                                                        ? <Loader2 size={12} className="animate-spin" />
+                                                        : null
+                                                    }
+                                                    {a.label}
+                                                </button>
+                                            );
+                                        })}
                                     </div>
                                 </div>
 

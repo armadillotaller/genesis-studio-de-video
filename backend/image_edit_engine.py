@@ -2,6 +2,7 @@
 
 Foto-IA-1: auto_color, smart_contrast, structure, sharpen, cinematic_grade, bw_dramatic
 Foto-IA-3: exposure, curves, hsl_basic, dehaze_basic, denoise_basic, vignette, grain, matte, glow, skin_refine_basic
+Foto-IA-4: preset (cadenas no destructivas)
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 __all__ = [
     "apply_action",
     "SUPPORTED_ACTIONS",
+    "PRESET_IDS",
     "ACTION_DESCRIPTIONS",
     "ACTION_PARAMS_REFERENCE",
 ]
@@ -36,6 +38,15 @@ SUPPORTED_ACTIONS = frozenset({
     "matte",
     "glow",
     "skin_refine_basic",
+    "preset",
+})
+
+PRESET_IDS = frozenset({
+    "cinematic_editorial",
+    "portrait_clean",
+    "flat_photo_rescue",
+    "vintage_archive",
+    "product_crisp",
 })
 
 MAX_PIXELS = 36_000_000
@@ -57,6 +68,15 @@ ACTION_DESCRIPTIONS: dict[str, str] = {
     "matte": "Look matte (levantar negros)",
     "glow": "Glow suave tipo Orton",
     "skin_refine_basic": "Suavizado de piel preservando textura (sin GFPGAN/CodeFormer)",
+    "preset": "Preset encadenado (varias acciones en un solo archivo de salida)",
+}
+
+PRESET_DESCRIPTIONS: dict[str, str] = {
+    "cinematic_editorial": "Contraste + grade + matte + grano + viñeta suaves",
+    "portrait_clean": "Auto color + piel suave + nitidez ligera + vibrance",
+    "flat_photo_rescue": "Sombras + contraste + curvas + estructura",
+    "vintage_archive": "Matte + grano + viñeta + curvas soft + saturación baja",
+    "product_crisp": "Auto color + nitidez + contraste + vibrance",
 }
 
 ACTION_PARAMS_REFERENCE: dict[str, dict[str, str]] = {
@@ -86,6 +106,7 @@ ACTION_PARAMS_REFERENCE: dict[str, dict[str, str]] = {
     "matte": {"lift": "float 0–0.2 negros (default 0.08)"},
     "glow": {"radius": "float px (default 18)", "opacity": "float 0–1 (default 0.35)"},
     "skin_refine_basic": {"strength": "float 0–1 (default 0.35)"},
+    "preset": {"preset": "cinematic_editorial | portrait_clean | flat_photo_rescue | vintage_archive | product_crisp"},
 }
 
 
@@ -431,6 +452,69 @@ def _skin_refine_basic(im: Image.Image, strength: float = 0.35) -> Image.Image:
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGB")
 
 
+# ── presets encadenados (Foto-IA-4) ─────────────────────────────────────────
+
+# Lista de pasos: (action_id, params)
+PRESET_CHAINS: dict[str, list[tuple[str, dict[str, Any]]]] = {
+    "cinematic_editorial": [
+        ("smart_contrast", {"strength": 1.05}),
+        ("cinematic_grade", {"grain": 4, "vignette": 0.12, "warm_shadows": 0.10}),
+        ("matte", {"lift": 0.05}),
+        ("grain", {"amount": 8}),
+        ("vignette", {"strength": 0.20, "feather": 1.5}),
+    ],
+    "portrait_clean": [
+        ("auto_color", {}),
+        ("skin_refine_basic", {"strength": 0.22}),
+        ("sharpen", {"percent": 115, "radius": 1.0, "threshold": 3}),
+        ("hsl_basic", {"vibrance": 0.15, "saturation": 1.02}),
+    ],
+    "flat_photo_rescue": [
+        ("exposure", {"shadows": 0.28, "exposure": 0.12, "highlights": -0.08}),
+        ("smart_contrast", {"strength": 1.12}),
+        ("curves", {"preset": "medium"}),
+        ("structure", {"strength": 0.32, "radius": 22.0}),
+    ],
+    "vintage_archive": [
+        ("matte", {"lift": 0.07}),
+        ("grain", {"amount": 14}),
+        ("vignette", {"strength": 0.28}),
+        ("curves", {"preset": "soft"}),
+        ("hsl_basic", {"saturation": 0.88, "vibrance": 0.0}),
+    ],
+    "product_crisp": [
+        ("auto_color", {}),
+        ("sharpen", {"percent": 140, "radius": 1.1}),
+        ("smart_contrast", {"strength": 1.0}),
+        ("hsl_basic", {"vibrance": 0.18, "saturation": 1.05}),
+    ],
+}
+
+
+def _apply_step(im: Image.Image, action_id: str, step_params: dict[str, Any]) -> Image.Image:
+    fn = _ACTIONS[action_id]
+    sig = inspect.signature(fn)
+    valid_keys = set(sig.parameters.keys()) - {"im"}
+    filtered = {k: v for k, v in step_params.items() if k in valid_keys}
+    return fn(im, **filtered)
+
+
+def _run_preset(im: Image.Image, preset_id: str) -> tuple[Image.Image, list[dict[str, Any]]]:
+    pid = (preset_id or "").strip().lower()
+    if pid not in PRESET_CHAINS:
+        raise ValueError(
+            f"Preset '{preset_id}' no existe. Disponibles: {sorted(PRESET_IDS)}"
+        )
+    steps_log: list[dict[str, Any]] = []
+    current = im
+    for step_action, step_params in PRESET_CHAINS[pid]:
+        if step_action not in _ACTIONS:
+            raise ValueError(f"Paso de preset inválido: {step_action}")
+        current = _apply_step(current, step_action, step_params)
+        steps_log.append({"action": step_action, "params": step_params})
+    return current, steps_log
+
+
 # ── dispatcher ─────────────────────────────────────────────────────────────
 
 _ACTIONS: dict[str, Any] = {
@@ -467,6 +551,15 @@ def apply_action(
     im = Image.open(src)
     im = _to_rgb(im)
     _guard_size(im)
+
+    if action == "preset":
+        preset_id = (params.get("preset") or "").strip().lower()
+        im_out, steps_log = _run_preset(im, preset_id)
+        meta = _save(im_out, dest)
+        meta["action"] = "preset"
+        meta["params_applied"] = {"preset": preset_id}
+        meta["preset_steps"] = steps_log
+        return meta
 
     fn = _ACTIONS[action]
     sig = inspect.signature(fn)
