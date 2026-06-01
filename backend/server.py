@@ -1601,6 +1601,97 @@ async def process_image_effect(
 
 
 # ---------------------------------------------------------------------------
+# Routes — image-edit (Foto-IA-1: motor básico tipo Luminar/DaVinci)
+# ---------------------------------------------------------------------------
+
+import image_edit_engine as _ied
+
+
+class ImageEditRequest(BaseModel):
+    """Petición de edición fotográfica básica."""
+    image_url: str = Field(..., description="URL /static/uploads/... de la imagen a editar")
+    action: str = Field(..., description="auto_color | smart_contrast | structure | sharpen | cinematic_grade | bw_dramatic")
+    params: dict = Field(default_factory=dict, description="Parámetros opcionales de la acción")
+
+
+@api.get("/image-edit/capabilities")
+async def image_edit_capabilities():
+    """Lista las acciones disponibles en el motor de edición fotográfica."""
+    return {
+        "actions": sorted(_ied.SUPPORTED_ACTIONS),
+        "descriptions": {
+            "auto_color":      "Balance automático de color y exposición por canal",
+            "smart_contrast":  "Contraste local sin quemar altas luces (stretch de luminancia)",
+            "structure":       "Microcontraste tipo Luminar Structure (detalles de mediana escala)",
+            "sharpen":         "Nitidez clásica (unsharp mask)",
+            "cinematic_grade": "Preset editorial: curva S + split tone + grano + viñeta",
+            "bw_dramatic":     "Blanco y negro dramático con mixer de canales y curva",
+        },
+        "params_reference": {
+            "auto_color":      {"clip": "float 0–2, recorte de percentil (default 0.5)"},
+            "smart_contrast":  {"strength": "float 0.5–2.0 (default 1.0)"},
+            "structure":       {"radius": "float radio en px (default 30)", "strength": "float 0–1 (default 0.45)"},
+            "sharpen":         {"radius": "float (default 1.2)", "percent": "int (default 130)", "threshold": "int (default 3)"},
+            "cinematic_grade": {"contrast": "float", "warm_shadows": "float 0–0.3", "cool_highlights": "float 0–0.2", "grain": "int 0–20", "vignette": "float 0–0.6"},
+            "bw_dramatic":     {"r_weight": "float", "g_weight": "float", "b_weight": "float"},
+        },
+        "note": "Motor Pillow+numpy. Sin modelos pesados. Resultados guardados como nueva imagen, original intacto.",
+    }
+
+
+@api.post("/image-edit/apply")
+async def image_edit_apply(req: ImageEditRequest):
+    """Aplica una acción de edición fotográfica a una imagen existente.
+
+    - input:  image_url (/static/uploads/...)
+    - output: nueva imagen en /static/uploads/ (el original no se toca)
+    - acciones: auto_color, smart_contrast, structure, sharpen, cinematic_grade, bw_dramatic
+    """
+    action = (req.action or "").strip().lower()
+    if action not in _ied.SUPPORTED_ACTIONS:
+        raise HTTPException(
+            400,
+            f"Acción '{action}' no soportada. Disponibles: {sorted(_ied.SUPPORTED_ACTIONS)}"
+        )
+
+    # Resolver ruta local desde URL /static/uploads/...
+    url = (req.image_url or "").strip()
+    if not url.startswith("/static/uploads/"):
+        raise HTTPException(400, "image_url debe empezar por /static/uploads/")
+
+    filename = Path(url).name
+    inp = UPLOAD_DIR / filename
+    if not inp.exists():
+        raise HTTPException(404, f"Imagen no encontrada en uploads: {filename}")
+
+    out_name = f"edit_{action}_{uuid.uuid4().hex}.png"
+    outp = UPLOAD_DIR / out_name
+
+    try:
+        def _run():
+            return _ied.apply_action(inp, outp, action, req.params)
+
+        meta = await asyncio.to_thread(_run)
+    except ValueError as e:
+        outp.unlink(missing_ok=True)
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:
+        outp.unlink(missing_ok=True)
+        logger.exception("image-edit/apply")
+        raise HTTPException(500, str(e)) from e
+
+    return {
+        "url": f"/static/uploads/{out_name}",
+        "action": action,
+        "params_applied": meta.get("params_applied", {}),
+        "width": meta["width"],
+        "height": meta["height"],
+        "format": meta["format"],
+        "original_url": req.image_url,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Routes — personajes (ficha maestra + dataset + Kohya + biblioteca LoRA)
 # ---------------------------------------------------------------------------
 
