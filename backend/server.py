@@ -50,6 +50,7 @@ import flux_anatomy_lora_bootstrap
 import narrative_ollama
 import narrative_prompt_engine
 import assistant_context as ac
+import visual_director as vd
 import ollama_bridge
 from providers import estimate_cost_placeholder, list_registry, test_connection_placeholder
 
@@ -2405,6 +2406,76 @@ async def assistant_chat(req: AssistantChatRequest):
         "engine": engine,
         "model": used_model,
         "view": ac.normalize_view(view_label),
+    }
+
+
+class VisualPlanRequest(BaseModel):
+    message: str = Field(..., min_length=1)
+    view: str = Field(default="effects", description="Pantalla actual (effects, foto, …)")
+    image_url: str = Field(default="", description="Requerido si execute=true")
+    execute: bool = Field(default=False, description="Si true, aplica el plan sobre image_url")
+
+
+@api.post("/assistant/visual-plan")
+async def assistant_visual_plan(req: VisualPlanRequest):
+    """Director Visual 1: planes ejecutables solo con acciones/presets Foto-IA existentes."""
+    user_msg = req.message.strip()
+    view = (req.view or "effects").strip()
+
+    plan_payload = vd.build_visual_plan(user_msg, view)
+
+    if plan_payload.get("blocked"):
+        return plan_payload
+
+    if not req.execute:
+        return plan_payload
+
+    if not plan_payload.get("can_execute") or not plan_payload.get("plan"):
+        raise HTTPException(
+            400,
+            plan_payload.get("text") or "No hay un plan ejecutable para este mensaje.",
+        )
+
+    url = (req.image_url or "").strip()
+    if not url.startswith("/static/uploads/"):
+        raise HTTPException(400, "image_url debe empezar por /static/uploads/ cuando execute=true")
+
+    filename = Path(url).name
+    inp = UPLOAD_DIR / filename
+    if not inp.exists():
+        raise HTTPException(404, f"Imagen no encontrada en uploads: {filename}")
+
+    try:
+        vd.validate_plan_steps(plan_payload["plan"])
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+    out_name = f"edit_director_{uuid.uuid4().hex}.png"
+    outp = UPLOAD_DIR / out_name
+
+    try:
+
+        def _run():
+            return _ied.apply_plan(inp, outp, plan_payload["plan"])
+
+        meta = await asyncio.to_thread(_run)
+    except ValueError as e:
+        outp.unlink(missing_ok=True)
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:
+        outp.unlink(missing_ok=True)
+        logger.exception("assistant/visual-plan execute")
+        raise HTTPException(500, str(e)) from e
+
+    return {
+        **plan_payload,
+        "url": f"/static/uploads/{out_name}",
+        "width": meta["width"],
+        "height": meta["height"],
+        "format": meta["format"],
+        "steps_applied": meta.get("steps_applied", []),
+        "original_url": url,
+        "executed": True,
     }
 
 

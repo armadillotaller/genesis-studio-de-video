@@ -15,6 +15,7 @@ from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
 __all__ = [
     "apply_action",
+    "apply_plan",
     "SUPPORTED_ACTIONS",
     "PRESET_IDS",
     "ACTION_DESCRIPTIONS",
@@ -570,4 +571,61 @@ def apply_action(
     meta = _save(im_out, dest)
     meta["action"] = action
     meta["params_applied"] = filtered
+    return meta
+
+
+def apply_plan(
+    src: Path,
+    dest: Path,
+    steps: list[dict[str, Any]],
+) -> dict:
+    """Ejecuta un plan secuencial (Director Visual 1) → un único PNG de salida."""
+    if not steps:
+        raise ValueError("El plan no puede estar vacío.")
+
+    im = Image.open(src)
+    im = _to_rgb(im)
+    _guard_size(im)
+
+    steps_applied: list[dict[str, Any]] = []
+    current = im
+
+    for i, step in enumerate(steps):
+        if not isinstance(step, dict):
+            raise ValueError(f"Paso {i + 1} inválido: debe ser un objeto con action y params.")
+        action = (step.get("action") or "").strip().lower()
+        params = step.get("params") if isinstance(step.get("params"), dict) else {}
+
+        if action not in SUPPORTED_ACTIONS:
+            raise ValueError(
+                f"Paso {i + 1}: acción '{action}' no permitida. "
+                f"Disponibles: {sorted(SUPPORTED_ACTIONS)}"
+            )
+
+        if action == "preset":
+            preset_id = (params.get("preset") or "").strip().lower()
+            if preset_id not in PRESET_IDS:
+                raise ValueError(
+                    f"Paso {i + 1}: preset '{preset_id}' no existe. "
+                    f"Disponibles: {sorted(PRESET_IDS)}"
+                )
+            current, sub_steps = _run_preset(current, preset_id)
+            steps_applied.append({"action": "preset", "params": {"preset": preset_id}})
+            steps_applied.extend(sub_steps)
+            continue
+
+        if action not in _ACTIONS:
+            raise ValueError(f"Paso {i + 1}: acción '{action}' sin implementación.")
+        filtered = {
+            k: v
+            for k, v in params.items()
+            if k in (set(inspect.signature(_ACTIONS[action]).parameters.keys()) - {"im"})
+        }
+        current = _apply_step(current, action, filtered)
+        steps_applied.append({"action": action, "params": filtered})
+
+    meta = _save(current, dest)
+    meta["action"] = "director_plan"
+    meta["steps_applied"] = steps_applied
+    meta["plan_steps"] = len(steps)
     return meta
