@@ -1611,7 +1611,7 @@ import image_edit_engine as _ied
 class ImageEditRequest(BaseModel):
     """Petición de edición fotográfica básica."""
     image_url: str = Field(..., description="URL /static/uploads/... de la imagen a editar")
-    action: str = Field(..., description="auto_color | smart_contrast | structure | sharpen | cinematic_grade | bw_dramatic")
+    action: str = Field(..., description="Ver GET /api/image-edit/capabilities")
     params: dict = Field(default_factory=dict, description="Parámetros opcionales de la acción")
 
 
@@ -1620,23 +1620,9 @@ async def image_edit_capabilities():
     """Lista las acciones disponibles en el motor de edición fotográfica."""
     return {
         "actions": sorted(_ied.SUPPORTED_ACTIONS),
-        "descriptions": {
-            "auto_color":      "Balance automático de color y exposición por canal",
-            "smart_contrast":  "Contraste local sin quemar altas luces (stretch de luminancia)",
-            "structure":       "Microcontraste tipo Luminar Structure (detalles de mediana escala)",
-            "sharpen":         "Nitidez clásica (unsharp mask)",
-            "cinematic_grade": "Preset editorial: curva S + split tone + grano + viñeta",
-            "bw_dramatic":     "Blanco y negro dramático con mixer de canales y curva",
-        },
-        "params_reference": {
-            "auto_color":      {"clip": "float 0–2, recorte de percentil (default 0.5)"},
-            "smart_contrast":  {"strength": "float 0.5–2.0 (default 1.0)"},
-            "structure":       {"radius": "float radio en px (default 30)", "strength": "float 0–1 (default 0.45)"},
-            "sharpen":         {"radius": "float (default 1.2)", "percent": "int (default 130)", "threshold": "int (default 3)"},
-            "cinematic_grade": {"contrast": "float", "warm_shadows": "float 0–0.3", "cool_highlights": "float 0–0.2", "grain": "int 0–20", "vignette": "float 0–0.6"},
-            "bw_dramatic":     {"r_weight": "float", "g_weight": "float", "b_weight": "float"},
-        },
-        "note": "Motor Pillow+numpy. Sin modelos pesados. Resultados guardados como nueva imagen, original intacto.",
+        "descriptions": dict(_ied.ACTION_DESCRIPTIONS),
+        "params_reference": dict(_ied.ACTION_PARAMS_REFERENCE),
+        "note": "Motor Pillow+numpy (OpenCV opcional solo para denoise si ya está instalado). Original intacto.",
     }
 
 
@@ -1646,7 +1632,7 @@ async def image_edit_apply(req: ImageEditRequest):
 
     - input:  image_url (/static/uploads/...)
     - output: nueva imagen en /static/uploads/ (el original no se toca)
-    - acciones: auto_color, smart_contrast, structure, sharpen, cinematic_grade, bw_dramatic
+    - acciones: ver SUPPORTED_ACTIONS en image_edit_engine (Foto-IA-1 + Foto-IA-3 Develop)
     """
     action = (req.action or "").strip().lower()
     if action not in _ied.SUPPORTED_ACTIONS:

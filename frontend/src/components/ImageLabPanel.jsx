@@ -331,7 +331,7 @@ export default function ImageLabPanel({
         return () => URL.revokeObjectURL(u);
     }, [editFile]);
 
-    const EDIT_ACTIONS = [
+    const EDIT_ACTIONS_BASE = [
         { id: "auto_color",      label: "Auto color",   desc: "Balance automático de exposición y color por canal" },
         { id: "smart_contrast",  label: "Contraste",    desc: "Contraste local sin quemar altas luces" },
         { id: "structure",       label: "Estructura",   desc: "Microcontraste tipo Luminar Structure" },
@@ -339,6 +339,19 @@ export default function ImageLabPanel({
         { id: "cinematic_grade", label: "Cinemático",   desc: "Curva S · split tone · grano · viñeta" },
         { id: "bw_dramatic",     label: "B/N",          desc: "Blanco y negro dramático con mixer de canales" },
     ];
+    const EDIT_ACTIONS_DEVELOP = [
+        { id: "exposure",          label: "Exposición",   desc: "EV, luces, sombras, blancos y negros" },
+        { id: "curves",            label: "Curvas",       desc: "Curva S suave / media / fuerte" },
+        { id: "hsl_basic",         label: "HSL",          desc: "Saturación, vibrance, temperatura y tinte" },
+        { id: "dehaze_basic",      label: "Dehaze",       desc: "Quitar bruma (canal oscuro, sin IA)" },
+        { id: "denoise_basic",     label: "Denoise",      desc: "Reducción de ruido suave" },
+        { id: "vignette",          label: "Viñeta",       desc: "Oscurecer bordes" },
+        { id: "grain",             label: "Grano",        desc: "Grano fílmico" },
+        { id: "matte",             label: "Matte",        desc: "Levantar negros / look matte" },
+        { id: "glow",              label: "Glow",         desc: "Brillo suave tipo Orton" },
+        { id: "skin_refine_basic", label: "Piel",         desc: "Suavizado bilateral básico" },
+    ];
+    const EDIT_ACTIONS = [...EDIT_ACTIONS_BASE, ...EDIT_ACTIONS_DEVELOP];
 
     const handleEditFileChange = (e) => {
         const f = e.target.files?.[0] || null;
@@ -671,8 +684,8 @@ export default function ImageLabPanel({
                                     Edición<br />fotográfica
                                 </h1>
                                 <p className="cf-effects-hero__sub">
-                                    Auto color, contraste inteligente, microestructura, nitidez,
-                                    grado cinemático y B/N dramático. Motor local Pillow — sin modelos pesados.
+                                    Ajustes rápidos y bloque Develop (exposición, curvas, HSL, dehaze, denoise,
+                                    viñeta, grano, matte, glow, piel). Motor local Pillow — sin modelos pesados.
                                 </p>
                             </div>
                             <div className="cf-effects-hero__art" aria-hidden="true">
@@ -710,8 +723,29 @@ export default function ImageLabPanel({
 
                                 {/* Chips de acción */}
                                 <div className="cf-effects-controls">
+                                    <div className="cf-effects-label" style={{ marginBottom: "0.35rem", fontSize: "0.68rem", opacity: 0.75 }}>Básico</div>
+                                    <div className="cf-effects-pills" style={{ flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.65rem" }}>
+                                        {EDIT_ACTIONS_BASE.map((a) => (
+                                            <button
+                                                key={a.id}
+                                                type="button"
+                                                className="cf-effects-pill"
+                                                data-active={(editActiveAction === a.id && editStatus === "done") || undefined}
+                                                disabled={editBusy || !editFile}
+                                                title={a.desc}
+                                                onClick={() => applyEditAction(a.id)}
+                                            >
+                                                {editBusy && editActiveAction === a.id
+                                                    ? <Loader2 size={12} className="animate-spin" />
+                                                    : null
+                                                }
+                                                {a.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <div className="cf-effects-label" style={{ marginBottom: "0.35rem", fontSize: "0.68rem", opacity: 0.75 }}>Develop</div>
                                     <div className="cf-effects-pills" style={{ flexWrap: "wrap", gap: "0.5rem" }}>
-                                        {EDIT_ACTIONS.map((a) => (
+                                        {EDIT_ACTIONS_DEVELOP.map((a) => (
                                             <button
                                                 key={a.id}
                                                 type="button"
