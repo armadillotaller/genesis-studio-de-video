@@ -1537,6 +1537,22 @@ def _inject_resolution(workflow: dict, params: dict) -> None:
     # Sculptor = image inpaint, always 1 frame — don't override num_frames
     is_sculptor = params.get("job_type") == "sculptor" or params.get("_sculptor_mode")
 
+    # flux_image (SDXL): inject explicit width/height into EmptyLatentImage canvas.
+    # _inject_resolution normally targets Wan video nodes only, so SDXL photos were
+    # always rendered at the workflow default (1024×1024) regardless of aspect ratio.
+    if params.get("job_type") == "flux_image":
+        px_w = int(params.get("width") or 0)
+        px_h = int(params.get("height") or 0)
+        if px_w >= 256 and px_h >= 256:
+            for node in workflow.values():
+                if isinstance(node, dict) and node.get("class_type") == "EmptyLatentImage":
+                    inp = node.setdefault("inputs", {})
+                    if not isinstance(inp.get("width"), list):
+                        inp["width"] = (px_w // 8) * 8
+                    if not isinstance(inp.get("height"), list):
+                        inp["height"] = (px_h // 8) * 8
+                    logger.info("flux_image EmptyLatentImage canvas → %dx%d", inp["width"], inp["height"])
+
     for node in workflow.values():
         if not isinstance(node, dict):
             continue

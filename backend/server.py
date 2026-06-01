@@ -217,6 +217,7 @@ class GeneratePhotoRequest(ContinuityMetadataFields):
     style_strength: float = 0.7
     flux_mode: str = "hf_api"
     hf_model: str = ""
+    composition_hint: str = ""  # libre | portrait | medium_shot | full_body | product | landscape
 
 
 class PrepareDatasetBody(BaseModel):
@@ -3220,6 +3221,18 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
     if not base:
         raise HTTPException(400, "Escribe un prompt o relato antes de generar.")
 
+    # Prefijo de composición: guía al modelo sin sustituir el prompt del usuario
+    _COMPOSITION_PREFIX: dict[str, str] = {
+        "portrait":    "portrait photo, headshot,",
+        "medium_shot": "medium shot photo, torso and face,",
+        "full_body":   "full body shot, full length photo,",
+        "product":     "product photo, object centered, clean background,",
+        "landscape":   "wide scene photo, environment shot, no face required,",
+    }
+    comp_prefix = _COMPOSITION_PREFIX.get((req.composition_hint or "").strip().lower(), "")
+    if comp_prefix:
+        base = f"{comp_prefix} {base}"
+
     ref_hints: list[str] = []
     if req.subject_refs:
         ref_hints.append(f"{len(req.subject_refs)} subject reference{'s' if len(req.subject_refs)>1 else ''}")
@@ -3255,11 +3268,22 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
     if bw_suffix and "black and white" not in base.lower() and "monochrome" not in (style_suffix.lower()):
         parts.append(bw_suffix)
 
-    # Negative prompt técnico para calidad fotográfica
+    # Negative prompt técnico para calidad fotográfica.
+    # Incluye términos de composición para evitar el sesgo natural de SDXL
+    # hacia primer plano de cara cuando el usuario no lo pide explícitamente.
+    composition_hint = (params.get("composition_hint") or "").strip().lower()
+    _composition_neg = ""
+    if composition_hint in ("", "libre", "free"):
+        # Sin selección explícita: suavizar el sesgo de retrato cerrado
+        _composition_neg = (
+            "face filling entire frame, extreme close-up face only, "
+            "tight face crop, head and shoulders only cropped"
+        )
     PHOTO_TECHNICAL_NEG = (
         "wax skin, plastic skin, doll face, overprocessed, uncanny valley, "
         "deformed face, distorted eyes, bad anatomy, fake skin texture, "
         "airbrushed, oversmoothed, low quality, blurry, watermark, text, jpeg artifacts"
+        + (", " + _composition_neg if _composition_neg else "")
     )
     neg_parts = [p for p in [req.painting_negative_prompt, PHOTO_TECHNICAL_NEG] if p]
     merged_negative = ", ".join(neg_parts)

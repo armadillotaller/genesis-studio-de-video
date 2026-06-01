@@ -110,6 +110,15 @@ const ASPECT_OPTIONS = [
 
 const OUTPUT_COUNTS = [1, 2, 3, 4, 6, 9, 12];
 
+const COMPOSITION_OPTIONS = [
+    { id: "",            label: "Libre", hint: "Sin restricción — el modelo decide" },
+    { id: "portrait",    label: "Retrato", hint: "Primer plano / headshot" },
+    { id: "medium_shot", label: "Medio cuerpo", hint: "Torso y cara visible" },
+    { id: "full_body",   label: "Cuerpo entero", hint: "De pies a cabeza" },
+    { id: "landscape",   label: "Escena", hint: "Entorno, sin foco en cara" },
+    { id: "product",     label: "Producto", hint: "Objeto centrado en fondo limpio" },
+];
+
 /** Chips visuales → presets fotográficos (no artísticos) para no confundir al usuario */
 const FOTO_STYLE_TABS = [
     { label: "Fotográfico",      preset: "",                      colorMode: "color" },
@@ -335,6 +344,7 @@ export default function CrearFotografiaPanel({
     const [loraStrength, setLoraStrength] = useState(1.0);
     const [checkpoint, setCheckpoint] = useState(""); // "" = auto
     const [qualityMode, setQualityMode] = useState("quality"); // "fast" | "quality" | "ultra"
+    const [compositionHint, setCompositionHint] = useState(""); // "" | portrait | medium_shot | full_body | landscape | product
     const [availableCheckpoints, setAvailableCheckpoints] = useState([]);
     const [showStatus, setShowStatus] = useState(false);
     const [showPipelineDiag, setShowPipelineDiag] = useState(false);
@@ -349,6 +359,7 @@ export default function CrearFotografiaPanel({
     const [upscaling, setUpscaling] = useState(false);
     const [upscaleResult, setUpscaleResult] = useState(null);
     const [continuityNegative, setContinuityNegative] = useState("");
+    const [showTechPrompt, setShowTechPrompt] = useState(false);
     const narrativeRef = useRef(null);
 
     useEffect(() => {
@@ -463,6 +474,7 @@ export default function CrearFotografiaPanel({
             lora_name: loraName || "",
             lora_strength: loraStrength,
             flux_mode: "hf_api",
+            composition_hint: compositionHint || "",
         };
         onSubmit?.(payload, (urls) => {
             if (urls && urls.length) setResultImages(urls);
@@ -504,6 +516,23 @@ export default function CrearFotografiaPanel({
         ? checkpoint.replace(/\.safetensors$/i, "").slice(0, 28)
         : qualityMode === "fast" ? "DreamShaper Lightning" : "Juggernaut XL v9";
     const loraLabel = loraName ? loraName.replace(/\.safetensors$/i, "").slice(0, 22) : "Sin LoRA";
+
+    const activeCompositionLabel = COMPOSITION_OPTIONS.find(o => o.id === compositionHint)?.label || "Libre";
+    const activeStyleLabel = FOTO_STYLE_TABS.find(t => t.preset === stylePreset)?.label || "Fotográfico";
+    const _STYLE_SUFFIX_PREVIEW = {
+        cinematic: "cinematic photography, film still, anamorphic, color graded",
+        fine_art: "fine art photography, editorial, professional studio lighting",
+        bw: "black and white photography, monochrome, high contrast, fine art",
+        vintage: "vintage photography, film grain, faded, warm tones",
+        color: "",
+    };
+    const styleSuffix = _STYLE_SUFFIX_PREVIEW[stylePreset] || "";
+    const compPrefix = compositionHint === "full_body" ? "full body shot, full length photo," :
+                       compositionHint === "medium_shot" ? "medium shot photo, torso and face," :
+                       compositionHint === "portrait" ? "portrait photo, headshot," :
+                       compositionHint === "landscape" ? "wide scene photo, environment shot, no face required," :
+                       compositionHint === "product" ? "product photo, object centered, clean background," : "";
+    const previewPrompt = [compPrefix, narrative.trim(), styleSuffix].filter(Boolean).join(", ");
 
     return (
         <div className="cf-foto-lov cf-panel cf-panel--studio" data-testid="crear-foto-panel">
@@ -677,22 +706,44 @@ export default function CrearFotografiaPanel({
                     data-testid="foto-narrative"
                 />
                 <div className="cf-foto-composer__bottom">
-                    <div className="cf-foto-composer__chips">
-                        {FOTO_STYLE_TABS.map(tab => (
-                            <button
-                                key={tab.label}
-                                type="button"
-                                className="cf-foto-chip"
-                                data-active={stylePreset === tab.preset || undefined}
-                                onClick={() => {
-                                    setStylePreset(tab.preset);
-                                    setColorMode(tab.colorMode);
-                                    if (tab.preset === "bw") setColorMode("bw");
-                                }}
-                            >
-                                {tab.label}
-                            </button>
-                        ))}
+                    <div className="cf-foto-chips-row">
+                        <div className="cf-foto-chips-row__section">
+                            <span className="cf-foto-chips-row__label">Estilo</span>
+                            <div className="cf-foto-composer__chips">
+                                {FOTO_STYLE_TABS.map(tab => (
+                                    <button
+                                        key={tab.label}
+                                        type="button"
+                                        className="cf-foto-chip"
+                                        data-active={stylePreset === tab.preset || undefined}
+                                        onClick={() => {
+                                            setStylePreset(tab.preset);
+                                            setColorMode(tab.colorMode);
+                                            if (tab.preset === "bw") setColorMode("bw");
+                                        }}
+                                    >
+                                        {tab.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <div className="cf-foto-chips-row__section">
+                            <span className="cf-foto-chips-row__label">Composición</span>
+                            <div className="cf-foto-composer__chips">
+                                {COMPOSITION_OPTIONS.map(opt => (
+                                    <button
+                                        key={opt.id}
+                                        type="button"
+                                        className="cf-foto-chip"
+                                        data-active={compositionHint === opt.id || undefined}
+                                        title={opt.hint}
+                                        onClick={() => setCompositionHint(compositionHint === opt.id ? "" : opt.id)}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
                     </div>
                     <div className="flex flex-col items-end gap-1">
                         <button
@@ -716,6 +767,57 @@ export default function CrearFotografiaPanel({
                         </span>
                     </div>
                 </div>
+            </div>
+
+            {/* Panel prompt técnico colapsable */}
+            <div className="cf-foto-techpanel">
+                <button
+                    type="button"
+                    className="cf-foto-techpanel__toggle"
+                    onClick={() => setShowTechPrompt(v => !v)}
+                >
+                    <span>{showTechPrompt ? "▾" : "▸"} Ver prompt técnico</span>
+                    <span className="cf-foto-techpanel__info">
+                        {checkpointLabel} · {qualityMode === "fast" ? "Rápido" : qualityMode === "ultra" ? "Ultra" : "Calidad"} · {aspectObj.w}×{aspectObj.h}
+                    </span>
+                </button>
+                {showTechPrompt && (
+                    <div className="cf-foto-techpanel__body">
+                        <div className="cf-foto-techpanel__row">
+                            <span className="cf-foto-techpanel__key">Checkpoint</span>
+                            <span className="cf-foto-techpanel__val">{checkpointLabel}</span>
+                        </div>
+                        <div className="cf-foto-techpanel__row">
+                            <span className="cf-foto-techpanel__key">Modo</span>
+                            <span className="cf-foto-techpanel__val">{qualityMode === "fast" ? "Rápido (DreamShaper — artístico)" : qualityMode === "ultra" ? "Ultra (Juggernaut XL, más pasos)" : "Calidad fotográfica (Juggernaut XL)"}</span>
+                        </div>
+                        <div className="cf-foto-techpanel__row">
+                            <span className="cf-foto-techpanel__key">Canvas</span>
+                            <span className="cf-foto-techpanel__val">{aspectObj.w}×{aspectObj.h}px · ratio {aspect}</span>
+                        </div>
+                        <div className="cf-foto-techpanel__row">
+                            <span className="cf-foto-techpanel__key">Estilo</span>
+                            <span className="cf-foto-techpanel__val">{activeStyleLabel}{styleSuffix ? ` → "${styleSuffix.slice(0, 60)}…"` : " → sin sufijo"}</span>
+                        </div>
+                        <div className="cf-foto-techpanel__row">
+                            <span className="cf-foto-techpanel__key">Composición</span>
+                            <span className="cf-foto-techpanel__val">{activeCompositionLabel}{compPrefix ? ` → prefijo: "${compPrefix}"` : " → sin prefijo (libre)"}</span>
+                        </div>
+                        {loraName && (
+                            <div className="cf-foto-techpanel__row">
+                                <span className="cf-foto-techpanel__key">LoRA</span>
+                                <span className="cf-foto-techpanel__val">{loraLabel} · fuerza {loraStrength}</span>
+                            </div>
+                        )}
+                        <div className="cf-foto-techpanel__row cf-foto-techpanel__row--prompt">
+                            <span className="cf-foto-techpanel__key">Prompt final (previsión)</span>
+                            <span className="cf-foto-techpanel__val cf-foto-techpanel__val--code">{previewPrompt || "(escribe un prompt para ver la previsión)"}</span>
+                        </div>
+                        <div className="cf-foto-techpanel__note">
+                            El negative prompt técnico se añade automáticamente en el backend (sin cartoon, anime, illustration, wax skin…).
+                        </div>
+                    </div>
+                )}
             </div>
 
             <div className="cf-foto-surface" id="cf-foto-refs">

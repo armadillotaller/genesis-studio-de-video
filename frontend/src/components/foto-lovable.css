@@ -372,6 +372,124 @@
     box-shadow: 0 12px 32px -10px hsl(var(--lov-accent) / 0.45) !important;
 }
 
+/* ── Fila de chips con etiqueta ── */
+.cf-foto-chips-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    width: 100%;
+}
+
+.cf-foto-chips-row__section {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
+.cf-foto-chips-row__label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: hsl(var(--lov-muted));
+    white-space: nowrap;
+    flex-shrink: 0;
+    min-width: 5.5rem;
+}
+
+/* ── Panel prompt técnico colapsable ── */
+.cf-foto-techpanel {
+    border: 1px solid hsl(var(--lov-border) / 0.4);
+    border-radius: 12px;
+    overflow: hidden;
+    background: hsl(var(--lov-bg) / 0.5);
+}
+
+.cf-foto-techpanel__toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0.55rem 0.85rem;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: hsl(var(--lov-muted));
+    gap: 1rem;
+    text-align: left;
+    transition: background 0.12s;
+}
+
+.cf-foto-techpanel__toggle:hover {
+    background: hsl(var(--lov-elev));
+}
+
+.cf-foto-techpanel__info {
+    font-size: 10px;
+    opacity: 0.75;
+    white-space: nowrap;
+}
+
+.cf-foto-techpanel__body {
+    padding: 0.65rem 0.85rem 0.75rem;
+    border-top: 1px solid hsl(var(--lov-border) / 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.cf-foto-techpanel__row {
+    display: flex;
+    gap: 0.75rem;
+    align-items: baseline;
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.cf-foto-techpanel__row--prompt {
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-top: 0.3rem;
+}
+
+.cf-foto-techpanel__key {
+    color: hsl(var(--lov-muted));
+    min-width: 9rem;
+    flex-shrink: 0;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.cf-foto-techpanel__val {
+    color: hsl(var(--lov-text));
+    font-size: 11px;
+}
+
+.cf-foto-techpanel__val--code {
+    font-family: "Fira Mono", "Consolas", monospace;
+    font-size: 10.5px;
+    background: hsl(var(--lov-bg));
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+    border-radius: 6px;
+    padding: 0.4rem 0.6rem;
+    line-height: 1.5;
+    color: hsl(var(--lov-accent));
+    word-break: break-word;
+}
+
+.cf-foto-techpanel__note {
+    font-size: 10px;
+    color: hsl(var(--lov-muted));
+    opacity: 0.7;
+    margin-top: 0.3rem;
+    border-top: 1px solid hsl(var(--lov-border) / 0.25);
+    padding-top: 0.35rem;
+}
+
 @media (max-width: 1024px) {
     .cf-foto-grid {
         grid-template-columns: 1fr;
