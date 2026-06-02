@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
     Camera, ChevronDown, ChevronUp, Image as ImageIcon, ImagePlus,
-    Loader2, MapPin, Palette, Sparkles, User, X, Zap, Wand2, RefreshCw,
+    Loader2, MapPin, Palette, Plus, Sparkles, User, X, Zap, Wand2, RefreshCw,
     CheckCircle2, AlertCircle, Wifi, WifiOff, Brush,
     ArrowUpToLine, Download, ExternalLink, Layers, Users,
 } from "lucide-react";
@@ -119,6 +119,39 @@ const COMPOSITION_OPTIONS = [
     { id: "product",     label: "Producto", hint: "Objeto centrado en fondo limpio" },
 ];
 
+/** Mapa de thumbnails disponibles para presets artísticos */
+const PRESET_THUMB_MAP = {
+    "paint_oil_baroque":           "/thumbnails/paint_oil_baroque.jpg",
+    "paint_oil_impressionism":     "/thumbnails/paint_oil_impressionism.jpg",
+    "paint_oil_postimpressionism": "/thumbnails/paint_oil_postimpressionism.jpg",
+    "paint_oil_romanticism":       "/thumbnails/paint_oil_romanticism.jpg",
+    "paint_oil_realism":           "/thumbnails/paint_oil_realism.jpg",
+    "paint_oil_preraphael":        "/thumbnails/paint_oil_preraphael.jpg",
+    "paint_watercolor_botanical":  "/thumbnails/paint_watercolor_botanical.jpg",
+    "paint_watercolor_classic":    "/thumbnails/paint_watercolor_classic.jpg",
+    "paint_watercolor_editorial":  "/thumbnails/paint_watercolor_editorial.jpg",
+    "paint_pastel_degas":          "/thumbnails/paint_pastel_degas.jpg",
+    "paint_pastel_soft":           "/thumbnails/paint_pastel_soft.jpg",
+    "paint_acrylic_pop":           "/thumbnails/paint_acrylic_pop.jpg",
+    "paint_acrylic_abstract":      "/thumbnails/paint_acrylic_abstract.jpg",
+    "paint_acrylic_hyperreal":     "/thumbnails/paint_acrylic_hyperreal.jpg",
+    "paint_tempera_medieval":      "/thumbnails/paint_tempera_medieval.jpg",
+    "paint_fresco_renaissance":    "/thumbnails/paint_fresco_renaissance.jpg",
+    "paint_tempera_botticelli":    "/thumbnails/paint_tempera_botticelli.jpg",
+    "engraving":                   "/thumbnails/illus_engraving.jpg",
+    "pencil":                      "/thumbnails/illus_pencil.jpg",
+    "cyanotype":                   "/thumbnails/illus_cyanotype.jpg",
+    "ink_blue":                    "/thumbnails/illus_navy_ink.jpg",
+    "illus_nordic_folk_ocean":     "/thumbnails/illus_nordic_folk_ocean.jpg",
+    "illus_nordic_folk_forest":    "/thumbnails/illus_nordic_folk_forest.jpg",
+    "illus_nordic_folk_winter":    "/thumbnails/illus_nordic_folk_winter.jpg",
+    "nordic_inge_schuster":        "/thumbnails/nordic_inge_schuster.jpg",
+    "nordic_stina_wirsen":         "/thumbnails/nordic_stina_wirsen.jpg",
+    "nordic_rolf_lidberg":         "/thumbnails/nordic_rolf_lidberg.jpg",
+    "nordic_mats_gustafson":       "/thumbnails/nordic_mats_gustafson.jpg",
+    "nordic_lars_elling":          "/thumbnails/nordic_lars_elling.jpg",
+};
+
 /** Chips visuales → presets fotográficos (no artísticos) para no confundir al usuario */
 const FOTO_STYLE_TABS = [
     { label: "Fotográfico",      preset: "",                      colorMode: "color" },
@@ -139,9 +172,8 @@ function FotoParamRow({ label, value }) {
     );
 }
 
-/* ─── Grupo de referencias ──────────────────────────────────── */
-function RefGroup({ icon: Icon, label, color, images, onAdd, onRemove, maxImages = 10 }) {
-    const [open, setOpen] = useState(false);
+/* ─── Tarjeta de referencia compacta ────────────────────────── */
+function RefCard({ icon: Icon, label, color, images, onAdd, onRemove, maxImages = 10 }) {
     const fileRef = useRef();
     const [uploading, setUploading] = useState(false);
 
@@ -166,82 +198,67 @@ function RefGroup({ icon: Icon, label, color, images, onAdd, onRemove, maxImages
         }
     }
 
+    const hasImages = images.length > 0;
+    const canAdd = images.length < maxImages;
+
     return (
         <div
-            className="rounded-xl border"
-            style={{ borderColor: images.length > 0 ? color : "var(--border)", background: "var(--surface-2)" }}
+            className="cf-foto-refcard"
+            style={hasImages ? { borderColor: color } : undefined}
         >
-            <button
-                type="button"
-                className="w-full flex items-center gap-3 px-4 py-3 text-left"
-                onClick={() => setOpen(o => !o)}
-            >
-                <Icon size={16} style={{ color, flexShrink: 0 }} />
-                <span className="font-medium text-sm flex-1">{label}</span>
-                {images.length > 0 && (
-                    <span
-                        className="rounded-full px-2 py-0.5 text-xs font-bold"
-                        style={{ background: color, color: "#fff" }}
-                    >
+            <div className="cf-foto-refcard__header">
+                <Icon size={13} style={{ color, flexShrink: 0 }} />
+                <span className="cf-foto-refcard__label">{label}</span>
+                {hasImages && (
+                    <span className="cf-foto-refcard__count" style={{ background: color }}>
                         {images.length}
                     </span>
                 )}
-                {open ? <ChevronUp size={14} style={{ color: "var(--text-muted)" }} />
-                       : <ChevronDown size={14} style={{ color: "var(--text-muted)" }} />}
-            </button>
+            </div>
 
-            {open && (
-                <div className="px-4 pb-4 space-y-3">
-                    {images.length > 0 && (
-                        <div className="flex flex-wrap gap-2">
-                            {images.map((url, i) => (
-                                <div key={i} className="relative group w-16 h-16 shrink-0">
-                                    <img
-                                        src={absUrl(url)}
-                                        alt=""
-                                        className="w-full h-full object-cover rounded-lg border"
-                                        style={{ borderColor: "var(--border)" }}
-                                    />
-                                    <button
-                                        type="button"
-                                        className="absolute -top-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                                        style={{ background: "var(--err)", color: "#fff" }}
-                                        onClick={() => onRemove(i)}
-                                    >
-                                        <X size={10} />
-                                    </button>
-                                </div>
-                            ))}
+            {hasImages && (
+                <div className="cf-foto-refcard__thumbs">
+                    {images.slice(0, 4).map((url, i) => (
+                        <div key={i} className="cf-foto-refcard__thumb-wrap">
+                            <img src={absUrl(url)} alt="" className="cf-foto-refcard__thumb" />
+                            <button
+                                type="button"
+                                className="cf-foto-refcard__rm"
+                                onClick={() => onRemove(i)}
+                            >
+                                <X size={8} />
+                            </button>
                         </div>
+                    ))}
+                    {images.length > 4 && (
+                        <span className="cf-foto-refcard__overflow">+{images.length - 4}</span>
                     )}
-
-                    {images.length < maxImages && (
-                        <button
-                            type="button"
-                            className="w-full py-3 rounded-lg border-dashed border-2 text-sm transition-colors hover:border-opacity-80"
-                            style={{ borderColor: color, color, background: "transparent" }}
-                            onClick={() => fileRef.current?.click()}
-                            disabled={uploading}
-                        >
-                            {uploading
-                                ? <span className="flex items-center justify-center gap-2"><Loader2 size={13} className="animate-spin" /> Subiendo...</span>
-                                : `+ Añadir ${label.toLowerCase()} (${images.length}/${maxImages})`
-                            }
-                        </button>
-                    )}
-                    <input
-                        ref={fileRef}
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        className="hidden"
-                        onChange={e => handleFiles(e.target.files)}
-                    />
-                    <p className="text-[10px]" style={{ color: "var(--text-muted)" }}>
-                        Hasta {maxImages} imágenes · JPG, PNG, WEBP
-                    </p>
                 </div>
             )}
+
+            {canAdd && (
+                <button
+                    type="button"
+                    className="cf-foto-refcard__add"
+                    style={{ color }}
+                    onClick={() => fileRef.current?.click()}
+                    disabled={uploading}
+                >
+                    {uploading
+                        ? <><Loader2 size={11} className="animate-spin" /> Subiendo…</>
+                        : <><Plus size={11} /> {hasImages ? "Añadir más" : "Subir imagen"}</>
+                    }
+                </button>
+            )}
+
+            <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={e => handleFiles(e.target.files)}
+            />
         </div>
     );
 }
@@ -360,6 +377,7 @@ export default function CrearFotografiaPanel({
     const [upscaleResult, setUpscaleResult] = useState(null);
     const [continuityNegative, setContinuityNegative] = useState("");
     const [showTechPrompt, setShowTechPrompt] = useState(false);
+    const [showArtisticStyles, setShowArtisticStyles] = useState(false);
     const narrativeRef = useRef(null);
 
     useEffect(() => {
@@ -519,6 +537,7 @@ export default function CrearFotografiaPanel({
 
     const activeCompositionLabel = COMPOSITION_OPTIONS.find(o => o.id === compositionHint)?.label || "Libre";
     const activeStyleLabel = FOTO_STYLE_TABS.find(t => t.preset === stylePreset)?.label || "Fotográfico";
+    const activeStyleInArtistic = STYLE_PRESETS.find(p => p.id === stylePreset && p.id !== "" && p.id !== "color" && p.id !== "bw" && p.id !== "fine_art" && p.id !== "cinematic" && p.id !== "vintage") || null;
     const _STYLE_SUFFIX_PREVIEW = {
         cinematic: "cinematic photography, film still, anamorphic, color graded",
         fine_art: "fine art photography, editorial, professional studio lighting",
@@ -537,15 +556,23 @@ export default function CrearFotografiaPanel({
     return (
         <div className="cf-foto-lov cf-panel cf-panel--studio" data-testid="crear-foto-panel">
 
-            <div className="cf-foto-topbar">
-                <div className="cf-foto-topbar__left">
-                    <Sparkles size={13} style={{ color: "var(--accent)" }} />
-                    <span className="cf-foto-topbar__title">Crear Fotografía</span>
-                    <span className="cf-foto-topbar__badge cf-foto-topbar__badge--real">REAL</span>
+            <div className="cf-foto-studio-hdr">
+                <div className="cf-foto-studio-hdr__copy">
+                    <div className="cf-foto-studio-hdr__row1">
+                        <Sparkles size={18} style={{ color: "hsl(var(--lov-accent))", flexShrink: 0 }} />
+                        <span className="cf-foto-studio-hdr__title">Crear Fotografía</span>
+                        <span className="cf-foto-topbar__badge cf-foto-topbar__badge--real">REAL</span>
+                    </div>
+                    <p className="cf-foto-studio-hdr__sub">
+                        Motor local · <strong>{checkpointLabel}</strong> · fotografía realista con IA
+                    </p>
                 </div>
-                <span className="cf-foto-topbar__sub">
-                    Genera imágenes reales con motor local (ComfyUI / FLUX). Sin límites de nube.
-                </span>
+                <div className={`cf-foto-studio-hdr__engine ${engineStatus?.connected ? "cf-foto-studio-hdr__engine--ok" : "cf-foto-studio-hdr__engine--off"}`}>
+                    {engineStatus?.connected
+                        ? <><Wifi size={11} /> Listo para generar</>
+                        : <><WifiOff size={11} /> Motor desconectado</>
+                    }
+                </div>
             </div>
 
             {/* ── Tabs de modo de creación ─────────────────────── */}
@@ -842,9 +869,9 @@ export default function CrearFotografiaPanel({
                         Puedes añadir pose, lugar o estilo opcionales.
                     </p>
                 )}
-                <div className="space-y-2">
+                <div className="cf-foto-refcards-grid">
                 {creationMode !== "personaje" && (
-                    <RefGroup
+                    <RefCard
                         icon={User}
                         label="Modelo / Sujeto"
                         color="#8b5cf6"
@@ -853,7 +880,7 @@ export default function CrearFotografiaPanel({
                         onRemove={removeRef(setSubjectRefs)}
                     />
                 )}
-                <RefGroup
+                <RefCard
                     icon={Sparkles}
                     label="Pose / Composición"
                     color="#f59e0b"
@@ -861,7 +888,7 @@ export default function CrearFotografiaPanel({
                     onAdd={addRef(setPoseRefs)}
                     onRemove={removeRef(setPoseRefs)}
                 />
-                <RefGroup
+                <RefCard
                     icon={MapPin}
                     label="Lugar / Ambiente"
                     color="#10b981"
@@ -869,7 +896,7 @@ export default function CrearFotografiaPanel({
                     onAdd={addRef(setLocationRefs)}
                     onRemove={removeRef(setLocationRefs)}
                 />
-                <RefGroup
+                <RefCard
                     icon={Palette}
                     label="Estilo / Referencia visual"
                     color="#ec4899"
@@ -880,112 +907,142 @@ export default function CrearFotografiaPanel({
                 </div>
             </div>
 
-            {/* Presets de estilo — tabs Presets / Fooocus */}
-            <div>
-                <div className="cf-foto-section-rule">
-                    <div className="cf-foto-section-rule__title">Estilo artístico</div>
-                    <div className="cf-foto-section-rule__count">{String(STYLE_PRESETS.length).padStart(2, "0")} PRESETS</div>
-                    <div className="cf-foto-section-rule__line" />
-                </div>
-                <div className="flex items-center gap-2 mb-2">
-                    <label className="label flex-1">Estilo artístico</label>
-                    {/* tabs */}
-                    <div className="flex rounded-lg overflow-hidden border" style={{ borderColor: "var(--border)" }}>
-                        {[["presets","Presets"],["fooocus","Fooocus 275"]].map(([id, lbl]) => (
-                            <button
-                                key={id} type="button"
-                                className="px-2.5 py-1 text-[11px] font-medium transition-colors"
-                                style={{
-                                    background: styleTab === id ? "var(--accent)" : "var(--surface-2)",
-                                    color: styleTab === id ? "#fff" : "var(--text-muted)",
-                                }}
-                                onClick={() => setStyleTab(id)}
-                            >{lbl}</button>
-                        ))}
+            {/* ── Estilos artísticos y creativos — colapsable ── */}
+            <div className="cf-foto-art-styles">
+                <button
+                    type="button"
+                    className="cf-foto-art-styles__toggle"
+                    onClick={() => setShowArtisticStyles(v => !v)}
+                >
+                    <div className="cf-foto-art-styles__toggle-left">
+                        <Brush size={14} style={{ color: activeStyleInArtistic ? activeStyleInArtistic.color : "hsl(var(--lov-muted))", flexShrink: 0 }} />
+                        <span className="cf-foto-art-styles__toggle-title">Estilos artísticos y creativos</span>
+                        {activeStyleInArtistic && (
+                            <span className="cf-foto-art-styles__active-badge" style={{ color: activeStyleInArtistic.color, borderColor: `${activeStyleInArtistic.color}50`, background: `${activeStyleInArtistic.color}18` }}>
+                                {activeStyleInArtistic.label}
+                            </span>
+                        )}
                     </div>
-                </div>
+                    <div className="cf-foto-art-styles__toggle-right">
+                        <span className="cf-foto-art-styles__count">{String(STYLE_PRESETS.length).padStart(2, "0")} presets · {STYLE_PRESET_GROUPS.length} categ.</span>
+                        {showArtisticStyles ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    </div>
+                </button>
 
-                {/* indicador estilo activo */}
-                {(fooocusStyle || stylePreset) && (
-                    <div className="flex items-center gap-2 mb-2 px-2 py-1 rounded-lg text-[11px]"
-                         style={{ background: "color-mix(in srgb, var(--accent) 10%, var(--surface-2))", color: "var(--accent)" }}>
-                        <Brush size={11} className="shrink-0" />
-                        <span className="flex-1">{fooocusStyle ? fooocusStyle.name : stylePreset}</span>
-                        <button type="button" onClick={() => { setFooocusStyle(null); setStylePreset(""); }}>
-                            <X size={11} style={{ color: "var(--text-muted)" }} />
-                        </button>
+                {showArtisticStyles && (
+                    <div className="cf-foto-art-styles__body">
+                        {/* Tabs Presets / Fooocus */}
+                        <div className="flex items-center gap-2 mb-3">
+                            <div className="flex rounded-lg overflow-hidden border" style={{ borderColor: "hsl(var(--lov-border) / 0.55)" }}>
+                                {[["presets", "Presets"], ["fooocus", "Fooocus 275"]].map(([id, lbl]) => (
+                                    <button
+                                        key={id} type="button"
+                                        className="px-3 py-1.5 text-[11px] font-medium transition-colors"
+                                        style={{
+                                            background: styleTab === id ? "hsl(var(--lov-accent))" : "hsl(var(--lov-elev))",
+                                            color: styleTab === id ? "hsl(36 30% 8%)" : "hsl(var(--lov-muted))",
+                                        }}
+                                        onClick={() => setStyleTab(id)}
+                                    >{lbl}</button>
+                                ))}
+                            </div>
+                            {(fooocusStyle || stylePreset) && (
+                                <button type="button" className="ml-auto text-[11px]" style={{ color: "hsl(var(--lov-muted))" }} onClick={() => { setFooocusStyle(null); setStylePreset(""); }}>
+                                    Quitar estilo
+                                </button>
+                            )}
+                        </div>
+
+                        {/* Indicador estilo activo */}
+                        {(fooocusStyle || stylePreset) && (
+                            <div className="flex items-center gap-2 mb-3 px-3 py-1.5 rounded-lg text-[11px]"
+                                 style={{ background: "hsl(var(--lov-accent) / 0.1)", color: "hsl(var(--lov-accent))", border: "1px solid hsl(var(--lov-accent) / 0.2)" }}>
+                                <Brush size={11} style={{ flexShrink: 0 }} />
+                                <span style={{ flex: 1 }}>{fooocusStyle ? fooocusStyle.name : (STYLE_PRESETS.find(p => p.id === stylePreset)?.label || stylePreset)}</span>
+                                <button type="button" onClick={() => { setFooocusStyle(null); setStylePreset(""); }}>
+                                    <X size={11} style={{ color: "hsl(var(--lov-muted))" }} />
+                                </button>
+                            </div>
+                        )}
+
+                        {styleTab === "fooocus" ? (
+                            <FooocusStylePicker
+                                value={fooocusStyle?.name}
+                                onChange={s => { setFooocusStyle(s); if (s) setStylePreset(""); }}
+                            />
+                        ) : (
+                            <div className="space-y-2">
+                                {STYLE_PRESET_GROUPS.map(group => {
+                                    const isOpen = openStyleGroups[group.label] !== false;
+                                    const activeInGroup = group.presets.find(p => p.id === stylePreset);
+                                    return (
+                                        <div
+                                            key={group.label}
+                                            className="rounded-xl overflow-hidden"
+                                            style={{ border: `1px solid ${activeInGroup ? `${activeInGroup.color}55` : "hsl(var(--lov-border) / 0.5)"}` }}
+                                        >
+                                            <button
+                                                type="button"
+                                                className="w-full flex items-center gap-2 px-3 py-2.5 text-left"
+                                                style={{ background: activeInGroup ? `color-mix(in srgb, ${activeInGroup.color} 10%, hsl(var(--lov-panel)))` : "hsl(var(--lov-panel))" }}
+                                                onClick={() => setOpenStyleGroups(s => ({ ...s, [group.label]: !isOpen }))}
+                                            >
+                                                <Brush size={12} style={{ color: activeInGroup ? activeInGroup.color : "hsl(var(--lov-muted))", flexShrink: 0 }} />
+                                                <span className="text-xs font-semibold" style={{ color: activeInGroup ? activeInGroup.color : "hsl(var(--lov-text))", flex: 1 }}>
+                                                    {group.label}
+                                                    {activeInGroup && <span className="ml-2 font-normal opacity-70">· {activeInGroup.label}</span>}
+                                                </span>
+                                                <span className="text-[10px] opacity-35 mr-1">{group.presets.length}</span>
+                                                {isOpen ? <ChevronUp size={12} style={{ color: "hsl(var(--lov-muted))" }} />
+                                                         : <ChevronDown size={12} style={{ color: "hsl(var(--lov-muted))" }} />}
+                                            </button>
+                                            {isOpen && (
+                                                <div className="cf-foto-preset-grid">
+                                                    {group.presets.map(p => {
+                                                        const thumb = PRESET_THUMB_MAP[p.id];
+                                                        const isActive = stylePreset === p.id;
+                                                        const handleClick = () => {
+                                                            setStylePreset(p.id);
+                                                            if (p.id === "bw") setColorMode("bw");
+                                                            else if (p.id !== "") setColorMode("color");
+                                                        };
+                                                        return thumb ? (
+                                                            <button
+                                                                key={p.id}
+                                                                type="button"
+                                                                className={`cf-foto-preset-card${isActive ? " cf-foto-preset-card--active" : ""}`}
+                                                                style={isActive ? { borderColor: p.color, boxShadow: `0 0 0 2px ${p.color}44` } : {}}
+                                                                onClick={handleClick}
+                                                                title={p.label}
+                                                            >
+                                                                <img src={thumb} alt="" className="cf-foto-preset-card__img" />
+                                                                <span className="cf-foto-preset-card__label" style={isActive ? { color: p.color } : {}}>{p.label}</span>
+                                                            </button>
+                                                        ) : (
+                                                            <button
+                                                                key={p.id}
+                                                                type="button"
+                                                                className="px-2.5 py-1 rounded-lg text-xs font-medium transition-all"
+                                                                style={{
+                                                                    border: `1px solid ${isActive ? p.color : "hsl(var(--lov-border) / 0.55)"}`,
+                                                                    background: isActive ? `color-mix(in srgb, ${p.color} 18%, hsl(var(--lov-panel)))` : "transparent",
+                                                                    color: isActive ? p.color : "hsl(var(--lov-muted))",
+                                                                }}
+                                                                onClick={handleClick}
+                                                            >
+                                                                {p.label}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
                     </div>
                 )}
-
-                {styleTab === "fooocus" ? (
-                    <FooocusStylePicker
-                        value={fooocusStyle?.name}
-                        onChange={s => { setFooocusStyle(s); if (s) setStylePreset(""); }}
-                    />
-                ) : (
-                <div className="space-y-2">
-                {/* — presets internos — */}
-                <div className="flex items-center justify-between">
-                    <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>Presets curados</span>
-                    {stylePreset && (
-                        <button type="button" className="text-[11px]" style={{ color: "var(--text-muted)" }} onClick={() => setStylePreset("")}>
-                            Quitar
-                        </button>
-                    )}
-                </div>
-                <div className="space-y-2">
-                    {STYLE_PRESET_GROUPS.map(group => {
-                        const isOpen = openStyleGroups[group.label] !== false;
-                        const activeInGroup = group.presets.find(p => p.id === stylePreset);
-                        return (
-                            <div
-                                key={group.label}
-                                className="rounded-lg border overflow-hidden"
-                                style={{ borderColor: activeInGroup ? activeInGroup.color : "var(--border)" }}
-                            >
-                                <button
-                                    type="button"
-                                    className="w-full flex items-center gap-2 px-3 py-2 text-left"
-                                    style={{ background: "var(--surface-2)" }}
-                                    onClick={() => setOpenStyleGroups(s => ({ ...s, [group.label]: !isOpen }))}
-                                >
-                                    <Brush size={12} style={{ color: activeInGroup ? activeInGroup.color : "var(--text-muted)", flexShrink: 0 }} />
-                                    <span className="text-xs font-semibold flex-1" style={{ color: activeInGroup ? activeInGroup.color : "var(--text)" }}>
-                                        {group.label}
-                                        {activeInGroup && <span className="ml-2 font-normal opacity-70">· {activeInGroup.label}</span>}
-                                    </span>
-                                    {isOpen ? <ChevronUp size={12} style={{ color: "var(--text-muted)" }} />
-                                             : <ChevronDown size={12} style={{ color: "var(--text-muted)" }} />}
-                                </button>
-                                {isOpen && (
-                                    <div className="px-3 pb-3 pt-1 flex flex-wrap gap-1.5" style={{ background: "var(--surface-2)" }}>
-                                        {group.presets.map(p => (
-                                            <button
-                                                key={p.id}
-                                                type="button"
-                                                className="px-2.5 py-1 rounded-lg text-xs font-medium transition-all"
-                                                style={{
-                                                    border: `1px solid ${stylePreset === p.id ? p.color : "var(--border)"}`,
-                                                    background: stylePreset === p.id ? `color-mix(in srgb, ${p.color} 20%, var(--surface-3, var(--surface-2)))` : "transparent",
-                                                    color: stylePreset === p.id ? p.color : "var(--text-muted)",
-                                                }}
-                                                onClick={() => {
-                                                    setStylePreset(p.id);
-                                                    if (p.id === "bw") setColorMode("bw");
-                                                    else if (p.id !== "") setColorMode("color");
-                                                }}
-                                            >
-                                                {p.label}
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        );
-                    })}
-                </div>
-                </div>
-                )} {/* fin tab presets */}
             </div>
 
             {/* Color / B&N */}

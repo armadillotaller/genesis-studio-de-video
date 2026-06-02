@@ -1,4 +1,4 @@
-/* Paso 5 · Crear Fotografía — capa visual Lovable (tokens --lov-* en shell) */
+/* Crear Fotografía — capa visual Génesis Studio */
 
 .g2-page[data-testid="page-foto"] > .g2-page__head {
     display: none !important;
@@ -14,9 +14,95 @@
     display: flex;
     flex-direction: column;
     gap: 1.75rem;
+    max-width: 1400px;
+    margin-inline: auto;
 }
 
-/* ── Topbar compacta (reemplaza el hero decorativo) ── */
+/* ── Studio header — identidad visual del módulo ── */
+.cf-foto-studio-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem;
+    border-radius: 18px;
+    border: 1px solid hsl(var(--lov-accent) / 0.18);
+    background:
+        radial-gradient(130% 90% at 0% 0%, hsl(var(--lov-accent) / 0.11), transparent 55%),
+        linear-gradient(135deg, hsl(var(--lov-panel)), hsl(var(--lov-bg)));
+    box-shadow: 0 20px 55px -35px hsl(0 0% 0% / 0.7);
+    flex-wrap: wrap;
+}
+
+.cf-foto-studio-hdr__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.cf-foto-studio-hdr__row1 {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.cf-foto-studio-hdr__title {
+    font-family: Georgia, "Fraunces", serif;
+    font-weight: 300;
+    font-size: clamp(1.3rem, 2.5vw, 1.75rem);
+    letter-spacing: -0.02em;
+    color: hsl(var(--lov-text));
+    line-height: 1;
+}
+
+.cf-foto-studio-hdr__sub {
+    font-size: 11.5px;
+    color: hsl(var(--lov-muted));
+    margin: 0;
+    line-height: 1.4;
+}
+
+.cf-foto-studio-hdr__engine {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 0.35rem 0.8rem;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    flex-shrink: 0;
+}
+
+.cf-foto-studio-hdr__engine--ok {
+    background: hsl(142 55% 25% / 0.2);
+    border-color: hsl(142 55% 40% / 0.35);
+    color: hsl(142 55% 68%);
+}
+
+.cf-foto-studio-hdr__engine--off {
+    background: hsl(0 60% 40% / 0.12);
+    border-color: hsl(0 60% 50% / 0.28);
+    color: hsl(0 60% 70%);
+}
+
+/* ── Badge REAL / DEMO (shared con topbar legacy) ── */
+.cf-foto-topbar__badge {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 1px 5px;
+    border-radius: 4px;
+}
+
+.cf-foto-topbar__badge--real {
+    background: hsl(142 60% 30% / 0.25);
+    color: hsl(142 60% 65%);
+    border: 1px solid hsl(142 60% 40% / 0.35);
+}
+
+/* ── Topbar (legacy — mantenida para retrocompat si se usa) ── */
 .cf-foto-topbar {
     display: flex;
     align-items: center;
@@ -40,29 +126,149 @@
     letter-spacing: -0.01em;
 }
 
-.cf-foto-topbar__badge {
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    padding: 1px 5px;
-    border-radius: 4px;
-}
-
-.cf-foto-topbar__badge--real {
-    background: hsl(142 60% 30% / 0.25);
-    color: hsl(142 60% 65%);
-    border: 1px solid hsl(142 60% 40% / 0.35);
-}
-
 .cf-foto-topbar__sub {
     font-size: 11px;
     color: hsl(var(--lov-muted));
     line-height: 1.4;
 }
 
-/* ── Hero legacy (kept but hidden to preserve class refs) ── */
+/* ── Hero legacy (oculto, preservado para compatibilidad) ── */
 .cf-foto-hero { display: none; }
+
+/* ── Bloque artístico colapsable ── */
+.cf-foto-art-styles {
+    border: 1px solid hsl(var(--lov-border) / 0.5);
+    border-radius: 18px;
+    overflow: hidden;
+    background: hsl(var(--lov-panel));
+}
+
+.cf-foto-art-styles__toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0.9rem 1.1rem;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    gap: 1rem;
+    text-align: left;
+    transition: background 0.15s;
+    font-family: inherit;
+}
+
+.cf-foto-art-styles__toggle:hover {
+    background: hsl(var(--lov-elev));
+}
+
+.cf-foto-art-styles__toggle-left {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex: 1;
+    min-width: 0;
+}
+
+.cf-foto-art-styles__toggle-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: hsl(var(--lov-text));
+    white-space: nowrap;
+}
+
+.cf-foto-art-styles__active-badge {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid;
+    white-space: nowrap;
+}
+
+.cf-foto-art-styles__toggle-right {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-foto-art-styles__count {
+    font-size: 10px;
+    font-family: ui-monospace, monospace;
+    letter-spacing: 0.06em;
+    color: hsl(var(--lov-muted));
+    white-space: nowrap;
+}
+
+.cf-foto-art-styles__body {
+    padding: 1rem 1.1rem 1.1rem;
+    border-top: 1px solid hsl(var(--lov-border) / 0.4);
+    background: hsl(var(--lov-bg) / 0.5);
+}
+
+/* ── Grid de presets con thumbnails ── */
+.cf-foto-preset-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+    gap: 0.5rem;
+    padding: 0.65rem 0.75rem 0.75rem;
+    background: hsl(var(--lov-bg) / 0.5);
+}
+
+.cf-foto-preset-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    border-radius: 10px;
+    border: 1px solid hsl(var(--lov-border) / 0.55);
+    background: hsl(var(--lov-elev) / 0.5);
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+    font-family: inherit;
+    text-align: center;
+}
+
+.cf-foto-preset-card:hover {
+    border-color: hsl(var(--lov-accent) / 0.45);
+    transform: translateY(-1px);
+}
+
+.cf-foto-preset-card--active {
+    border-color: hsl(var(--lov-accent) / 0.7);
+    background: hsl(var(--lov-accent) / 0.06);
+}
+
+.cf-foto-preset-card__img {
+    width: 100%;
+    height: 62px;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.4s ease;
+}
+
+.cf-foto-preset-card:hover .cf-foto-preset-card__img {
+    transform: scale(1.05);
+}
+
+.cf-foto-preset-card__label {
+    display: block;
+    font-size: 10px;
+    font-weight: 500;
+    color: hsl(var(--lov-muted));
+    padding: 0.3rem 0.3rem;
+    line-height: 1.3;
+    transition: color 0.15s;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cf-foto-preset-card--active .cf-foto-preset-card__label {
+    font-weight: 600;
+}
 
 /* ── Grid ── */
 .cf-foto-grid {
@@ -489,6 +695,122 @@
     border-top: 1px solid hsl(var(--lov-border) / 0.25);
     padding-top: 0.35rem;
 }
+
+/* ── Referencias compactas — grid 2×2 de dropzone cards ── */
+.cf-foto-refcards-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.cf-foto-refcard {
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+    border-radius: 10px;
+    padding: 10px 12px;
+    background: hsl(var(--lov-elev));
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    transition: border-color 0.15s;
+    min-height: 62px;
+}
+
+.cf-foto-refcard__header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.cf-foto-refcard__label {
+    font-size: 11px;
+    font-weight: 500;
+    color: hsl(var(--lov-text));
+    flex: 1;
+    line-height: 1.2;
+}
+
+.cf-foto-refcard__count {
+    font-size: 10px;
+    font-weight: 700;
+    color: #fff;
+    border-radius: 99px;
+    padding: 1px 5px;
+    line-height: 1.5;
+    flex-shrink: 0;
+}
+
+.cf-foto-refcard__thumbs {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.cf-foto-refcard__thumb-wrap {
+    position: relative;
+}
+
+.cf-foto-refcard__thumb {
+    width: 30px;
+    height: 30px;
+    object-fit: cover;
+    border-radius: 5px;
+    display: block;
+}
+
+.cf-foto-refcard__rm {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    background: hsl(0 70% 45%);
+    color: #fff;
+    border: none;
+    border-radius: 50%;
+    width: 14px;
+    height: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.12s;
+    padding: 0;
+}
+
+.cf-foto-refcard__thumb-wrap:hover .cf-foto-refcard__rm {
+    opacity: 1;
+}
+
+.cf-foto-refcard__overflow {
+    font-size: 10px;
+    color: hsl(var(--lov-muted));
+    font-weight: 600;
+    align-self: center;
+}
+
+.cf-foto-refcard__add {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 500;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    transition: opacity 0.12s;
+}
+
+.cf-foto-refcard__add:hover {
+    opacity: 0.75;
+}
+
+.cf-foto-refcard__add:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* ────────────────────────────────────────────────────── */
 
 @media (max-width: 1024px) {
     .cf-foto-grid {
