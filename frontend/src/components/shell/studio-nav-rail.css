@@ -1,0 +1,133 @@
+/* Sprint B + P0/P1 — Nav rail usable: labels, click, flyout estable */
+
+/* ── Root: rail + flyout comparten contexto de hover ───────── */
+.studio-nav-rail-root {
+    position: relative;
+    width: 100%;
+    height: 100%;
+}
+
+/* ── Botones rail: icono + label visible ───────────────────── */
+.studio-nav-rail__btn {
+    width: 70px !important;
+    min-height: 52px !important;
+    height: auto !important;
+    flex-direction: column;
+    gap: 3px;
+    padding: 7px 4px 6px !important;
+}
+
+.studio-nav-rail__label {
+    display: block;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    line-height: 1.15;
+    text-align: center;
+    max-width: 66px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: inherit;
+    opacity: 0.88;
+}
+
+.studio-nav-rail__btn:hover .studio-nav-rail__label,
+.studio-nav-rail__btn[data-active="true"] .studio-nav-rail__label,
+.studio-nav-rail__btn[data-open="true"] .studio-nav-rail__label {
+    opacity: 1;
+}
+
+/* Grupo con flyout abierto */
+.studio-nav-rail__btn[data-open="true"] {
+    color: hsl(var(--accent));
+    background: linear-gradient(140deg, hsl(var(--accent) / 0.2), hsl(var(--accent) / 0.06));
+    border-color: hsl(var(--accent) / 0.38);
+}
+
+/* Inicio: mismo patrón compacto */
+.studio-nav-rail__group {
+    align-items: center;
+}
+
+/* ── Zona segura entre rail y flyout (evita cierre al cruzar) ─ */
+.studio-nav-flyout::before {
+    content: "";
+    position: absolute;
+    right: 100%;
+    top: 0;
+    bottom: 0;
+    width: 16px;
+    background: transparent;
+}
+
+/* Flyout fijado por click: borde más visible */
+.studio-nav-flyout[data-pinned="true"] {
+    border-color: hsl(var(--accent) / 0.42);
+    box-shadow:
+        0 24px 60px -28px hsl(0 0% 0% / 0.85),
+        28px 0 64px -28px hsl(var(--accent) / 0.38),
+        inset 0 1px 0 hsl(45 90% 80% / 0.08);
+}
+
+.studio-nav-flyout__header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.studio-nav-flyout__pin-hint {
+    font-family: system-ui, sans-serif;
+    font-style: normal;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: hsl(var(--accent) / 0.75);
+    flex-shrink: 0;
+}
+
+/* ── Badge de estado de módulo ─────────────────────────────── */
+.studio-nav-flyout__status-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 1px 5px;
+    border-radius: 99px;
+    flex-shrink: 0;
+    margin-left: auto;
+    pointer-events: none;
+    line-height: 1.6;
+}
+
+.studio-nav-flyout__status-badge--semi {
+    background: hsl(38 90% 14%);
+    color: hsl(38 90% 68%);
+    border: 1px solid hsl(38 90% 30% / 0.5);
+}
+
+.studio-nav-flyout__status-badge--demo {
+    background: hsl(24 85% 14%);
+    color: hsl(24 85% 65%);
+    border: 1px solid hsl(24 85% 30% / 0.5);
+}
+
+.studio-nav-flyout__status-badge--upcoming {
+    background: hsl(220 12% 18%);
+    color: hsl(220 12% 55%);
+    border: 1px solid hsl(220 12% 30% / 0.4);
+}
+
+.studio-nav-flyout__item[data-disabled="true"] .studio-nav-flyout__status-badge--upcoming {
+    opacity: 0.75;
+}
+
+/* Legibilidad ítems con badge */
+.studio-nav-flyout__item span:first-of-type {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+}

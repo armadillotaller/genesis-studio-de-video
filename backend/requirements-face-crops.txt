@@ -1,0 +1,7 @@
+# Opcional — recortes faciales con detector real (scripts/run_cara_face_crops.py)
+# Instalar en el venv que ejecute el script, p. ej. D:\kohya\sd-scripts\.venv:
+#   pip install -r requirements-face-crops.txt
+mediapipe>=0.10.9
+opencv-python-headless>=4.8.0
+numpy>=1.26.0
+Pillow>=10.2.0

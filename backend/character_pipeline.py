@@ -259,6 +259,58 @@ def prepare_kohya_train_tree(
     }
 
 
+def copy_prepared_to_kohya_tree(
+    char_root: Path,
+    *,
+    prepared_partition: str = "train_core",
+    repeat: int = 50,
+    trigger_word: str = "isa_person",
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """Copia prepared/{partition} → train/{repeat}_{trigger}/ sin tocar captions."""
+    char_root = char_root.resolve()
+    src = char_root / "prepared" / prepared_partition
+    if not src.is_dir():
+        return {"ok": False, "error": f"No existe prepared/{prepared_partition}: {src}"}
+
+    safe_trig = _safe_trigger_folder(trigger_word, "character")
+    folder_name = f"{int(repeat)}_{safe_trig}"
+    dest = char_root / "train" / folder_name
+    if dest.exists() and overwrite:
+        shutil.rmtree(dest, ignore_errors=True)
+    dest.mkdir(parents=True, exist_ok=True)
+
+    copied_img = 0
+    copied_txt = 0
+    skipped = 0
+    for p in sorted(src.iterdir()):
+        if not p.is_file():
+            continue
+        suf = p.suffix.lower()
+        if suf in IMAGE_EXT:
+            shutil.copy2(p, dest / p.name)
+            copied_img += 1
+            txt = p.with_suffix(".txt")
+            if txt.is_file():
+                shutil.copy2(txt, dest / txt.name)
+                copied_txt += 1
+        elif suf == ".txt":
+            continue
+        else:
+            skipped += 1
+
+    return {
+        "ok": copied_img > 0,
+        "train_subdir": folder_name,
+        "train_data_dir": str((char_root / "train").resolve()),
+        "kohya_folder": str(dest.resolve()),
+        "images_copied": copied_img,
+        "captions_copied": copied_txt,
+        "skipped_files": skipped,
+        "source": str(src.resolve()),
+    }
+
+
 def newest_safetensors(folder: Path) -> Path | None:
     if not folder.is_dir():
         return None

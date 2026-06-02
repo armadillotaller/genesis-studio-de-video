@@ -1,6 +1,7 @@
 # Génesis Studio — Auditoría de Competencia, UX y Motores IA
 **Fecha:** 2 de junio de 2026  
-**Alcance:** SeaArt, Adobe Firefly, Framia, Canva, Midjourney, Black Forest Labs/FLUX
+**Alcance:** SeaArt, Adobe Firefly, Framia, Canva, Midjourney, Black Forest Labs/FLUX, Google Flow, Wan  
+**Actualización Sprint B:** 2 de junio de 2026
 
 ---
 
@@ -26,6 +27,8 @@ El mayor punto ciego actual es la **confusión entre motores**: `flux_image` no 
 | **Canva** | Módulos de IA como tarjetas grandes; jerarquía clara; lo importante primero | Cards de acceso con imagen o icono grande; bloques separados por categoría (Crear, Editar, etc.) | El modelo conversacional (no es nuestro flujo) |
 | **Midjourney** | Galería densa de imágenes como inspiración; navegación simple; foco total en el output visual | Galería reciente como primer elemento visual tras el prompt | La estética de chat/commands |
 | **Black Forest Labs** | Claridad sobre qué modelo está activo; distinción FLUX.1-dev vs schnell; playground limpio | Mostrar claramente el motor activo (checkpoint + modo) en la UI | La presentación técnica de API weights (Génesis es estudio visual, no dev tool) |
+| **Google Flow** | Estudio creativo integral con agente IA; Plan/Create/Refine; herramientas creadas por usuarios y Google; Characters + Avatars + Vídeo en un solo producto; modelos distintos por tarea (Gemini Omni, Nano Banana, Veo 3.1) | Estructura de producto en 3 capas Plan/Create/Refine; personajes con consistencia; módulos como "Storyboard Studio", "Character X-ray"; herramientas reutilizables por módulo | El modelo cloud cerrado con créditos ($7.99–$199.99/mes). El agente conversacional como interfaz principal (Génesis es estudio visual directo, no chat) |
+| **Wan (wan.video)** | Motor local open-source de alta calidad para T2V e I2V; disponible en ComfyUI; licencia comercial aceptable; ya integrado en stack de Génesis como Wan 2.2 | Motor de vídeo local premium — WAN 2.2 ya en nuestro stack, capitalizar en menú con label "Wan 2.2 local" vs "HF Space" | La plataforma web de Wan AI (es de Alibaba; términos y disponibilidad pueden cambiar; no depender del servicio cloud chino) |
 
 ---
 
@@ -448,3 +451,137 @@ Seedance 2.0 se incluye como **"proveedor candidato de Fase 2"** en el selector 
 ---
 
 *Sección FASE 2 añadida el 2 de junio de 2026. Sin implementación de código. Revisión recomendada en sprint planning de Fase 2.*
+
+---
+
+## 12. Google Flow — Patrones de producto aplicables a Génesis
+
+> **Referencia:** https://labs.google/flow/about  
+> **Estatus:** Referencia de diseño — no copiar marca ni diseño exacto
+
+### Qué es Google Flow
+
+Google Flow es un estudio creativo integral con IA que permite generar y editar imágenes y vídeos usando los modelos de Google (Gemini Omni, Nano Banana imagen, Veo 3.1 vídeo). Lo diferenciador no es solo la calidad — es la **estructura de producto**.
+
+### La estructura Plan / Create / Refine
+
+Google Flow organiza el trabajo creativo en tres capas:
+
+| Capa | Descripción | Equivalente en Génesis |
+|---|---|---|
+| **Plan** | Agente IA que ayuda a explorar ideas, storyboards, conceptos | Director de prompts (base) |
+| **Create** | Generación de imágenes y vídeos con los motores | Crear Fotografía + Vídeo IA |
+| **Refine** | Edición iterativa con lenguaje natural, ajustes finos | Mejora IA + Director Visual |
+
+**Patrón a adoptar:** En Génesis, mostrar estas tres etapas como flujo natural, no como módulos separados sin conexión.
+
+### Herramientas creadas por la comunidad y por Google
+
+Google Flow tiene herramientas reutilizables que cualquiera puede crear y compartir:
+
+| Herramienta Google | Descripción | Adaptación para Génesis |
+|---|---|---|
+| Storyboard Studio | Escribe guion, define personajes, visualiza storyboard | Story Bible + Director de prompts |
+| Character X-ray | Desarrolla personaje, historia y trasfondo | Influencer Studio (futuro) |
+| Image Editor | Capas, transformaciones, ajustes de imagen | Mejora IA + Escultor |
+| Video Resizer | Cambia formato del vídeo | Export Studio |
+| Shader Effects | Filtros visuales personalizables | Efectos + Personalizador |
+| pixelBento | Post-procesado lo-fi, glitch | Efectos artísticos |
+| Grid Architect | Crea grids de imágenes | Batch + Galería |
+
+**Patrón a adoptar:** El concepto de herramientas modulares reutilizables encaja con la arquitectura de Génesis. En Sprint D, considerar "mini-herramientas" dentro de módulos.
+
+### Characters + Avatars como categoría de producto
+
+Google Flow incluye **Characters** y **Avatars** como características de primer nivel (visibles en pricing desde el tier gratuito). Esto confirma la dirección de Génesis:
+
+> Personajes y consistencia visual NO son características secundarias — son una propuesta de valor central.
+
+**Acción recomendada:** Elevar Personajes en el menú (ya hecho en Sprint B) y desarrollar Influencer Studio como módulo de primer nivel en el futuro.
+
+### Modelos separados por capacidad
+
+Google Flow muestra claramente qué modelo hace qué:
+- **Gemini Omni** → vídeo creativo, edición multimodal
+- **Nano Banana** → imagen, edición precisa, consistencia de sujeto
+- **Veo 3.1** → vídeo cinematic, audio nativo
+
+**Patrón a adoptar:** En Génesis, el selector de motor debe mostrar de forma igualmente clara qué motor hace qué. No ocultar la complejidad — presentarla de forma comprensible.
+
+---
+
+## 13. Wan — Motor de vídeo local prioritario
+
+> **Referencia:** https://wan.video  
+> **Estatus:** Motor YA integrado en Génesis Studio como Wan 2.2
+
+### Qué es Wan
+
+Wan (万象, de Alibaba/Tongyi) es una familia de modelos de generación de vídeo open-source de alta calidad. A junio 2026, Wan 2.2 es el motor de vídeo local más accesible con resultados cinematográficos para I2V y T2V.
+
+### Capacidades documentadas de Wan 2.2
+
+| Capacidad | Estado en Génesis |
+|---|---|
+| Text-to-Video (T2V) | ✅ integrado — `backend/workflows/t2v.json` |
+| Image-to-Video (I2V) | ✅ integrado — `backend/workflows/i2v.json` |
+| Video extension | ✅ integrado — vía I2V sobre último frame |
+| Motion transfer / ControlNet | ❓ posible con workflow adicional |
+| Reference-to-video (personaje) | ❓ posible con IPAdapter + WAN |
+
+### Requisitos técnicos para Wan 2.2
+
+| Recurso | Mínimo | Recomendado |
+|---|---|---|
+| VRAM | 8 GB | 16 GB |
+| Modelo T2V | `wan2.2_t2v_14B_fp16.safetensors` | ~24 GB en disco |
+| Modelo I2V | `wan2.2_ti2v_5B_fp16.safetensors` | ~14 GB en disco |
+| ComfyUI | Obligatorio | Con nodos WAN instalados |
+
+> **Nota para la Quadro RTX 4000 8GB:** El modelo `wan2.2_ti2v_5B_fp16` (~14 GB) NO cabe en 8 GB de VRAM directamente. Se puede probar con offloading a CPU + RAM, pero será significativamente más lento. El modelo T2V 14B es inviable en 8 GB. Para uso fluido se recomienda GPU con ≥16 GB VRAM.
+
+### Wan en el ecosistema de Génesis
+
+| Situación | Motor activo |
+|---|---|
+| ComfyUI conectado + Wan instalado | Wan 2.2 local |
+| ComfyUI conectado, Wan no instalado | Error claro + instrucciones de instalación |
+| Sin ComfyUI | HF Space (`FrameAI4687/Omni-Video-Factory`) |
+| ENGINE_MODE=mock | Demo estático |
+
+### Label honesto en UI (Sprint B implementado)
+
+Los módulos I2V, T2V y Extender ahora muestran badge **BETA** en el menú con tooltip:  
+`"Requiere ComfyUI + WAN configurado"`
+
+Esto evita que el usuario crea que el vídeo funciona sin configuración previa.
+
+### Wan como motor candidato para Control de Movimiento
+
+Para el futuro módulo de Control de Movimiento, Wan 2.2 con ControlNet de vídeo es el candidato local principal. Requiere:
+1. Workflow `motion_control.json` (no existe aún)
+2. Checkpoint ControlNet para vídeo (descarga manual)
+3. Validación en GPU ≥16 GB VRAM
+
+---
+
+## 14. Sprint B completado — Resumen de cambios
+
+> **Fecha:** 2 de junio de 2026
+
+| Cambio | Archivo | Estado |
+|---|---|---|
+| Menú reorganizado en 7 grupos profesionales | `navGroups.js` | ✅ |
+| Badges BETA/DEMO/PRÓX en flyout | `StudioNavRail.jsx` + `studio-nav-rail.css` | ✅ |
+| I2V/T2V/Extend marcados BETA | `navGroups.js` | ✅ |
+| Cámara IA marcada DEMO | `navGroups.js` | ✅ |
+| Control de movimiento como PRÓX | `navGroups.js` | ✅ |
+| Influencer Studio / Floppy como PRÓX | `navGroups.js` | ✅ |
+| Buscar motores nuevos como PRÓX | `navGroups.js` | ✅ |
+| "Laboratorio" → "Editar" | `navGroups.js` | ✅ |
+| "Sistema" → "Motores" | `navGroups.js` | ✅ |
+| Proyectos + Biblioteca → "Galería" | `navGroups.js` | ✅ |
+| Director de prompts → grupo "Editar" | `navGroups.js` | ✅ |
+| `narrative_prompt` etiquetado como "Director Visual" | `navGroups.js` | ✅ |
+
+*Actualización Sprint B — 2 de junio de 2026. Sin cambios de backend.*
