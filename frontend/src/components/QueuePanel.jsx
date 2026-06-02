@@ -91,7 +91,7 @@ function statusLabel(status) {
 function typeLabel(type) {
     const key = String(type || "job");
     const map = {
-        flux_image: "FLUX",
+        flux_image: "Foto",
         photo: "Foto",
         i2v: "I2V",
         t2v: "T2V",

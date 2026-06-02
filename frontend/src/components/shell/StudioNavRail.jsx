@@ -177,7 +177,7 @@ export default function StudioNavRail({ view, onNavigate, onGroupAction }) {
                         const renderItem = (item) => {
                             const Icon = item.icon;
                             const active = isNavItemActive(view, item);
-                            const disabled = !item.viewId;
+                            const disabled = !item.viewId || item.status === "upcoming";
                             const badgeStatus = item.status && item.status !== "real" ? item.status : null;
                             const badgeLabel =
                                 badgeStatus === "semi" ? "BETA" :

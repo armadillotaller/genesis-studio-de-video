@@ -1,7 +1,7 @@
 import { getJobCustomTitle } from "./jobTitleStore";
 
 const TYPE_LABELS = {
-    flux_image: "FLUX",
+    flux_image: "Foto",
     upscale: "UPSCALE",
     i2v: "I2V",
     t2v: "T2V",
