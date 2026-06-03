@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Home } from "lucide-react";
 import { HOME_VIEW } from "../../lib/navigation";
-import { NAV_GROUPS, isNavGroupActive, isNavItemActive, splitNavItems } from "./navGroups";
+import {
+    NAV_GROUPS,
+    isNavGroupActive,
+    isNavItemActive,
+    navItemBadgeLabel,
+    navItemRequirement,
+    splitNavItems,
+} from "./navGroups";
 import BrandLogo from "./BrandLogo";
 import "./studio-nav-rail.css";
 
@@ -178,17 +185,17 @@ export default function StudioNavRail({ view, onNavigate, onGroupAction }) {
                             const Icon = item.icon;
                             const active = isNavItemActive(view, item);
                             const disabled = !item.viewId || item.status === "upcoming";
-                            const badgeStatus = item.status && item.status !== "real" ? item.status : null;
-                            const badgeLabel =
-                                badgeStatus === "semi" ? "BETA" :
-                                badgeStatus === "demo" ? "DEMO" :
-                                badgeStatus === "upcoming" ? "PRÓX" : null;
+                            const badgeLabel = navItemBadgeLabel(item);
+                            const badgeStatus = badgeLabel
+                                ? (item.status === "semi" ? "beta" : item.status)
+                                : null;
+                            const requirement = navItemRequirement(item);
                             const tooltipTitle =
                                 item.stub ? "UI preview · motor pendiente" :
                                 item.status === "upcoming" ? (item.description || "Próximamente") :
-                                item.status === "semi" ? (item.semiNote || "Requiere motor configurado") :
                                 item.status === "demo" ? "Modo demo — motor real pendiente" :
-                                undefined;
+                                item.status === "beta" ? "Módulo parcial o en evolución" :
+                                requirement || undefined;
                             return (
                                 <button
                                     key={`${openGroup}-${item.label}`}
@@ -209,7 +216,12 @@ export default function StudioNavRail({ view, onNavigate, onGroupAction }) {
                                     }}
                                 >
                                     <Icon size={16} strokeWidth={1.5} />
-                                    <span>{item.label}</span>
+                                    <span className="studio-nav-flyout__item-text">
+                                        <span className="studio-nav-flyout__item-label">{item.label}</span>
+                                        {requirement && (
+                                            <span className="studio-nav-flyout__requirement">{requirement}</span>
+                                        )}
+                                    </span>
                                     {badgeLabel && (
                                         <span className={`studio-nav-flyout__status-badge studio-nav-flyout__status-badge--${badgeStatus}`}>
                                             {badgeLabel}

@@ -2,12 +2,14 @@
  * Sprint B · Menús profesionales + motor real visible
  * 7 grupos reorganizados: Crear, Editar, Referentes, Personajes, Galería, Motores, Demo
  *
- * status: "real"     → REAL  (sin badge — es el estado normal)
- *         "semi"     → BETA  (badge ámbar, requiere motor/configuración)
- *         "demo"     → DEMO  (badge naranja, modo mock/demo)
- *         "upcoming" → PRÓX  (badge gris, ítem deshabilitado, no funcional todavía)
+ * status: "real"     → pantalla real (sin badge principal)
+ *         "beta"     → módulo parcial / inestable
+ *         "demo"     → modo demo / mock
+ *         "upcoming" → PRÓX — deshabilitado (viewId null)
  *
- * PRÓX items: viewId = null → disabled en flyout, no ruta, no stub page.
+ * requirement: requisito de motor/datos (sublabel, NO es estado de producto)
+ *
+ * PRÓX items: viewId = null → disabled en flyout.
  */
 import {
     Aperture, Beaker, BookOpen, Camera, Clapperboard, Film, FolderOpen,
@@ -22,53 +24,53 @@ export const NAV_EQUIVALENCE = [
     // ── CREAR ─────────────────────────────────────────────────────────────
     { block: "Crear",      viewId: "home",               label: "Inicio",                icon: Home,              status: "real" },
     { block: "Crear",      viewId: "foto",               label: "Crear Fotografía",      icon: Aperture,          status: "real" },
-    { block: "Crear",      viewId: "i2v",                label: "Imagen → Vídeo",        icon: Video,             status: "semi",     semiNote: "Requiere ComfyUI + WAN configurado" },
-    { block: "Crear",      viewId: "t2v",                label: "Texto → Vídeo",         icon: Sparkles,          status: "semi",     semiNote: "Requiere ComfyUI + WAN configurado" },
-    { block: "Crear",      viewId: "extend",             label: "Extender clip",         icon: Film,              status: "semi",     semiNote: "Requiere ComfyUI + WAN configurado" },
+    { block: "Crear",      viewId: "i2v",                label: "Imagen → Vídeo",        icon: Video,             status: "real",     requirement: "Requiere ComfyUI / WAN" },
+    { block: "Crear",      viewId: "t2v",                label: "Texto → Vídeo",         icon: Sparkles,          status: "real",     requirement: "Requiere ComfyUI / WAN" },
+    { block: "Crear",      viewId: "extend",             label: "Extender clip",         icon: Film,              status: "real",     requirement: "Requiere ComfyUI / WAN" },
     { block: "Crear",      viewId: null,                 label: "Control de movimiento", icon: Clapperboard,      status: "upcoming", tier: "secondary" },
 
     // ── EDITAR ────────────────────────────────────────────────────────────
     { block: "Editar",     viewId: "effects",            label: "Mejora IA",             icon: Palette,           status: "real" },
     { block: "Editar",     viewId: "narrative_prompt",   label: "Director Visual",       icon: PenLine,           status: "real" },
-    { block: "Editar",     viewId: "upscale",            label: "Upscale",               icon: Layers,            status: "semi",     semiNote: "Requiere ComfyUI conectado" },
-    { block: "Editar",     viewId: "sculptor",           label: "Escultor / Inpaint",    icon: Wand2,             status: "semi",     semiNote: "Requiere ComfyUI conectado" },
-    { block: "Editar",     viewId: "personalizador",     label: "Personalizador",        icon: SlidersHorizontal, status: "semi",     tier: "secondary" },
+    { block: "Editar",     viewId: "upscale",            label: "Upscale",               icon: Layers,            status: "real",     requirement: "Requiere ComfyUI" },
+    { block: "Editar",     viewId: "sculptor",           label: "Escultor / Inpaint",    icon: Wand2,             status: "real",     requirement: "Requiere ComfyUI" },
+    { block: "Editar",     viewId: "personalizador",     label: "Personalizador",        icon: SlidersHorizontal, status: "beta",     tier: "secondary" },
     { block: "Editar",     viewId: "stub_focus_stacking",label: "Focus Stacking",        icon: Camera,            status: "upcoming", mock: true, stub: true, tier: "secondary" },
 
     // ── REFERENTES ────────────────────────────────────────────────────────
     { block: "Referentes", viewId: "artist_styles",      label: "Artistas",              icon: Palette,           status: "real" },
-    { block: "Referentes", viewId: "ref_collections",    label: "Colecciones",           icon: Landmark,          status: "semi",     tier: "secondary" },
-    { block: "Referentes", viewId: "ref_movements",      label: "Movimientos",           icon: Layers,            status: "semi",     tier: "secondary" },
+    { block: "Referentes", viewId: "ref_collections",    label: "Colecciones",           icon: Landmark,          status: "real",     requirement: "Biblioteca", tier: "secondary" },
+    { block: "Referentes", viewId: "ref_movements",      label: "Movimientos",           icon: Layers,            status: "real",     requirement: "Biblioteca", tier: "secondary" },
 
     // ── PERSONAJES ────────────────────────────────────────────────────────
     { block: "Personajes", viewId: "characters",         label: "Biblioteca",            icon: Users,             status: "real" },
-    { block: "Personajes", viewId: "training",           label: "Entrenar LoRA",         icon: GraduationCap,     status: "semi" },
-    { block: "Personajes", viewId: "continuity",         label: "Continuidad",           icon: Clapperboard,      status: "semi" },
-    { block: "Personajes", viewId: "marketplace",        label: "LoRAs / Marketplace",   icon: Sparkles,          status: "semi",     tier: "secondary" },
+    { block: "Personajes", viewId: "training",           label: "Entrenar LoRA",         icon: GraduationCap,     status: "real",     requirement: "Requiere Kohya" },
+    { block: "Personajes", viewId: "continuity",         label: "Continuidad",           icon: Clapperboard,      status: "real",     requirement: "Requiere personaje" },
+    { block: "Personajes", viewId: "marketplace",        label: "LoRAs / Marketplace",   icon: Sparkles,          status: "real",     requirement: "Biblioteca · local", tier: "secondary" },
     { block: "Personajes", viewId: null,                 label: "Influencer Studio",     icon: Star,              status: "upcoming", tier: "secondary",
         description: "Crear influencers virtuales, avatares, campañas y personajes consistentes · Caso demo: Floppy" },
 
     // ── GALERÍA ───────────────────────────────────────────────────────────
     { block: "Galería",    viewId: "gallery",            label: "Historial",             icon: History,           status: "real" },
-    { block: "Galería",    viewId: "projects",           label: "Proyectos",             icon: FolderOpen,        status: "semi" },
-    { block: "Galería",    viewId: "story_bible",        label: "Story Bible",           icon: BookOpen,          status: "semi" },
-    { block: "Galería",    viewId: "export_studio",      label: "Export Studio",         icon: Layers,            status: "semi" },
-    { block: "Galería",    viewId: "review_room",        label: "Sala de revisión",      icon: PenLine,           status: "semi",     tier: "secondary" },
-    { block: "Galería",    viewId: "assets",             label: "Activos",               icon: FolderOpen,        status: "semi",     tier: "secondary" },
-    { block: "Galería",    viewId: "craft_library",      label: "Biblioteca de oficio",  icon: BookOpen,          status: "semi",     tier: "secondary" },
-    { block: "Galería",    viewId: "books",              label: "Libros",                icon: BookOpen,          status: "semi",     tier: "secondary" },
+    { block: "Galería",    viewId: "projects",           label: "Proyectos",             icon: FolderOpen,        status: "real" },
+    { block: "Galería",    viewId: "story_bible",        label: "Story Bible",           icon: BookOpen,          status: "real" },
+    { block: "Galería",    viewId: "export_studio",      label: "Export Studio",         icon: Layers,            status: "real",     requirement: "Requiere proyecto" },
+    { block: "Galería",    viewId: "review_room",        label: "Sala de revisión",      icon: PenLine,           status: "real",     requirement: "Requiere contenido", tier: "secondary" },
+    { block: "Galería",    viewId: "assets",             label: "Activos",               icon: FolderOpen,        status: "real",     tier: "secondary" },
+    { block: "Galería",    viewId: "craft_library",      label: "Biblioteca de oficio",  icon: BookOpen,          status: "real",     tier: "secondary" },
+    { block: "Galería",    viewId: "books",              label: "Libros",                icon: BookOpen,          status: "real",     tier: "secondary" },
 
     // ── MOTORES ───────────────────────────────────────────────────────────
     { block: "Motores",    viewId: "settings_hub",       label: "Estado del motor",      icon: Settings2,         status: "real" },
     { block: "Motores",    viewId: "queue",              label: "Cola de generación",    icon: Layers,            status: "real" },
-    { block: "Motores",    viewId: "appearance_hub",     label: "Apariencia",            icon: SlidersHorizontal, status: "semi",     tier: "secondary" },
-    { block: "Motores",    viewId: "academia",           label: "Academia",              icon: GraduationCap,     status: "semi",     tier: "secondary" },
+    { block: "Motores",    viewId: "appearance_hub",     label: "Apariencia",            icon: SlidersHorizontal, status: "real",     tier: "secondary" },
+    { block: "Motores",    viewId: "academia",           label: "Academia",              icon: GraduationCap,     status: "real",     tier: "secondary" },
     { block: "Motores",    viewId: null,                 label: "Buscar motores nuevos", icon: Search,            status: "upcoming", tier: "secondary" },
 
     // ── DEMO / LABORATORIO ────────────────────────────────────────────────
     { block: "Demo",       viewId: "camera_ia",          label: "Cámara IA encuadre",    icon: Camera,            status: "demo" },
-    { block: "Demo",       viewId: "oneiric",            label: "Onírico",               icon: Wand2,             status: "semi" },
-    { block: "Demo",       viewId: "img_gen",            label: "Generar imagen (lab)",  icon: ImageIcon,         status: "semi",     tier: "secondary" },
+    { block: "Demo",       viewId: "oneiric",            label: "Onírico",               icon: Wand2,             status: "beta" },
+    { block: "Demo",       viewId: "img_gen",            label: "Generar imagen (lab)",  icon: ImageIcon,         status: "beta",     tier: "secondary" },
     { block: "Demo",       viewId: "stub_soul_portrait", label: "Retrato con alma",      icon: Sparkles,          status: "upcoming", mock: true, stub: true, tier: "secondary" },
 ];
 
@@ -141,4 +143,18 @@ export function isNavItemActive(view, item) {
 
 export function isNavGroupActive(view, group) {
     return group.items.some(item => isNavItemActive(view, item));
+}
+
+/** Badge principal visible (solo beta / demo / upcoming). */
+export function navItemBadgeLabel(item) {
+    if (!item?.status || item.status === "real") return null;
+    if (item.status === "beta" || item.status === "semi") return "BETA";
+    if (item.status === "demo") return "DEMO";
+    if (item.status === "upcoming") return "PRÓX";
+    return null;
+}
+
+/** Sublabel de requisito (motor, datos, biblioteca). */
+export function navItemRequirement(item) {
+    return item?.requirement || item?.semiNote || null;
 }
