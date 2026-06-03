@@ -6,8 +6,10 @@
    Temas: activar con data-lov-theme en <html> (Pasos 3+).
 ═══════════════════════════════════════════════════════════════════ */
 
+/* Tokens Lovable en <html> (tema app) y en contenedores con data-lov-theme */
 :root,
-html[data-lov-theme="sepia"] {
+html[data-lov-theme="sepia"],
+[data-lov-theme="sepia"] {
     --lov-bg: 36 18% 7%;
     --lov-panel: 32 17% 10%;
     --lov-elev: 30 15% 13%;
@@ -37,7 +39,8 @@ html[data-lov-theme="sepia"] {
     --lov-motion: 1;
 }
 
-html[data-lov-theme="graphite"] {
+html[data-lov-theme="graphite"],
+[data-lov-theme="graphite"] {
     --lov-bg: 240 6% 7%;
     --lov-panel: 240 5% 10%;
     --lov-elev: 240 5% 13%;
@@ -50,7 +53,8 @@ html[data-lov-theme="graphite"] {
     --lov-danger: 8 62% 60%;
 }
 
-html[data-lov-theme="ivory"] {
+html[data-lov-theme="ivory"],
+[data-lov-theme="ivory"] {
     --lov-bg: 38 40% 94%;
     --lov-panel: 40 50% 97%;
     --lov-elev: 40 40% 99%;

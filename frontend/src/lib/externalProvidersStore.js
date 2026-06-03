@@ -36,6 +36,11 @@ export const DEFAULT_EXTERNAL_PROVIDERS = {
             batchMode: true,
             usage: { director: true, image: false, video: false, batch_prompts: true },
         }),
+        gemini: defaultProvider({
+            baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+            model: "gemini-2.0-flash",
+            usage: { director: true, image: false, video: false, batch_prompts: true },
+        }),
         custom_api: defaultProvider({
             baseUrl: "",
             model: "",

@@ -2382,6 +2382,10 @@ class AssistantChatRequest(BaseModel):
     current_view: str = ""
     context: dict = Field(default_factory=dict)
     model: str = ""
+    provider_id: str = Field(
+        default="ollama",
+        description="ollama | gemini | qwen_dashscope | mock — cloud sin backend proxy = preview",
+    )
 
 
 @api.post("/assistant/chat")
@@ -2394,6 +2398,37 @@ async def assistant_chat(req: AssistantChatRequest):
     view_label = (req.current_view or "").strip() or "global"
     user_msg = req.message.strip()
     ctx = req.context if isinstance(req.context, dict) else {}
+    provider_id = (req.provider_id or "ollama").strip().lower() or "ollama"
+
+    if provider_id in ("gemini", "qwen_dashscope"):
+        label = "Google Gemini" if provider_id == "gemini" else "Qwen / DashScope"
+        key_hint = "GEMINI_API_KEY" if provider_id == "gemini" else "DASHSCOPE_API_KEY"
+        text = (
+            f"{label} está en modo Preview para el chat del asistente. "
+            f"Configura tu clave ({key_hint}) en Ajustes → Motores y proveedores. "
+            "Mientras tanto, selecciona «Ollama / Gemma» como proveedor activo para conversar en local."
+        )
+        suggestions, actions = ac.enrich_response(view_label, user_msg, text, ctx)
+        return {
+            "text": text,
+            "suggestions": suggestions,
+            "actions": actions,
+            "engine": provider_id,
+            "model": "preview",
+            "view": ac.normalize_view(view_label),
+        }
+
+    if provider_id == "mock":
+        text = ac.fallback_response(view_label, user_msg)
+        suggestions, actions = ac.enrich_response(view_label, user_msg, text, ctx)
+        return {
+            "text": text,
+            "suggestions": suggestions,
+            "actions": actions,
+            "engine": "mock",
+            "model": "demo",
+            "view": ac.normalize_view(view_label),
+        }
 
     system = ac.build_system_prompt(view_label, ctx)
 

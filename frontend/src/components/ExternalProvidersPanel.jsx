@@ -12,12 +12,23 @@ const PROVIDER_UI = [
     {
         id: "qwen_dashscope",
         label: "Qwen / DashScope",
-        hint: "Director, prompts, Story Bible, batch JSON. Imagen/vídeo según modelo. El usuario aporta DASHSCOPE_API_KEY y asume costes.",
+        uses: "Prompts · Director · Story Bible · batch JSON",
+        privacy: "cloud",
+        hint: "Texto y ayuda creativa. No es el motor de vídeo. Clave: DASHSCOPE_API_KEY (Preview).",
+    },
+    {
+        id: "gemini",
+        label: "Google Gemini",
+        uses: "Asistente · prompts · ayuda en proceso",
+        privacy: "cloud",
+        hint: "Ayuda interna y redacción. Guarda GEMINI_API_KEY aquí (solo navegador). Sin llamada automática en Preview.",
     },
     {
         id: "custom_api",
         label: "API personalizada",
-        hint: "OpenAI-compatible, RunPod, Replicate, fal u otro endpoint.",
+        uses: "OpenAI-compatible · RunPod · Replicate",
+        privacy: "cloud",
+        hint: "Endpoint y modelo libres. Preview — sin generación cloud real cableada.",
     },
 ];
 
@@ -114,12 +125,14 @@ export default function ExternalProvidersPanel({ compact = false }) {
                 </h3>
             )}
 
-            <p className="cf-projects-hero__sub" style={{ marginBottom: "0.75rem" }}>
-                Conecta <strong>tu</strong> API (Qwen, RunPod, Replicate…). Las claves se guardan solo en este navegador.
-                No sustituyen ComfyUI local hasta que un adapter esté cableado.
-            </p>
+            {!compact && (
+                <p className="cf-projects-hero__sub" style={{ marginBottom: "0.75rem" }}>
+                    Conecta <strong>tu</strong> API (Gemini, Qwen, RunPod…). Las claves se guardan solo en este navegador.
+                    No sustituyen ComfyUI local hasta que un adapter esté cableado.
+                </p>
+            )}
 
-            <div className="mb-3">
+            <div className={compact ? "mb-2" : "mb-3"}>
                 <div className="label text-xs mb-1">Modo de enrutamiento</div>
                 <div className="flex flex-wrap gap-2">
                     {ROUTING_MODES.map(m => (
@@ -142,28 +155,44 @@ export default function ExternalProvidersPanel({ compact = false }) {
                 </p>
             </div>
 
-            {PROVIDER_UI.map(({ id, label, hint }) => {
+            {PROVIDER_UI.map(({ id, label, hint, uses, privacy }) => {
                 const p = cfg.providers[id] || DEFAULT_EXTERNAL_PROVIDERS.providers[id];
                 const meta = regMap[id];
                 const isPreview = meta?.implementation_status === "preview" || !meta;
+                const hasKey = Boolean(String(p?.apiKey || "").trim());
+                const configured = p.enabled && hasKey;
 
                 return (
                     <div
                         key={id}
-                        className="mb-4 p-3 rounded-lg"
-                        style={{ border: "1px solid hsl(var(--lov-accent) / 0.2)", background: "hsl(var(--lov-panel) / 0.5)" }}
+                        className={compact ? "engine-dialog__provider-block" : "mb-4 p-3 rounded-lg"}
+                        style={compact ? undefined : { border: "1px solid hsl(var(--lov-accent) / 0.2)", background: "hsl(var(--lov-panel) / 0.5)" }}
                         data-testid={`provider-block-${id}`}
                     >
-                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <strong className="text-sm">{label}</strong>
-                            <label className="text-xs flex items-center gap-1">
-                                <input
-                                    type="checkbox"
-                                    checked={!!p.enabled}
-                                    onChange={e => setProvider(id, { enabled: e.target.checked })}
-                                />
-                                Activar
-                            </label>
+                        <div className={compact ? "engine-dialog__provider-head" : "flex items-center justify-between gap-2 flex-wrap"}>
+                            <div>
+                                <div className={compact ? "engine-dialog__provider-name" : undefined}>
+                                    <strong className="text-sm">{label}</strong>
+                                </div>
+                                {uses && (
+                                    <p className={compact ? "engine-dialog__provider-uses" : "text-xs mt-0.5"} style={compact ? undefined : { color: "hsl(var(--lov-muted))" }}>
+                                        {uses} · {privacy === "local" ? "Local 0€" : "Cloud"}
+                                    </p>
+                                )}
+                            </div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <span className={`engine-dialog__provider-configured ${configured ? "engine-dialog__provider-configured--yes" : "engine-dialog__provider-configured--no"}`}>
+                                    {configured ? "Configurado" : "No configurado"}
+                                </span>
+                                <label className="text-xs flex items-center gap-1">
+                                    <input
+                                        type="checkbox"
+                                        checked={!!p.enabled}
+                                        onChange={e => setProvider(id, { enabled: e.target.checked })}
+                                    />
+                                    Activar
+                                </label>
+                            </div>
                         </div>
                         {isPreview && (
                             <p className="text-xs mt-1" style={{ color: "hsl(45 90% 55%)" }}>

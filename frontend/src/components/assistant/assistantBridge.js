@@ -6,6 +6,11 @@
  */
 
 import { api } from "../../lib/api";
+import {
+    getAssistantProviderMeta,
+    isCloudProviderConfigured,
+    loadAssistantProvider,
+} from "../../lib/assistantProviderStore";
 import { getScreenInfo } from "./screenMap";
 
 export const ASSISTANT_COMMANDS = {
@@ -68,18 +73,53 @@ function assistantReply(data, context) {
     };
 }
 
+function honestUnavailableReply(context, reason) {
+    return {
+        role: "assistant",
+        content: reason,
+        createdAt: new Date().toISOString(),
+        mode: context?.mode ?? "conversar",
+        engine: "sin_conexion",
+        model: "local",
+        source: "fallback",
+        suggestions: [],
+        actions: [],
+    };
+}
+
 function mockReply(content, context) {
     return {
         role: "assistant",
         content,
         createdAt: new Date().toISOString(),
         mode: context?.mode ?? "conversar",
+        engine: "fallback_demo",
+        model: "mock",
+        source: "fallback",
         suggestions: [],
         actions: [
             { id: "insert", label: "Insertar en pantalla", type: "insert", enabled: false, target: context?.outputTarget ?? "editor" },
             { id: "save", label: "Guardar en brief", type: "save", enabled: false, target: "brief" },
         ],
     };
+}
+
+function resolveUnavailableMessage(providerId) {
+    const meta = getAssistantProviderMeta(providerId);
+    if (providerId === "ollama") {
+        return (
+            "Asistente no conectado: el backend no respondió o Ollama no está activo. "
+            + "Inicia el servidor API (puerto 8000) y ejecuta «ollama serve». "
+            + "Luego pulsa Probar en el selector de proveedor."
+        );
+    }
+    if (meta.storeId && !isCloudProviderConfigured(providerId)) {
+        return (
+            `${meta.label}: proveedor no configurado. Añade tu API key en Configurar motores → APIs cloud. `
+            + "El chat cloud sigue en Preview (sin llamadas de pago)."
+        );
+    }
+    return "No se pudo contactar con el servidor del asistente. Comprueba que el backend esté en marcha.";
 }
 
 /** Motor real — POST /api/assistant/chat → Ollama + contexto screenMap. */
@@ -91,12 +131,24 @@ export function createRealEngine(_config) {
                 const r = await api.post("/assistant/chat", {
                     message: text,
                     current_view: viewId,
+                    provider_id: loadAssistantProvider(),
                     context: buildRequestContext(context),
                 });
-                return assistantReply(r.data, context);
+                const reply = assistantReply(r.data, context);
+                reply.source = r.data?.engine === "mock" ? "fallback" : "backend";
+                if (r.data?.engine === "mock" && loadAssistantProvider() === "ollama") {
+                    reply.content =
+                        "Ollama no respondió; respuesta de respaldo del servidor. "
+                        + "Ejecuta «ollama serve» y un modelo compatible (p. ej. llama3.2). "
+                        + (reply.content ? `\n\n${reply.content}` : "");
+                }
+                return reply;
             } catch (_err) {
-                const fallback = MOCK_REPLIES[Math.floor(Math.random() * MOCK_REPLIES.length)];
-                return mockReply(fallback, context);
+                const pid = loadAssistantProvider();
+                if (pid === "mock") {
+                    return mockReply(MOCK_REPLIES[Math.floor(Math.random() * MOCK_REPLIES.length)], context);
+                }
+                return honestUnavailableReply(context, resolveUnavailableMessage(pid));
             }
         },
 
@@ -106,14 +158,18 @@ export function createRealEngine(_config) {
                 const r = await api.post("/assistant/chat", {
                     message: `Comando: ${commandId}`,
                     current_view: viewId,
+                    provider_id: loadAssistantProvider(),
                     context: { ...buildRequestContext(context), mode: "comandos" },
                 });
-                return { ...assistantReply(r.data, context), mode: "comandos" };
+                const reply = { ...assistantReply(r.data, context), mode: "comandos" };
+                reply.source = r.data?.engine === "mock" ? "fallback" : "backend";
+                return reply;
             } catch (_err) {
                 return {
-                    role: "assistant",
-                    content: `Comando "${commandId}" preparado. (Backend no disponible — fallback local.)`,
-                    createdAt: new Date().toISOString(),
+                    ...honestUnavailableReply(
+                        context,
+                        `Comando «${commandId}»: ${resolveUnavailableMessage(loadAssistantProvider())}`,
+                    ),
                     mode: "comandos",
                 };
             }

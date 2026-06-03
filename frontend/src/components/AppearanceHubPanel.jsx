@@ -28,7 +28,8 @@ export default function AppearanceHubPanel({ theme, onToggleTheme }) {
                     Tema activo
                 </h3>
                 <p className="cf-projects-hero__sub" style={{ marginBottom: "0.75rem" }}>
-                    Modo actual: <strong>{isLight ? "Claro" : "Oscuro"}</strong>
+                    Modo actual: <strong>{isLight ? "Claro (ivory)" : "Oscuro (graphite)"}</strong>.
+                    La elección se guarda en este navegador y aplica a toda la app (barra, paneles y asistente).
                 </p>
                 <button type="button" className="cf-projects-btn-primary" onClick={onToggleTheme}>
                     {isLight ? <Moon size={14} /> : <Sun size={14} />}

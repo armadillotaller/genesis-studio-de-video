@@ -1,14 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Mic, MicOff, Volume2, VolumeX, Brain, X, Settings as SettingsIcon, Send, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+    Mic, MicOff, Volume2, VolumeX, Brain, X, Settings as SettingsIcon, Send, Sparkles,
+    Cloud, Cpu, PlugZap, Loader2,
+} from "lucide-react";
+import { api } from "../../lib/api";
 import { createRealEngine } from "./assistantBridge";
+import {
+    ASSISTANT_PROVIDERS,
+    assistantProviderStatus,
+    getAssistantProviderMeta,
+    loadAssistantProvider,
+    saveAssistantProvider,
+    isCloudProviderConfigured,
+} from "../../lib/assistantProviderStore";
+import { lovThemeForAppTheme } from "../../lib/themeBootstrap";
 import { getScreenInfo } from "./screenMap";
 import "./assistant.css";
 
-/**
- * Asistente IA canónico — botón triple global.
- * Solo UI/mock. El motor real conectará 02_VOICE_ENGINE
- * sustituyendo createMockEngine en assistantBridge.
- */
+/** Asistente IA canónico — chat vía POST /api/assistant/chat (Ollama local por defecto). */
 
 const STORAGE_KEY = "genesis.assistant.v1";
 
@@ -20,7 +29,7 @@ function loadPersisted() {
     return { tone: 50, character: 50, rhythm: 50, voiceEnabled: true };
 }
 
-export default function AssistantTripleMenu({ view = "i2v" }) {
+export default function AssistantTripleMenu({ view = "i2v", theme = "light", onOpenEngineSettings }) {
     const screenInfo = useMemo(() => getScreenInfo(view), [view]);
     const route = `/${view}`;
     const engine = useMemo(() => createRealEngine(), []);
@@ -39,6 +48,62 @@ export default function AssistantTripleMenu({ view = "i2v" }) {
     const [messages, setMessages] = useState([]);
     const [input, setInput] = useState("");
     const [pending, setPending] = useState(false);
+    const [providerId, setProviderId] = useState(() => loadAssistantProvider());
+    const [ollamaOk, setOllamaOk] = useState(null);
+    const [probeBusy, setProbeBusy] = useState(false);
+
+    const providerMeta = useMemo(() => getAssistantProviderMeta(providerId), [providerId]);
+    const providerStatus = useMemo(
+        () => assistantProviderStatus(providerId, { ollamaOk }),
+        [providerId, ollamaOk],
+    );
+
+    const refreshOllama = useCallback(() => {
+        if (providerId !== "ollama") return;
+        api.get("/narrative/ollama-health")
+            .then(() => setOllamaOk(true))
+            .catch(() => setOllamaOk(false));
+    }, [providerId]);
+
+    useEffect(() => {
+        const onProvider = (e) => {
+            const id = e?.detail?.id;
+            if (id) setProviderId(id);
+        };
+        window.addEventListener("genesis-assistant-provider", onProvider);
+        return () => window.removeEventListener("genesis-assistant-provider", onProvider);
+    }, []);
+
+    useEffect(() => {
+        if (isOpen) refreshOllama();
+    }, [isOpen, refreshOllama]);
+
+    const selectProvider = (id) => {
+        saveAssistantProvider(id);
+        setProviderId(id);
+        if (id === "ollama") refreshOllama();
+    };
+
+    const probeProvider = async () => {
+        setProbeBusy(true);
+        try {
+            if (providerId === "ollama") {
+                await api.get("/narrative/ollama-health");
+                setOllamaOk(true);
+            } else {
+                await api.post("/providers/test", {
+                    provider_id: providerId === "mock" ? "qwen_dashscope" : providerId,
+                    base_url: "",
+                    model: "",
+                    has_api_key: providerId !== "mock",
+                });
+            }
+        } catch {
+            if (providerId === "ollama") setOllamaOk(false);
+        } finally {
+            setProbeBusy(false);
+        }
+    };
 
     const recognitionRef = useRef(null);
     const endRef = useRef(null);
@@ -77,6 +142,22 @@ export default function AssistantTripleMenu({ view = "i2v" }) {
         else { try { rec.start(); setIsListening(true); } catch { /* noop */ } }
     };
 
+    const statusBanner = useMemo(() => {
+        if (providerId === "ollama" && ollamaOk === false) {
+            return "Ollama no disponible. Inicia «ollama serve» o cambia de proveedor.";
+        }
+        if (providerMeta.backend === "preview" && providerMeta.storeId && !isCloudProviderConfigured(providerId)) {
+            return `${providerMeta.label}: Preview — configura API key en Configurar motores (sin llamada automática al chat).`;
+        }
+        if (providerId === "mock") {
+            return "Modo demo: respuestas de ejemplo si el backend no responde.";
+        }
+        if (providerId === "ollama" && ollamaOk === true) {
+            return "Conectado a Ollama local vía backend (POST /api/assistant/chat).";
+        }
+        return null;
+    }, [providerId, ollamaOk, providerMeta]);
+
     const send = async (text, mode = "conversar") => {
         const t = text.trim();
         if (!t || pending) return;
@@ -113,7 +194,11 @@ export default function AssistantTripleMenu({ view = "i2v" }) {
     };
 
     return (
-        <div className="lov-assistant" data-lov-theme="sepia" data-testid="assistant-triple-menu">
+        <div
+            className="lov-assistant"
+            data-lov-theme={lovThemeForAppTheme(theme)}
+            data-testid="assistant-triple-menu"
+        >
             <div className="lov-assist-toolbar" role="toolbar" aria-label="Asistente IA">
                 <button
                     type="button"
@@ -187,12 +272,69 @@ export default function AssistantTripleMenu({ view = "i2v" }) {
                         </button>
                     </div>
 
+                    <div className="lov-assist-provider" data-testid="assistant-provider-bar">
+                        <div className="lov-assist-provider__label">
+                            <span className="lov-assist-eyebrow">Proveedor IA</span>
+                            <span className={`lov-assist-provider__status lov-assist-provider__status--${providerStatus.state}`}>
+                                {providerStatus.label}
+                            </span>
+                        </div>
+                        <div className="lov-assist-provider__chips" role="listbox" aria-label="Proveedor IA activo">
+                            {ASSISTANT_PROVIDERS.map((p) => (
+                                <button
+                                    key={p.id}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={providerId === p.id}
+                                    className={"lov-assist-chip lov-assist-provider__chip" + (providerId === p.id ? " lov-assist-provider__chip--on" : "")}
+                                    onClick={() => selectProvider(p.id)}
+                                    data-testid={`assistant-provider-${p.id}`}
+                                    title={`${p.uses} · ${p.privacy === "local" ? "Local" : "Cloud"}`}
+                                >
+                                    {p.id === "ollama" ? <Cpu size={10} className="inline mr-0.5" /> : null}
+                                    {p.storeId ? <Cloud size={10} className="inline mr-0.5" /> : null}
+                                    {p.short}
+                                </button>
+                            ))}
+                        </div>
+                        <p className="lov-assist-provider__meta">
+                            {providerMeta.uses}
+                            {" · "}
+                            {providerMeta.privacy === "local" ? "Local · " + providerMeta.cost : "Cloud · " + providerMeta.cost}
+                            {providerMeta.backend === "preview" && providerId !== "ollama" && providerId !== "mock"
+                                ? " · Preview (configura clave en Ajustes)"
+                                : ""}
+                        </p>
+                        <div className="lov-assist-provider__actions">
+                            <button
+                                type="button"
+                                className="lov-assist-chip"
+                                disabled={probeBusy}
+                                onClick={probeProvider}
+                                data-testid="assistant-provider-probe"
+                            >
+                                {probeBusy ? <Loader2 size={11} className="animate-spin inline" /> : <PlugZap size={11} className="inline" />}
+                                {" "}Probar
+                            </button>
+                            {onOpenEngineSettings && (
+                                <button
+                                    type="button"
+                                    className="lov-assist-chip"
+                                    onClick={onOpenEngineSettings}
+                                    data-testid="assistant-open-settings"
+                                >
+                                    Configurar motores
+                                </button>
+                            )}
+                        </div>
+                    </div>
+
                     {isConfigOpen ? (
                         <div className="lov-assist-config">
                             <div>
                                 <div className="lov-assist-eyebrow" style={{ marginBottom: "0.5rem" }}>Personalidad del asistente</div>
                                 <p className="lov-assist-config__note">
-                                    Ajustes locales · se guardan en este navegador. El motor real los aplicará cuando se conecte 02_VOICE_ENGINE.
+                                    Ajustes locales · se guardan en este navegador. El tono del chat usa el proveedor seleccionado arriba (Ollama por defecto).
                                 </p>
                             </div>
                             <Slider label="Tono" value={tone} onChange={v => setPart({ tone: v })} left="Profesional" right="Entusiasta" />
@@ -208,11 +350,30 @@ export default function AssistantTripleMenu({ view = "i2v" }) {
                         </div>
                     ) : (
                         <>
+                            {statusBanner && (
+                                <div
+                                    className={`lov-assist-banner${providerId === "ollama" && ollamaOk === false ? " lov-assist-banner--warn" : ""}`}
+                                    data-testid="assistant-status-banner"
+                                    role="status"
+                                >
+                                    {statusBanner}
+                                </div>
+                            )}
+
                             <div className="lov-assist-context">
                                 <Sparkles size={11} className="lov-assist-context__spark" />
                                 <span className="lov-assist-eyebrow lov-assist-eyebrow--inline">Contexto</span>
                                 {screenInfo.chips.map(c => (
-                                    <span key={c} className="lov-assist-chip">{c}</span>
+                                    <button
+                                        key={c}
+                                        type="button"
+                                        className="lov-assist-chip"
+                                        title="Atajo: enviar sugerencia al asistente"
+                                        onClick={() => send(c)}
+                                        disabled={pending}
+                                    >
+                                        {c}
+                                    </button>
                                 ))}
                             </div>
 
@@ -221,14 +382,26 @@ export default function AssistantTripleMenu({ view = "i2v" }) {
                                     <div className="lov-assist-chat__empty">
                                         <Brain size={28} style={{ marginBottom: "0.75rem", opacity: 0.4 }} />
                                         <p>
-                                            Conversa, dicta o lanza un comando rápido.<br />
-                                            Pantalla activa: <span className="lov-assist-chat__empty-accent">{screenInfo.label}</span>.
+                                            Conversa con <strong>Ollama</strong> (local) o elige Gemini/Qwen (Preview).<br />
+                                            Pantalla: <span className="lov-assist-chat__empty-accent">{screenInfo.label}</span>.
+                                            {providerId === "ollama" && ollamaOk === false && (
+                                                <>
+                                                    <br />
+                                                    <span style={{ color: "hsl(45 90% 55%)" }}>Ollama apagado — no habrá chat real hasta conectar.</span>
+                                                </>
+                                            )}
                                         </p>
                                     </div>
                                 ) : (
                                     messages.map((m, i) => (
                                         <div key={i} className={"lov-assist-msg-row" + (m.role === "user" ? " lov-assist-msg-row--user" : "")}>
                                             <div className={"lov-assist-msg" + (m.role === "user" ? " lov-assist-msg--user" : " lov-assist-msg--assistant")}>
+                                                {m.role === "assistant" && (m.engine || m.source) && (
+                                                    <div className={"lov-assist-msg__engine" + (m.source === "fallback" ? " lov-assist-msg__engine--fallback" : "")}>
+                                                        {m.engine || "—"}{m.model ? ` · ${m.model}` : ""}
+                                                        {m.source === "fallback" ? " · aviso" : m.source === "backend" ? " · backend" : ""}
+                                                    </div>
+                                                )}
                                                 {m.content}
                                                 {m.actions && m.actions.length > 0 && (
                                                     <div className="lov-assist-msg__actions">

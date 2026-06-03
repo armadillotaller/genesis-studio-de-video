@@ -53,6 +53,22 @@ PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
             "El usuario aporta su API key y asume costes."
         ),
     },
+    "gemini": {
+        "name": "Google Gemini",
+        "type": "cloud_user",
+        "supports_text": True,
+        "supports_image": False,
+        "supports_video": False,
+        "supports_batch": True,
+        "implementation_status": "preview",
+        "default_base_url": "https://generativelanguage.googleapis.com/v1beta",
+        "default_model": "gemini-2.0-flash",
+        "env_key_hint": "GEMINI_API_KEY",
+        "notes": (
+            "Asistente y ayuda creativa en proceso. Clave en localStorage del navegador. "
+            "No sustituye ComfyUI ni el motor de vídeo hasta cableado completo."
+        ),
+    },
     "custom_api": {
         "name": "API personalizada",
         "type": "cloud_user",

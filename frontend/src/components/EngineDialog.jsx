@@ -1,32 +1,67 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import DirectorEngineSelector from "./DirectorEngineSelector";
 import ExternalProvidersPanel from "./ExternalProvidersPanel";
-import { X, Cpu, Cloud, Sparkles, CheckCircle2, AlertCircle } from "lucide-react";
+import {
+    X, Cpu, Cloud, Sparkles, CheckCircle2, AlertCircle,
+    Video, Image, MessageSquare, ChevronDown,
+} from "lucide-react";
+import "./engine-dialog.css";
 
-const MODES = [
+const PIXEL_MODES = [
     {
         id: "mock",
-        label: "Motor demo (mock)",
+        label: "Motor demo",
         icon: Sparkles,
         color: "var(--proc)",
-        desc: "Devuelve videos placeholder. Útil para diseñar la UI sin coste.",
+        privacy: "local",
+        cost: "0 €",
+        uses: "Vídeo placeholder · probar UI",
+        badge: "demo",
+        desc: "Devuelve vídeos de ejemplo. Sin coste ni red.",
     },
     {
         id: "hf_space",
         label: "HF Space — Omni-Video-Factory",
         icon: Cloud,
         color: "var(--hf)",
-        desc: "Llama al Space por gradio_client. ZeroGPU puede tardar minutos; si no hay vídeo, fija «Ruta API Gradio» copiándola de la pestaña API del Space.",
+        privacy: "cloud",
+        cost: "Cuota HF",
+        uses: "Imagen → vídeo · texto → vídeo · extender",
+        badge: "beta",
+        desc: "Space Hugging Face vía Gradio. ZeroGPU puede tardar varios minutos.",
     },
     {
         id: "local_comfyui",
-        label: "ComfyUI Local",
+        label: "ComfyUI local",
         icon: Cpu,
         color: "var(--local)",
-        desc: "Tu ComfyUI en esta máquina o en LAN: tú eliges modelos y nodos. Expón el puerto vía ngrok / Cloudflare Tunnel si hace falta.",
+        privacy: "local",
+        cost: "0 €",
+        uses: "Foto SDXL · vídeo WAN · upscale · escultor",
+        badge: "real",
+        desc: "Tu ComfyUI en PC o LAN. Tú eliges modelos y workflows.",
     },
 ];
+
+const MODE_LABEL = {
+    mock: "Demo",
+    hf_space: "HF Space",
+    local_comfyui: "ComfyUI",
+};
+
+function StatusPill({ label, state, detail }) {
+    const cls =
+        state === "ok" ? "engine-dialog__status-pill engine-dialog__status-pill--ok" :
+        state === "warn" ? "engine-dialog__status-pill engine-dialog__status-pill--warn" :
+        state === "demo" ? "engine-dialog__status-pill engine-dialog__status-pill--demo" :
+        "engine-dialog__status-pill";
+    return (
+        <span className={cls} title={detail || ""}>
+            {label}
+        </span>
+    );
+}
 
 export default function EngineDialog({ open, onClose, onSaved }) {
     const [cfg, setCfg] = useState({
@@ -39,8 +74,7 @@ export default function EngineDialog({ open, onClose, onSaved }) {
     const [status, setStatus] = useState(null);
     const [busy, setBusy] = useState(false);
 
-    useEffect(() => {
-        if (!open) return;
+    const refresh = useCallback(() => {
         api.get("/engine/config").then((r) => {
             setCfg({
                 mode: r.data.mode,
@@ -51,7 +85,21 @@ export default function EngineDialog({ open, onClose, onSaved }) {
             });
         });
         api.get("/engine/status").then((r) => setStatus(r.data));
-    }, [open]);
+    }, []);
+
+    useEffect(() => {
+        if (!open) return;
+        refresh();
+    }, [open, refresh]);
+
+    useEffect(() => {
+        if (!open) return;
+        const onKey = (e) => {
+            if (e.key === "Escape") onClose();
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [open, onClose]);
 
     if (!open) return null;
 
@@ -74,171 +122,225 @@ export default function EngineDialog({ open, onClose, onSaved }) {
         }
     }
 
+    const pixelState =
+        status?.mode === "local_comfyui"
+            ? (status.connected ? "ok" : "warn")
+            : status?.mode === "hf_space"
+              ? (status.connected ? "ok" : "warn")
+              : "demo";
+
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4"
-            style={{ background: "rgba(0,0,0,0.7)", backdropFilter: "blur(6px)" }}
+            className="engine-dialog__backdrop"
             onClick={onClose}
             data-testid="engine-dialog-backdrop"
+            role="presentation"
         >
             <div
-                className="surface border-app fade-up"
-                style={{ border: "1px solid var(--border)", borderRadius: 16, maxWidth: 700, width: "100%" }}
+                className="engine-dialog__panel"
                 onClick={(e) => e.stopPropagation()}
+                role="dialog"
+                aria-labelledby="engine-dialog-title"
+                aria-modal="true"
             >
-                <div className="flex items-center justify-between p-6 border-b border-app" style={{ borderBottom: "1px solid var(--border)" }}>
+                <header className="engine-dialog__header">
                     <div>
-                        <div className="label">Configuración</div>
-                        <h2 className="font-heading text-2xl font-semibold mt-1">Motor de generación</h2>
+                        <div className="engine-dialog__eyebrow">Configuración</div>
+                        <h2 id="engine-dialog-title" className="engine-dialog__title">
+                            Motores y proveedores IA
+                        </h2>
                     </div>
-                    <button className="btn btn-ghost" onClick={onClose} data-testid="engine-dialog-close" style={{ padding: "0.5rem" }}>
+                    <button
+                        type="button"
+                        className="engine-dialog__close"
+                        onClick={onClose}
+                        data-testid="engine-dialog-close"
+                        aria-label="Cerrar"
+                    >
                         <X size={20} />
                     </button>
-                </div>
+                </header>
 
-                <div className="p-6 space-y-5 max-h-[70vh] scroll-y">
-                    <div
-                        className="p-5 rounded-xl text-sm leading-relaxed space-y-3"
-                        style={{ background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text-muted)" }}
-                    >
-                        <div>
-                            <strong style={{ color: "var(--text)" }}>Mapa del sistema (uso particular)</strong>
-                            <ul className="mt-2 ml-4 list-disc space-y-2">
+                <div className="engine-dialog__body">
+                    <div className="engine-dialog__status-row">
+                        <StatusPill
+                            label={`Vídeo: ${MODE_LABEL[status?.mode] || cfg.mode}`}
+                            state={pixelState}
+                            detail={status?.detail}
+                        />
+                        <StatusPill
+                            label={`Imagen: ${cfg.mode === "local_comfyui" ? "ComfyUI" : "—"}`}
+                            state={cfg.mode === "local_comfyui" ? pixelState : undefined}
+                        />
+                        <StatusPill label="Director: Ollama / Gemma" state="ok" />
+                        <StatusPill
+                            label={status?.connected ? "Motor conectado" : "Sin conexión"}
+                            state={status?.connected ? "ok" : "warn"}
+                            detail={status?.detail}
+                        />
+                    </div>
+
+                    <details className="engine-dialog__help">
+                        <summary>
+                            Mapa del sistema <ChevronDown size={14} style={{ display: "inline", marginLeft: 6, opacity: 0.6 }} />
+                        </summary>
+                        <div className="engine-dialog__help-body">
+                            <ul>
                                 <li>
-                                    <strong style={{ color: "var(--text)" }}>Vídeo</strong> (imagen→vídeo, texto→vídeo, extender): solo pasa por el{" "}
-                                    <strong style={{ color: "var(--text)" }}>motor que eliges abajo</strong> — demo de pruebas,{" "}
-                                    <strong style={{ color: "var(--text)" }}>Hugging Face Space</strong> o{" "}
-                                    <strong style={{ color: "var(--text)" }}>ComfyUI en tu PC/red</strong>.
+                                    <strong>Vídeo</strong> (i2v, t2v, extender) usa solo el motor de píxeles activo abajo:
+                                    demo, HF Space o ComfyUI local.
                                 </li>
                                 <li>
-                                    <strong style={{ color: "var(--text)" }}>Gemini</strong> (u otro chat): aquí entra como{" "}
-                                    <strong style={{ color: "var(--text)" }}>ayuda externa</strong> — redactas prompts o imágenes simples allí y{" "}
-                                    <strong style={{ color: "var(--text)" }}>pegas el resultado en Génesis</strong>. No sustituye al motor de vídeo.
+                                    <strong>Foto / SDXL</strong> va por ComfyUI local (workflow flux_image en backend).
                                 </li>
                                 <li>
-                                    <strong style={{ color: "var(--text)" }}>¿Te lo van a cortar?</strong> Con{" "}
-                                    <strong style={{ color: "var(--text)" }}>HF</strong>: puede haber límites de cuota, caídas o políticas del servicio.
-                                    Con <strong style={{ color: "var(--text)" }}>ComfyUI local</strong>: no es Hugging Face quien “corta”; depende de tu máquina, modelos y nodos.
+                                    <strong>Director / prompts</strong>: Ollama o llama-server (Gemma local). No genera píxeles.
                                 </li>
                                 <li>
-                                    <strong style={{ color: "var(--text)" }}>Galerías</strong>: hoy tienes historial y vista Galería;{" "}
-                                    <strong style={{ color: "var(--text)" }}>colecciones con nombre</strong> (varias galerías, no solo vídeos sueltos) lo podemos añadir como siguiente mejora.
+                                    <strong>Gemini y Qwen</strong>: claves en tu navegador para ayuda creativa y texto.
+                                    Preview — no sustituyen ComfyUI hasta cableado completo.
                                 </li>
                             </ul>
                         </div>
-                        <p className="mb-0 pt-2" style={{ borderTop: "1px solid var(--border)" }}>
-                            Esta instalación en tu PC <strong style={{ color: "var(--text)" }}>no analiza</strong> tus archivos para censurarlos.
-                            Quien aplica reglas de un servicio en línea es ese <strong style={{ color: "var(--text)" }}>proveedor</strong> (p. ej. HF) cuando lo usas.
+                    </details>
+
+                    <section className="engine-dialog__section" aria-labelledby="engine-pixel-title">
+                        <h3 id="engine-pixel-title" className="engine-dialog__section-title">
+                            <Video size={12} style={{ display: "inline", marginRight: 4, verticalAlign: -1 }} />
+                            Motor de vídeo e imagen (píxeles)
+                        </h3>
+                        <p className="engine-dialog__section-desc">
+                            Elige uno como motor activo para generación de vídeo. La foto SDXL requiere ComfyUI local.
                         </p>
-                    </div>
-                    {MODES.map((m) => {
-                        const Icon = m.icon;
-                        const active = cfg.mode === m.id;
-                        return (
-                            <button
-                                key={m.id}
-                                onClick={() => setCfg({ ...cfg, mode: m.id })}
-                                data-testid={`engine-mode-${m.id}`}
-                                className="w-full text-left p-5 rounded-xl transition-all"
-                                style={{
-                                    border: `1px solid ${active ? m.color : "var(--border)"}`,
-                                    background: active ? "var(--surface-2)" : "transparent",
-                                }}
-                            >
-                                <div className="flex items-start gap-3">
-                                    <Icon size={22} style={{ color: m.color, marginTop: 2 }} />
-                                    <div className="flex-1">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <div className="font-semibold text-base">{m.label}</div>
-                                            {active && <span className="label" style={{ color: m.color }}>ACTIVO</span>}
+                        <div className="engine-dialog__cards">
+                            {PIXEL_MODES.map((m) => {
+                                const Icon = m.icon;
+                                const active = cfg.mode === m.id;
+                                return (
+                                    <button
+                                        key={m.id}
+                                        type="button"
+                                        onClick={() => setCfg({ ...cfg, mode: m.id })}
+                                        data-testid={`engine-mode-${m.id}`}
+                                        className={`engine-dialog__card${active ? " engine-dialog__card--active" : ""}`}
+                                    >
+                                        <div className="engine-dialog__card-head">
+                                            <Icon size={20} className="engine-dialog__card-icon" style={{ color: m.color }} />
+                                            <div className="engine-dialog__card-meta">
+                                                <div className="engine-dialog__card-title-row">
+                                                    <span className="engine-dialog__card-title">{m.label}</span>
+                                                    <div className="engine-dialog__card-badges">
+                                                        {active && (
+                                                            <span className="engine-dialog__badge engine-dialog__badge--active">ACTIVO</span>
+                                                        )}
+                                                        <span className={`engine-dialog__badge engine-dialog__badge--${m.badge}`}>
+                                                            {m.badge === "real" ? "REAL" : m.badge === "beta" ? "BETA" : "DEMO"}
+                                                        </span>
+                                                        <span className={`engine-dialog__badge engine-dialog__badge--${m.privacy}`}>
+                                                            {m.privacy === "local" ? "Local" : "Cloud"}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                                <div className="engine-dialog__card-desc">
+                                                    <strong style={{ color: "hsl(var(--text))" }}>{m.uses}</strong>
+                                                    {" · "}{m.cost}. {m.desc}
+                                                </div>
+                                            </div>
                                         </div>
-                                        <div className="text-sm mt-1.5 leading-snug" style={{ color: "var(--text-muted)" }}>{m.desc}</div>
-                                    </div>
-                                </div>
-                            </button>
-                        );
-                    })}
-
-                    {cfg.mode === "hf_space" && (
-                        <div className="space-y-2 fade-up">
-                            <div className="label">HF Space ID</div>
-                            <input
-                                className="input"
-                                value={cfg.hf_space_id}
-                                onChange={(e) => setCfg({ ...cfg, hf_space_id: e.target.value })}
-                                data-testid="engine-hf-space-id"
-                            />
-                            <div className="label mt-3">HF Token (opcional, para tu cuota)</div>
-                            <input
-                                className="input"
-                                type="password"
-                                placeholder="hf_..."
-                                value={cfg.hf_token}
-                                onChange={(e) => setCfg({ ...cfg, hf_token: e.target.value })}
-                                data-testid="engine-hf-token"
-                            />
-                            <div className="label mt-3">Ruta API Gradio (opcional)</div>
-                            <input
-                                className="input"
-                                placeholder="ej. /generate_video o el nombre exacto del endpoint"
-                                value={cfg.hf_api_name}
-                                onChange={(e) => setCfg({ ...cfg, hf_api_name: e.target.value })}
-                                data-testid="engine-hf-api-name"
-                            />
-                            <p className="text-sm mt-1 leading-snug" style={{ color: "var(--text-muted)" }}>
-                                En el Space, abre la pestaña <strong>API</strong> de Gradio y copia el nombre del endpoint de imagen→vídeo. Si lo dejas vacío, Génesis intenta adivinarlo (a veces falla).
-                            </p>
+                                    </button>
+                                );
+                            })}
                         </div>
-                    )}
 
-                    {cfg.mode === "local_comfyui" && (
-                        <div className="space-y-2 fade-up">
-                            <div className="label">URL de tu ComfyUI</div>
-                            <input
-                                className="input"
-                                placeholder="https://abc.ngrok.io"
-                                value={cfg.comfyui_url}
-                                onChange={(e) => setCfg({ ...cfg, comfyui_url: e.target.value })}
-                                data-testid="engine-comfyui-url"
-                            />
-                            <p className="text-sm leading-snug" style={{ color: "var(--text-muted)" }}>
-                                Coloca tus workflows JSON con LoRAs en <span className="font-mono">backend/workflows/i2v.json</span>,
-                                <span className="font-mono"> t2v.json</span>, <span className="font-mono">extend.json</span>.
-                            </p>
+                        {cfg.mode === "hf_space" && (
+                            <div className="engine-dialog__fields fade-up">
+                                <div className="label">HF Space ID</div>
+                                <input
+                                    className="input"
+                                    value={cfg.hf_space_id}
+                                    onChange={(e) => setCfg({ ...cfg, hf_space_id: e.target.value })}
+                                    data-testid="engine-hf-space-id"
+                                />
+                                <div className="label">HF Token (opcional)</div>
+                                <input
+                                    className="input"
+                                    type="password"
+                                    placeholder="hf_..."
+                                    value={cfg.hf_token}
+                                    onChange={(e) => setCfg({ ...cfg, hf_token: e.target.value })}
+                                    data-testid="engine-hf-token"
+                                />
+                                <div className="label">Ruta API Gradio (opcional)</div>
+                                <input
+                                    className="input"
+                                    placeholder="ej. /_submit_i2v"
+                                    value={cfg.hf_api_name}
+                                    onChange={(e) => setCfg({ ...cfg, hf_api_name: e.target.value })}
+                                    data-testid="engine-hf-api-name"
+                                />
+                                <p className="text-sm" style={{ color: "var(--text-muted)", margin: 0 }}>
+                                    Copia el endpoint desde la pestaña API del Space si la generación falla.
+                                </p>
+                            </div>
+                        )}
+
+                        {cfg.mode === "local_comfyui" && (
+                            <div className="engine-dialog__fields fade-up">
+                                <div className="label">URL de ComfyUI</div>
+                                <input
+                                    className="input"
+                                    placeholder="http://127.0.0.1:8188"
+                                    value={cfg.comfyui_url}
+                                    onChange={(e) => setCfg({ ...cfg, comfyui_url: e.target.value })}
+                                    data-testid="engine-comfyui-url"
+                                />
+                                <p className="text-sm" style={{ color: "var(--text-muted)", margin: 0 }}>
+                                    Workflows: <span className="font-mono">backend/workflows/</span> (i2v, t2v, extend, flux_image).
+                                </p>
+                            </div>
+                        )}
+                    </section>
+
+                    <section className="engine-dialog__section" aria-labelledby="engine-director-title">
+                        <h3 id="engine-director-title" className="engine-dialog__section-title">
+                            <MessageSquare size={12} style={{ display: "inline", marginRight: 4, verticalAlign: -1 }} />
+                            Director IA — texto y prompts (local)
+                        </h3>
+                        <p className="engine-dialog__section-desc">
+                            Ollama (recomendado) o llama-server con Gemma GGUF. No sustituye el motor de vídeo.
+                        </p>
+                        <div className="engine-dialog__nested" data-testid="engine-dialog-director">
+                            <DirectorEngineSelector compact />
                         </div>
-                    )}
+                    </section>
 
-                    <div
-                        className="p-4 rounded-xl"
-                        style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
-                        data-testid="engine-dialog-director"
-                    >
-                        <div className="label mb-2">Motor Director (texto / prompts)</div>
-                        <DirectorEngineSelector compact />
-                    </div>
-
-                    <div
-                        className="p-4 rounded-xl"
-                        style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
-                        data-testid="engine-dialog-external-providers"
-                    >
-                        <ExternalProvidersPanel compact />
-                    </div>
+                    <section className="engine-dialog__section" aria-labelledby="engine-cloud-title">
+                        <h3 id="engine-cloud-title" className="engine-dialog__section-title">
+                            <Image size={12} style={{ display: "inline", marginRight: 4, verticalAlign: -1 }} />
+                            APIs cloud — ayuda creativa (Preview)
+                        </h3>
+                        <p className="engine-dialog__section-desc">
+                            Claves solo en este navegador. Qwen: prompts y texto. Gemini: asistente interno (configurable abajo).
+                        </p>
+                        <div className="engine-dialog__nested" data-testid="engine-dialog-external-providers">
+                            <ExternalProvidersPanel compact />
+                        </div>
+                    </section>
 
                     {status && (
                         <div
-                            className="mt-2 p-4 rounded-lg flex items-start gap-3"
-                            style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
+                            className="engine-dialog__fields"
+                            style={{ flexDirection: "row", alignItems: "flex-start", gap: "0.75rem" }}
                             data-testid="engine-status-block"
                         >
                             {status.connected ? (
-                                <CheckCircle2 size={20} style={{ color: "var(--local)" }} />
+                                <CheckCircle2 size={20} style={{ color: "var(--ok)", flexShrink: 0 }} />
                             ) : (
-                                <AlertCircle size={20} style={{ color: "var(--err)" }} />
+                                <AlertCircle size={20} style={{ color: "var(--err)", flexShrink: 0 }} />
                             )}
-                            <div className="text-sm flex-1 leading-snug">
+                            <div className="text-sm" style={{ flex: 1 }}>
                                 <div className="font-mono uppercase tracking-wider text-xs" style={{ color: "var(--text-muted)" }}>
-                                    Estado · {status.mode}
+                                    Última prueba · {status.mode}
                                 </div>
                                 <div>{status.detail}</div>
                             </div>
@@ -246,14 +348,14 @@ export default function EngineDialog({ open, onClose, onSaved }) {
                     )}
                 </div>
 
-                <div className="flex items-center justify-end gap-3 p-6 border-t" style={{ borderTop: "1px solid var(--border)" }}>
-                    <button className="btn btn-ghost" onClick={onClose} data-testid="engine-cancel">
+                <footer className="engine-dialog__footer">
+                    <button type="button" className="btn btn-ghost" onClick={onClose} data-testid="engine-cancel">
                         Cancelar
                     </button>
-                    <button className="btn btn-primary" onClick={save} disabled={busy} data-testid="engine-save">
-                        {busy ? "Guardando..." : "Guardar y probar"}
+                    <button type="button" className="btn btn-primary" onClick={save} disabled={busy} data-testid="engine-save">
+                        {busy ? "Guardando…" : "Guardar y probar"}
                     </button>
-                </div>
+                </footer>
             </div>
         </div>
     );

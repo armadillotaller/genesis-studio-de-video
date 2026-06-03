@@ -433,3 +433,107 @@
 .lov-assist-input::placeholder {
     color: hsl(var(--muted) / 0.7);
 }
+
+/* ── Aviso de estado (honesto) ── */
+.lov-assist-banner {
+    margin: 0 1rem;
+    padding: 0.55rem 0.65rem;
+    border-radius: var(--r-sm);
+    font-size: 0.68rem;
+    line-height: 1.45;
+    color: hsl(var(--muted));
+    background: hsl(var(--elev) / 0.45);
+    border: 1px solid hsl(var(--border) / 0.45);
+}
+
+.lov-assist-banner--warn {
+    color: hsl(45 90% 58%);
+    border-color: hsl(45 80% 40% / 0.45);
+    background: hsl(45 70% 12% / 0.35);
+}
+
+html[data-lov-theme="ivory"] .lov-assist-banner--warn,
+html.light .lov-assist-banner--warn {
+    color: hsl(32 75% 32%);
+    background: hsl(45 90% 92%);
+    border-color: hsl(45 70% 70% / 0.5);
+}
+
+/* ── Selector de proveedor IA ── */
+.lov-assist-provider {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid hsl(var(--border) / 0.4);
+    background: hsl(var(--elev) / 0.25);
+}
+
+.lov-assist-provider__label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.lov-assist-provider__status {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 0.2rem 0.45rem;
+    border-radius: 99px;
+    border: 1px solid hsl(var(--border) / 0.5);
+}
+
+.lov-assist-provider__status--ok {
+    color: hsl(var(--success));
+    border-color: hsl(var(--success) / 0.45);
+}
+
+.lov-assist-provider__status--warn {
+    color: hsl(45 90% 55%);
+    border-color: hsl(45 90% 45% / 0.4);
+}
+
+.lov-assist-provider__status--demo {
+    color: hsl(var(--muted));
+}
+
+.lov-assist-provider__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.lov-assist-provider__chip--on {
+    border-color: hsl(var(--accent) / 0.55) !important;
+    background: hsl(var(--accent) / 0.15) !important;
+    color: hsl(var(--text)) !important;
+}
+
+.lov-assist-provider__meta {
+    font-size: 0.68rem;
+    color: hsl(var(--muted));
+    margin: 0.45rem 0 0;
+    line-height: 1.45;
+}
+
+.lov-assist-provider__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.5rem;
+}
+
+.lov-assist-msg__engine {
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: hsl(var(--muted));
+    margin-bottom: 0.35rem;
+    font-family: ui-monospace, monospace;
+}
+
+.lov-assist-msg__engine--fallback {
+    color: hsl(45 90% 55%);
+}

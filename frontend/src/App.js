@@ -42,6 +42,7 @@ import {
 } from "./lib/continuityEngine";
 import { getContinuityProfile, setSelectedContinuityProfileId } from "./lib/continuityStore";
 import { getActiveProjectId, getActiveProject } from "./lib/projectsStore";
+import { applyDocumentTheme, readStoredTheme } from "./lib/themeBootstrap";
 import { assignJobToProject, getJobProject } from "./lib/jobProjectStore";
 import "./components/continuity-lovable.css";
 import AssistantTripleMenu from "./components/assistant/AssistantTripleMenu";
@@ -318,7 +319,7 @@ function ThemeToggle({ theme, onToggle }) {
    ══════════════════════════════════════════════════════════ */
 
 export default function App() {
-    const [theme,        setTheme]        = useState(() => localStorage.getItem("theme") || "light");
+    const [theme,        setTheme]        = useState(() => readStoredTheme());
     const [view,         setView]         = useState(HOME_VIEW);
     const [engineStatus, setEngineStatus] = useState(null);
     const [dialogOpen,   setDialogOpen]   = useState(false);
@@ -477,9 +478,7 @@ export default function App() {
     }, [view]);
 
     useEffect(() => {
-        document.documentElement.classList.toggle("light", theme === "light");
-        document.documentElement.classList.toggle("dark",  theme === "dark");
-        localStorage.setItem("theme", theme);
+        applyDocumentTheme(theme);
     }, [theme]);
 
     useEffect(() => {
@@ -791,7 +790,7 @@ export default function App() {
 
     return (
         <>
-        <StudioShell showAside={showPreviewRail}>
+        <StudioShell showAside={showPreviewRail} theme={theme}>
 
             <StudioTopbar>
             {apiError && (
@@ -1541,7 +1540,11 @@ export default function App() {
         </StudioShell>
 
             <EngineDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onSaved={s => setEngineStatus(s)} />
-            <AssistantTripleMenu view={view} />
+            <AssistantTripleMenu
+                view={view}
+                theme={theme}
+                onOpenEngineSettings={() => setDialogOpen(true)}
+            />
         </>
     );
 }
