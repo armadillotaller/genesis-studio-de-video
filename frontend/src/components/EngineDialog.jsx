@@ -129,6 +129,20 @@ export default function EngineDialog({ open, onClose, onSaved }) {
               ? (status.connected ? "ok" : "warn")
               : "demo";
 
+    // Motor real de IMAGEN: HF FLUX API si no es ComfyUI
+    const imageMotorLabel =
+        status?.mode === "local_comfyui"
+            ? "ComfyUI — SDXL/FLUX local"
+            : status?.mode === "hf_space"
+              ? "HF FLUX API — FLUX.1-schnell"
+              : "—";
+    const imageMotorState =
+        status?.mode === "local_comfyui"
+            ? pixelState
+            : status?.mode === "hf_space" && status?.connected
+              ? "ok"
+              : undefined;
+
     return (
         <div
             className="engine-dialog__backdrop"
@@ -169,8 +183,9 @@ export default function EngineDialog({ open, onClose, onSaved }) {
                             detail={status?.detail}
                         />
                         <StatusPill
-                            label={`Imagen: ${cfg.mode === "local_comfyui" ? "ComfyUI" : "—"}`}
-                            state={cfg.mode === "local_comfyui" ? pixelState : undefined}
+                            label={`Foto: ${imageMotorLabel}`}
+                            state={imageMotorState}
+                            detail={status?.mode === "hf_space" ? "HF Inference API — FLUX.1-schnell (fallback)" : undefined}
                         />
                         <StatusPill label="Director: Ollama / Gemma" state="ok" />
                         <StatusPill
@@ -187,18 +202,24 @@ export default function EngineDialog({ open, onClose, onSaved }) {
                         <div className="engine-dialog__help-body">
                             <ul>
                                 <li>
-                                    <strong>Vídeo</strong> (i2v, t2v, extender) usa solo el motor de píxeles activo abajo:
-                                    demo, HF Space o ComfyUI local.
+                                    <strong>Foto (Crear Fotografía)</strong>: usa <em>HF Inference API + FLUX.1-schnell</em> cuando
+                                    el motor es HF Space o demo. Usa <em>ComfyUI + workflow flux_image.json</em> cuando el motor es
+                                    ComfyUI local. HF Space de vídeo y HF Inference API de foto son servicios separados.
                                 </li>
                                 <li>
-                                    <strong>Foto / SDXL</strong> va por ComfyUI local (workflow flux_image en backend).
+                                    <strong>Vídeo</strong> (i2v, t2v, extender) usa el motor de vídeo activo:
+                                    HF Space Omni-Video-Factory (Wan2.2 vía Gradio/ZeroGPU) o ComfyUI local + WAN.
                                 </li>
                                 <li>
                                     <strong>Director / prompts</strong>: Ollama o llama-server (Gemma local). No genera píxeles.
                                 </li>
                                 <li>
-                                    <strong>Gemini y Qwen</strong>: claves en tu navegador para ayuda creativa y texto.
-                                    Preview — no sustituyen ComfyUI hasta cableado completo.
+                                    <strong>Gemini y Qwen</strong>: claves en este navegador para ayuda creativa y texto.
+                                    Preview — no generan imágenes.
+                                </li>
+                                <li>
+                                    <strong>Privacidad foto</strong>: HF Space = prompt enviado a HuggingFace.
+                                    ComfyUI local = 100% privado.
                                 </li>
                             </ul>
                         </div>
@@ -210,7 +231,8 @@ export default function EngineDialog({ open, onClose, onSaved }) {
                             Motor de vídeo e imagen (píxeles)
                         </h3>
                         <p className="engine-dialog__section-desc">
-                            Elige uno como motor activo para generación de vídeo. La foto SDXL requiere ComfyUI local.
+                            Motor activo para vídeo (i2v, t2v, extender). Foto usa HF FLUX API si el motor es HF Space,
+                            o ComfyUI workflows si el motor es local. HF Space ≠ HF Inference API.
                         </p>
                         <div className="engine-dialog__cards">
                             {PIXEL_MODES.map((m) => {

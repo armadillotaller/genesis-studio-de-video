@@ -265,37 +265,65 @@ function RefCard({ icon: Icon, label, color, images, onAdd, onRemove, maxImages 
 
 /* ─── Panel de estado técnico ───────────────────────────────── */
 function StatusPanel({ engineStatus }) {
-    const comfyOk = engineStatus?.connected === true;
     const mode = engineStatus?.mode || "mock";
+    const isComfyUI  = mode === "local_comfyui";
+    const isHfSpace  = mode === "hf_space";
+    const isConnected = engineStatus?.connected === true;
+    // comfyOk: solo cuando ComfyUI está REALMENTE activo
+    const comfyOk = isComfyUI && isConnected;
+    // fluxApiOk: HF Inference API disponible cuando hay token y no es ComfyUI
+    const fluxApiOk = (isHfSpace || mode === "mock") && isConnected;
     const loraOk = (engineStatus?.lora_count ?? 0) > 0;
 
     const rows = [
         {
-            label: "Motor generación",
+            label: "Motor de generación",
             ok: mode !== "mock",
-            detail: mode === "local_comfyui" ? "ComfyUI local" : mode === "hf_space" ? "Hugging Face" : "Demo (mock)",
+            detail: isComfyUI ? "ComfyUI local — workflows SDXL/FLUX" :
+                    isHfSpace ? "HF Inference API — FLUX.1-schnell (cloud)" :
+                    "Demo mock — sin generación real",
         },
+        // Fila HF FLUX API — solo relevante si no es ComfyUI
+        ...(isHfSpace ? [{
+            label: "HF Inference API / FLUX",
+            ok: isConnected,
+            detail: isConnected
+                ? "FLUX.1-schnell via router.huggingface.co — activo"
+                : "No disponible (falta HF_TOKEN o conexión)",
+        }] : []),
         {
-            label: "ComfyUI",
+            label: "ComfyUI local",
             ok: comfyOk,
-            detail: comfyOk ? engineStatus?.detail || "Conectado" : "Desconectado — abre D:\\ComfyUI_Portable\\run_nvidia_gpu.bat",
+            detail: comfyOk
+                ? engineStatus?.detail || "Conectado"
+                : isHfSpace
+                    ? "No activo — usando HF Inference API para foto"
+                    : "Desconectado — abre D:\\ComfyUI_Portable\\run_nvidia_gpu.bat",
         },
         {
             label: "LoRAs detectadas",
             ok: loraOk,
             detail: loraOk
                 ? `${engineStatus.lora_count} LoRAs disponibles`
-                : "Define GENESIS_LORA_SCAN_DIRS en backend/.env apuntando a tu carpeta de LoRAs",
+                : isComfyUI
+                    ? "Define GENESIS_LORA_SCAN_DIRS en backend/.env apuntando a tu carpeta de LoRAs"
+                    : "Solo disponible en modo ComfyUI local",
         },
         {
             label: "Generación imagen",
-            ok: true,
-            detail: "FLUX (HF API) — siempre disponible",
+            ok: isConnected,
+            detail: isComfyUI
+                ? "ComfyUI local — workflows flux_image.json (SDXL)"
+                : isHfSpace
+                    ? "HF FLUX API — FLUX.1-schnell — siempre disponible con token"
+                    : "Demo — sin generación real",
         },
         {
             label: "Upscale IA",
             ok: comfyOk,
-            detail: comfyOk ? "Real-ESRGAN vía ComfyUI" : "Requiere ComfyUI conectado",
+            detail: comfyOk
+                ? "Real-ESRGAN vía ComfyUI"
+                : "Requiere ComfyUI local — no disponible en modo HF Space o demo",
         },
     ];
 
@@ -320,6 +348,137 @@ function StatusPanel({ engineStatus }) {
                     </div>
                 </div>
             ))}
+        </div>
+    );
+}
+
+/* ─── Panel informativo de motor de imagen ──────────────────── */
+function PhotoEnginePanel({ engineStatus }) {
+    const mode = engineStatus?.mode || "mock";
+    const isComfyUI  = mode === "local_comfyui";
+    const isHfSpace  = mode === "hf_space";
+    const isConnected = engineStatus?.connected === true;
+
+    const MOTOR_OPTIONS = [
+        {
+            id: "auto",
+            label: "Auto",
+            badge: "Recomendado",
+            badgeColor: "var(--accent)",
+            active: false,
+            available: true,
+            privacy: "auto",
+            desc: "Usa HF FLUX si hay token activo, ComfyUI si está corriendo, o fallback si falla el modelo principal.",
+        },
+        {
+            id: "hf_flux",
+            label: "Cloud — HF FLUX API",
+            badge: isHfSpace && isConnected ? "ACTIVO" : "Disponible",
+            badgeColor: isHfSpace && isConnected ? "var(--hf)" : "var(--text-muted)",
+            active: isHfSpace && isConnected,
+            available: true,
+            privacy: "cloud",
+            desc: "Motor actual. HF Inference API con FLUX.1-schnell como fallback. ~5 segundos por imagen. Prompts enviados a HuggingFace.",
+        },
+        {
+            id: "local_comfyui",
+            label: "Local — ComfyUI",
+            badge: isComfyUI && isConnected ? "ACTIVO" : "No conectado",
+            badgeColor: isComfyUI && isConnected ? "var(--local)" : "var(--text-muted)",
+            active: isComfyUI && isConnected,
+            available: isComfyUI && isConnected,
+            privacy: "local",
+            desc: "Modo privado y controlado. LoRAs y workflows propios. Ningún prompt sale del equipo.",
+        },
+        {
+            id: "diffusers",
+            label: "Local — FLUX diffusers",
+            badge: "Futuro",
+            badgeColor: "var(--proc)",
+            active: false,
+            available: false,
+            privacy: "local",
+            desc: "Requiere torch + diffusers + modelos locales (~12 GB primera vez). Sin coste de API.",
+        },
+        {
+            id: "production",
+            label: "Producción — FLUX API / BFL",
+            badge: "Futuro",
+            badgeColor: "var(--text-muted)",
+            active: false,
+            available: false,
+            privacy: "cloud-own",
+            desc: "Para producto comercial. Cuenta propia, límites por usuario, métricas y control de coste.",
+        },
+        {
+            id: "private",
+            label: "Modo privado / sensible",
+            badge: "Requiere local",
+            badgeColor: "var(--err)",
+            active: false,
+            available: false,
+            privacy: "local",
+            desc: "Sin envío de prompts ni imágenes a cloud. Solo ComfyUI o FLUX local. Para proyectos privados.",
+        },
+    ];
+
+    const PRIVACY_LABELS = {
+        auto: { label: "Auto · depende del motor activo",  color: "var(--accent)" },
+        cloud: { label: "Cloud · prompts enviados a HuggingFace",  color: "var(--hf)" },
+        local: { label: "Local · 100% privado",             color: "var(--local)" },
+        "cloud-own": { label: "Cloud propio · cuenta y límites propios", color: "var(--proc)" },
+    };
+
+    return (
+        <div className="cf-foto-engine-info" data-testid="foto-engine-info">
+            <div className="cf-foto-engine-info__header">
+                <span className="cf-foto-engine-info__title">Motor de imagen</span>
+                <span className="cf-foto-engine-info__current" style={{
+                    color: isHfSpace ? "var(--hf)" : isComfyUI ? "var(--local)" : "var(--text-muted)",
+                }}>
+                    {isHfSpace ? "HF FLUX API · cloud" : isComfyUI ? "ComfyUI · local" : "Demo mock"}
+                </span>
+            </div>
+
+            <div className="cf-foto-engine-info__note">
+                <strong style={{ color: isHfSpace ? "var(--hf)" : isComfyUI ? "var(--local)" : "var(--text-muted)" }}>
+                    {isHfSpace
+                        ? "Cloud · HF Inference API — Uso recomendado: pruebas, previews, desarrollo, MVP."
+                        : isComfyUI
+                        ? "Local · ComfyUI — Modo privado y controlado. LoRAs y workflows propios."
+                        : "Demo · sin generación real."}
+                </strong>
+                {isHfSpace && (
+                    <span style={{ color: "var(--text-muted)", marginLeft: 6 }}>
+                        Modelo activo: FLUX.1-schnell · Privacidad: prompt enviado a HuggingFace
+                    </span>
+                )}
+            </div>
+
+            <div className="cf-foto-engine-info__options">
+                {MOTOR_OPTIONS.map(opt => {
+                    const pv = PRIVACY_LABELS[opt.privacy] || {};
+                    return (
+                        <div
+                            key={opt.id}
+                            className={`cf-foto-engine-opt${opt.active ? " cf-foto-engine-opt--active" : ""}${!opt.available && !opt.active ? " cf-foto-engine-opt--dim" : ""}`}
+                            style={opt.active ? { borderColor: opt.badgeColor, background: `color-mix(in srgb, ${opt.badgeColor} 6%, var(--surface-2))` } : {}}
+                        >
+                            <div className="cf-foto-engine-opt__head">
+                                <span className="cf-foto-engine-opt__label">{opt.label}</span>
+                                <span className="cf-foto-engine-opt__badge"
+                                      style={{ color: opt.badgeColor, borderColor: `color-mix(in srgb, ${opt.badgeColor} 40%, transparent)`, background: `color-mix(in srgb, ${opt.badgeColor} 12%, transparent)` }}>
+                                    {opt.badge}
+                                </span>
+                            </div>
+                            <div className="cf-foto-engine-opt__desc">{opt.desc}</div>
+                            <div className="cf-foto-engine-opt__privacy" style={{ color: pv.color }}>
+                                {pv.label}
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
         </div>
     );
 }
@@ -364,6 +523,7 @@ export default function CrearFotografiaPanel({
     const [compositionHint, setCompositionHint] = useState(""); // "" | portrait | medium_shot | full_body | landscape | product
     const [availableCheckpoints, setAvailableCheckpoints] = useState([]);
     const [showStatus, setShowStatus] = useState(false);
+    const [showEngineInfo, setShowEngineInfo] = useState(false);
     const [showPipelineDiag, setShowPipelineDiag] = useState(false);
     const [openStyleGroups, setOpenStyleGroups] = useState({ "Fotografía": true });
     const [styleTab, setStyleTab] = useState("presets"); // "presets" | "fooocus"
@@ -607,15 +767,30 @@ export default function CrearFotografiaPanel({
                         <Wifi size={13} /> Motor conectado
                     </div>
                 )}
-                <button
-                    type="button"
-                    className="text-[11px] flex items-center gap-1 px-2 py-1 rounded-lg ml-auto"
-                    style={{ color: "var(--text-muted)", background: "var(--surface-2)" }}
-                    onClick={() => setShowStatus(s => !s)}
-                >
-                    {showStatus ? "Ocultar detalle" : "Ver detalle motor"}
-                </button>
+                <div className="flex items-center gap-1 ml-auto">
+                    <button
+                        type="button"
+                        className="text-[11px] flex items-center gap-1 px-2 py-1 rounded-lg"
+                        style={{ color: "var(--text-muted)", background: "var(--surface-2)" }}
+                        onClick={() => setShowEngineInfo(s => !s)}
+                        title="Ver motores de imagen disponibles"
+                    >
+                        {showEngineInfo ? "Ocultar motores" : "Motor de imagen"}
+                    </button>
+                    <button
+                        type="button"
+                        className="text-[11px] flex items-center gap-1 px-2 py-1 rounded-lg"
+                        style={{ color: "var(--text-muted)", background: "var(--surface-2)" }}
+                        onClick={() => setShowStatus(s => !s)}
+                    >
+                        {showStatus ? "Ocultar detalle" : "Ver detalle motor"}
+                    </button>
+                </div>
             </div>
+
+            {showEngineInfo && (
+                <PhotoEnginePanel engineStatus={engineStatus} />
+            )}
 
             {showStatus && (
                 <StatusPanel engineStatus={{ ...engineStatus, lora_count: loraCount }} />

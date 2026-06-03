@@ -826,3 +826,103 @@
         min-height: 180px;
     }
 }
+
+/* ─── PhotoEnginePanel — Motor de imagen ──────────────────────────────────── */
+.cf-foto-engine-info {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.cf-foto-engine-info__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cf-foto-engine-info__title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.cf-foto-engine-info__current {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cf-foto-engine-info__note {
+  padding: 8px 14px;
+  font-size: 11px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-3) 60%, transparent);
+  line-height: 1.5;
+}
+
+.cf-foto-engine-info__options {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.cf-foto-engine-opt {
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.12s;
+}
+
+.cf-foto-engine-opt:last-child {
+  border-bottom: none;
+}
+
+.cf-foto-engine-opt--active {
+  border-left: 2px solid;
+}
+
+.cf-foto-engine-opt--dim {
+  opacity: 0.55;
+}
+
+.cf-foto-engine-opt__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 3px;
+}
+
+.cf-foto-engine-opt__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.cf-foto-engine-opt--active .cf-foto-engine-opt__label {
+  color: inherit;
+}
+
+.cf-foto-engine-opt__badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid;
+}
+
+.cf-foto-engine-opt__desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.5;
+  margin-bottom: 3px;
+}
+
+.cf-foto-engine-opt__privacy {
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.8;
+}
