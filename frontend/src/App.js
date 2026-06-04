@@ -10,6 +10,7 @@ import SculptorPanel from "./components/SculptorPanel";
 import Gallery from "./components/Gallery";
 import ImageLabPanel from "./components/ImageLabPanel";
 import CrearFotografiaPanel from "./components/CrearFotografiaPanel";
+import ImageLightbox from "./components/ImageLightbox";
 import NarrativePromptDirectorPanel from "./components/NarrativePromptDirectorPanel";
 import CharactersWorkshop from "./components/CharacterPanel";
 import TrainingPanel from "./components/TrainingPanel";
@@ -347,6 +348,7 @@ export default function App() {
         goal: "",
     });
     const [previewMediaError, setPreviewMediaError] = useState(false);
+    const [lightboxImageUrl, setLightboxImageUrl] = useState(null);
     const pollRef = useRef(null);
     const localVideoPathWarnedRef = useRef(null);
 
@@ -1377,7 +1379,9 @@ export default function App() {
                                             src={fluxImageUrl}
                                             alt="FLUX"
                                             data-testid="preview-flux-image"
-                                            style={{ width: "100%", height: "100%", objectFit: "contain", background: "#111" }}
+                                            onClick={() => setLightboxImageUrl(fluxImageUrl)}
+                                            title="Ver en grande"
+                                            style={{ width: "100%", height: "100%", objectFit: "contain", background: "#111", cursor: "zoom-in" }}
                                         />
                                     ) : previewMediaError && videoUrl ? (
                                         <div className="g2-aside__placeholder">
@@ -1469,11 +1473,23 @@ export default function App() {
                                                     >
                                                         <div className="g2-mini-row__thumb">
                                                             {j.type === "flux_image" && thumb ? (
-                                                                <img src={thumb} alt="" />
+                                                                <img
+                                                                    src={thumb}
+                                                                    alt=""
+                                                                    onClick={(e) => { e.stopPropagation(); setLightboxImageUrl(thumb); }}
+                                                                    title="Ver en grande"
+                                                                    style={{ cursor: "zoom-in" }}
+                                                                />
                                                             ) : url ? (
                                                                 <video src={url} muted preload="metadata" playsInline />
                                                             ) : thumb ? (
-                                                                <img src={thumb} alt="" />
+                                                                <img
+                                                                    src={thumb}
+                                                                    alt=""
+                                                                    onClick={(e) => { e.stopPropagation(); setLightboxImageUrl(thumb); }}
+                                                                    title="Ver en grande"
+                                                                    style={{ cursor: "zoom-in" }}
+                                                                />
                                                             ) : (
                                                                 <Play size={12} />
                                                             )}
@@ -1550,6 +1566,7 @@ export default function App() {
                 theme={theme}
                 onOpenEngineSettings={() => setDialogOpen(true)}
             />
+            <ImageLightbox url={lightboxImageUrl} onClose={() => setLightboxImageUrl(null)} />
         </>
     );
 }

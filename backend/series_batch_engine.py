@@ -205,7 +205,14 @@ def make_frame_job_params(
     }
     w, h = aspect_map.get(series.get("aspect_ratio", "1:1"), (1024, 1024))
 
-    return {
+    has_real_refs = bool(
+        series.get("subject_refs")
+        or series.get("pose_refs")
+        or series.get("location_refs")
+        or series.get("style_refs")
+    )
+
+    params = {
         "prompt": frame_prompt,
         "negative_prompt": series.get("painting_negative_prompt", ""),
         "flux_mode": "hf_api",
@@ -227,3 +234,6 @@ def make_frame_job_params(
         "_series_id": series["id"],
         "_frame_index": frame_index,
     }
+    if has_real_refs:
+        params["_force_comfyui"] = True
+    return params

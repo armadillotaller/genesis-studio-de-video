@@ -3035,6 +3035,42 @@ class PhotoSeriesRequest(BaseModel):
     director_output: Optional[dict] = None
 
 
+async def _assert_comfyui_for_visual_refs(
+    subject_refs: list,
+    pose_refs: list,
+    location_refs: list,
+    style_refs: list,
+) -> bool:
+    """Si hay refs visuales, exige ComfyUI activo. Devuelve True cuando hay refs y ComfyUI responde."""
+    has_real_refs = bool(subject_refs or pose_refs or location_refs or style_refs)
+    if not has_real_refs:
+        return False
+    _comfy_base = (engines.config.comfyui_url or "").strip().rstrip("/")
+    _comfy_reachable = False
+    if _comfy_base:
+        try:
+            async with httpx.AsyncClient(timeout=3.0) as _cli:
+                _ping = await _cli.get(f"{_comfy_base}/system_stats")
+                _comfy_reachable = _ping.status_code == 200
+        except Exception:
+            _comfy_reachable = False
+    if not _comfy_reachable:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "reference_mode_requires_comfyui",
+                "message": (
+                    "Las referencias visuales reales requieren ComfyUI local activo. "
+                    "Arranca ComfyUI desde el launcher de Génesis o reinicia la aplicación "
+                    "con ComfyUI habilitado. "
+                    "Si quieres generar sin referencias, elimina las referencias antes de generar."
+                ),
+                "comfyui_url": _comfy_base or None,
+            },
+        )
+    return True
+
+
 @api.post("/generate/photo-series")
 async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundTasks):
     """Genera una serie de imágenes con continuidad controlada.
@@ -3070,6 +3106,10 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         ref_hints.append(f"{len(req.location_refs)} location ref{'s' if len(req.location_refs)>1 else ''}")
     if req.style_refs:
         ref_hints.append(f"{len(req.style_refs)} style ref{'s' if len(req.style_refs)>1 else ''}")
+
+    await _assert_comfyui_for_visual_refs(
+        req.subject_refs, req.pose_refs, req.location_refs, req.style_refs
+    )
 
     master_prompt = _build_master_prompt(
         base_brief=req.master_brief,
@@ -3351,34 +3391,9 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
     }
 
     # ── AUTO-ROUTING: referencias visuales reales → solo ComfyUI local ──────
-    # Si el usuario sube imágenes de referencia, la app decide sola el motor.
-    # HF cloud no puede usar IP-Adapter; ComfyUI sí. El usuario no debe saber esto.
-    has_real_refs = bool(req.subject_refs or req.pose_refs or req.location_refs or req.style_refs)
-    if has_real_refs:
-        _comfy_base = (engines.config.comfyui_url or "").strip().rstrip("/")
-        _comfy_reachable = False
-        if _comfy_base:
-            try:
-                async with httpx.AsyncClient(timeout=3.0) as _cli:
-                    _ping = await _cli.get(f"{_comfy_base}/system_stats")
-                    _comfy_reachable = _ping.status_code == 200
-            except Exception:
-                _comfy_reachable = False
-        if not _comfy_reachable:
-            raise HTTPException(
-                status_code=422,
-                detail={
-                    "error": "reference_mode_requires_comfyui",
-                    "message": (
-                        "Las referencias visuales reales requieren ComfyUI local activo. "
-                        "Arranca ComfyUI desde el launcher de Génesis o reinicia la aplicación "
-                        "con ComfyUI habilitado. "
-                        "Si quieres generar sin referencias, elimina las referencias antes de generar."
-                    ),
-                    "comfyui_url": _comfy_base or None,
-                },
-            )
-        # ComfyUI disponible: forzar ruta ComfyUI independientemente del ENGINE_MODE global
+    if await _assert_comfyui_for_visual_refs(
+        req.subject_refs, req.pose_refs, req.location_refs, req.style_refs
+    ):
         params["_force_comfyui"] = True
 
     attach_continuity_from_dict(params)

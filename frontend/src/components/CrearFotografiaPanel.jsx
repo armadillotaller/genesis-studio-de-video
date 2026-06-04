@@ -14,6 +14,7 @@ import LoraRecommender from "./LoraRecommender";
 import FooocusStylePicker from "./FooocusStylePicker";
 import BatchSeriesPanel from "./BatchSeriesPanel";
 import CharacterPicker from "./CharacterPicker";
+import ImageLightbox from "./ImageLightbox";
 
 /* ─── Presets de estilo (agrupados) ─────────────────────────── */
 const STYLE_PRESET_GROUPS = [
@@ -538,6 +539,8 @@ export default function CrearFotografiaPanel({
     const [continuityNegative, setContinuityNegative] = useState("");
     const [showTechPrompt, setShowTechPrompt] = useState(false);
     const [showArtisticStyles, setShowArtisticStyles] = useState(false);
+    const [comfyuiReachable, setComfyuiReachable] = useState(false);
+    const [lightboxUrl, setLightboxUrl] = useState(null);
     const narrativeRef = useRef(null);
 
     useEffect(() => {
@@ -557,6 +560,23 @@ export default function CrearFotografiaPanel({
             setAvailableCheckpoints(r.data.checkpoints || []);
         }).catch(() => {});
     }, []);
+
+    useEffect(() => {
+        const base = (engineStatus?.comfyui_url || "http://127.0.0.1:8188").replace(/\/$/, "");
+        let cancelled = false;
+        (async () => {
+            try {
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 3000);
+                const r = await fetch(`${base}/system_stats`, { signal: ctrl.signal });
+                clearTimeout(timer);
+                if (!cancelled) setComfyuiReachable(r.ok);
+            } catch {
+                if (!cancelled) setComfyuiReachable(false);
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [engineStatus?.comfyui_url]);
 
     // Prefill desde personaje (viene de App.js via botón "Generar con este personaje")
     useEffect(() => {
@@ -695,28 +715,27 @@ export default function CrearFotografiaPanel({
     }
 
     const totalRefs = subjectRefs.length + poseRefs.length + locationRefs.length + styleRefs.length;
-    const engineMode = engineStatus?.mode || "mock";
-    const refsVisualInComfy = engineMode === "local_comfyui";
 
-    function referenceStatusNote() {
-        if (!refsVisualInComfy) {
-            return " Referencias guardadas · el motor cloud (HF FLUX) usa solo el prompt; uso visual real con IP-Adapter solo en ComfyUI local.";
+    function referenceStatusNote(forBatch = false) {
+        const batchLead = forBatch ? "Estas referencias se aplicarán a toda la serie. " : "";
+        if (!comfyuiReachable) {
+            return `${batchLead}Las referencias reales requieren ComfyUI local activo.`;
         }
         if (subjectRefs.length > 0 && (poseRefs.length > 0 || locationRefs.length > 0)) {
             const styleBit = styleRefs.length > 0 ? " + estilo" : "";
-            return ` Referencias visuales activas en ComfyUI · IP-Adapter: sujeto + pose/ambiente${styleBit}.`;
+            return `${batchLead}Referencias visuales activas con ComfyUI · IP-Adapter: sujeto + pose/ambiente${styleBit}.`;
         }
         if (subjectRefs.length > 0) {
             const styleBit = styleRefs.length > 0 ? " + estilo" : "";
-            return ` Referencias visuales activas en ComfyUI · IP-Adapter: sujeto${styleBit}.`;
+            return `${batchLead}Referencias visuales activas con ComfyUI · IP-Adapter: sujeto${styleBit}.`;
         }
         if (poseRefs.length > 0 || locationRefs.length > 0) {
-            return " Referencias visuales activas en ComfyUI (pose/ambiente).";
+            return `${batchLead}Referencias visuales activas con ComfyUI (pose/ambiente).`;
         }
         if (styleRefs.length > 0) {
-            return " Referencias visuales activas en ComfyUI (estilo).";
+            return `${batchLead}Referencias visuales activas con ComfyUI (estilo).`;
         }
-        return " Referencias añadidas · ComfyUI local.";
+        return `${batchLead}Referencias visuales activas con ComfyUI.`;
     }
 
     const checkpointLabel = checkpoint
@@ -868,6 +887,87 @@ export default function CrearFotografiaPanel({
                 ))}
             </div>
 
+            {/* Referencias compartidas: Imagen única + Batch Series */}
+            <div className="cf-foto-surface" id="cf-foto-refs">
+                <div className="cf-foto-surface__head">
+                    <div className="cf-foto-eyebrow">
+                        {genMode === "batch"
+                            ? "Referencias de la serie"
+                            : (creationMode === "personaje" ? "Referencias opcionales" : "Referencias visuales")}
+                    </div>
+                    {totalRefs > 0 && (
+                        <button
+                            type="button"
+                            className="text-[11px]"
+                            style={{ color: "var(--text-muted)" }}
+                            onClick={() => { setSubjectRefs([]); setPoseRefs([]); setLocationRefs([]); setStyleRefs([]); }}
+                        >
+                            Limpiar
+                        </button>
+                    )}
+                </div>
+                {creationMode === "personaje" && (
+                    <p className="text-[11px] mb-2" style={{ color: "var(--text-muted)" }}>
+                        En modo personaje, la referencia de sujeto no es necesaria — el LoRA define la identidad.
+                        Puedes añadir pose, lugar o estilo opcionales.
+                    </p>
+                )}
+                <div className="cf-foto-refcards-grid">
+                {creationMode !== "personaje" && (
+                    <RefCard
+                        icon={User}
+                        label="Modelo / Sujeto"
+                        color="#8b5cf6"
+                        images={subjectRefs}
+                        onAdd={addRef(setSubjectRefs)}
+                        onRemove={removeRef(setSubjectRefs)}
+                    />
+                )}
+                <RefCard
+                    icon={Sparkles}
+                    label="Pose / Composición"
+                    color="#f59e0b"
+                    images={poseRefs}
+                    onAdd={addRef(setPoseRefs)}
+                    onRemove={removeRef(setPoseRefs)}
+                />
+                <RefCard
+                    icon={MapPin}
+                    label="Lugar / Ambiente"
+                    color="#10b981"
+                    images={locationRefs}
+                    onAdd={addRef(setLocationRefs)}
+                    onRemove={removeRef(setLocationRefs)}
+                />
+                <RefCard
+                    icon={Palette}
+                    label="Estilo / Referencia visual"
+                    color="#ec4899"
+                    images={styleRefs}
+                    onAdd={addRef(setStyleRefs)}
+                    onRemove={removeRef(setStyleRefs)}
+                />
+                </div>
+            </div>
+
+            {totalRefs > 0 && (
+                <div
+                    className="rounded-lg px-3 py-2 text-[11px] flex items-start gap-2"
+                    style={{
+                        background: comfyuiReachable
+                            ? "color-mix(in srgb, var(--accent) 8%, var(--surface-2))"
+                            : "color-mix(in srgb, var(--err) 10%, var(--surface-2))",
+                        color: comfyuiReachable ? "var(--text-muted)" : "var(--err)",
+                    }}
+                >
+                    <ImageIcon size={12} className="shrink-0 mt-0.5" style={{ color: comfyuiReachable ? "var(--accent)" : "var(--err)" }} />
+                    <span>
+                        {totalRefs} imagen{totalRefs > 1 ? "es" : ""} de referencia.
+                        {" "}{referenceStatusNote(genMode === "batch")}
+                    </span>
+                </div>
+            )}
+
             {/* ── MODO BATCH SERIES ── */}
             {genMode === "batch" && (
                 <BatchSeriesPanel
@@ -875,6 +975,9 @@ export default function CrearFotografiaPanel({
                     poseRefs={poseRefs}
                     locationRefs={locationRefs}
                     styleRefs={styleRefs}
+                    totalRefs={totalRefs}
+                    comfyuiReachable={comfyuiReachable}
+                    referenceStatusNote={referenceStatusNote(true)}
                     stylePreset={stylePreset}
                     paintingStylePrompt={
                         fooocusStyle?.prompt
@@ -889,6 +992,7 @@ export default function CrearFotografiaPanel({
                     qualityMode={qualityMode}
                     checkpoint={checkpoint}
                     onError={onError}
+                    onOpenImage={setLightboxUrl}
                 />
             )}
 
@@ -1046,66 +1150,6 @@ export default function CrearFotografiaPanel({
                         </div>
                     </div>
                 )}
-            </div>
-
-            <div className="cf-foto-surface" id="cf-foto-refs">
-                <div className="cf-foto-surface__head">
-                    <div className="cf-foto-eyebrow">
-                        {creationMode === "personaje" ? "Referencias opcionales" : "Referencias visuales"}
-                    </div>
-                    {totalRefs > 0 && (
-                        <button
-                            type="button"
-                            className="text-[11px]"
-                            style={{ color: "var(--text-muted)" }}
-                            onClick={() => { setSubjectRefs([]); setPoseRefs([]); setLocationRefs([]); setStyleRefs([]); }}
-                        >
-                            Limpiar
-                        </button>
-                    )}
-                </div>
-                {creationMode === "personaje" && (
-                    <p className="text-[11px] mb-2" style={{ color: "var(--text-muted)" }}>
-                        En modo personaje, la referencia de sujeto no es necesaria — el LoRA define la identidad.
-                        Puedes añadir pose, lugar o estilo opcionales.
-                    </p>
-                )}
-                <div className="cf-foto-refcards-grid">
-                {creationMode !== "personaje" && (
-                    <RefCard
-                        icon={User}
-                        label="Modelo / Sujeto"
-                        color="#8b5cf6"
-                        images={subjectRefs}
-                        onAdd={addRef(setSubjectRefs)}
-                        onRemove={removeRef(setSubjectRefs)}
-                    />
-                )}
-                <RefCard
-                    icon={Sparkles}
-                    label="Pose / Composición"
-                    color="#f59e0b"
-                    images={poseRefs}
-                    onAdd={addRef(setPoseRefs)}
-                    onRemove={removeRef(setPoseRefs)}
-                />
-                <RefCard
-                    icon={MapPin}
-                    label="Lugar / Ambiente"
-                    color="#10b981"
-                    images={locationRefs}
-                    onAdd={addRef(setLocationRefs)}
-                    onRemove={removeRef(setLocationRefs)}
-                />
-                <RefCard
-                    icon={Palette}
-                    label="Estilo / Referencia visual"
-                    color="#ec4899"
-                    images={styleRefs}
-                    onAdd={addRef(setStyleRefs)}
-                    onRemove={removeRef(setStyleRefs)}
-                />
-                </div>
             </div>
 
             {/* ── Estilos artísticos y creativos — colapsable ── */}
@@ -1373,20 +1417,6 @@ export default function CrearFotografiaPanel({
                 )}
             </div>
 
-            {/* Nota sobre referencias */}
-            {totalRefs > 0 && (
-                <div
-                    className="rounded-lg px-3 py-2 text-[11px] flex items-start gap-2"
-                    style={{ background: "color-mix(in srgb, var(--accent) 8%, var(--surface-2))", color: "var(--text-muted)" }}
-                >
-                    <ImageIcon size={12} className="shrink-0 mt-0.5" style={{ color: "var(--accent)" }} />
-                    <span>
-                        {totalRefs} imagen{totalRefs > 1 ? "es" : ""} de referencia.
-                        {referenceStatusNote()}
-                    </span>
-                </div>
-            )}
-
             {resultImages.length > 0 && (
                 <div className="space-y-3 pt-1">
                     <div className="flex items-center gap-2">
@@ -1398,12 +1428,20 @@ export default function CrearFotografiaPanel({
                     <div className="grid gap-3" style={{ gridTemplateColumns: resultImages.length === 1 ? "1fr" : "repeat(auto-fill, minmax(160px, 1fr))" }}>
                         {resultImages.map((url, i) => (
                             <div key={i} className="relative group rounded-xl overflow-hidden" style={{ border: "1px solid var(--border)", background: "var(--surface-2)" }}>
-                                <img
-                                    src={absUrl(url)}
-                                    alt={`Resultado ${i + 1}`}
-                                    className="w-full object-contain"
-                                    style={{ display: "block", maxHeight: resultImages.length === 1 ? "640px" : "280px" }}
-                                />
+                                <button
+                                    type="button"
+                                    className="w-full block"
+                                    onClick={() => setLightboxUrl(url)}
+                                    title="Ver en grande"
+                                    style={{ cursor: "zoom-in" }}
+                                >
+                                    <img
+                                        src={absUrl(url)}
+                                        alt={`Resultado ${i + 1}`}
+                                        className="w-full object-contain"
+                                        style={{ display: "block", maxHeight: resultImages.length === 1 ? "640px" : "280px" }}
+                                    />
+                                </button>
                                 <div className="absolute inset-0 flex items-end justify-center gap-2 p-2 opacity-0 group-hover:opacity-100 transition-opacity"
                                     style={{ background: "linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 50%)" }}>
                                     <a
@@ -1445,7 +1483,9 @@ export default function CrearFotografiaPanel({
                                 <span className="text-xs font-semibold" style={{ color: "#8b5cf6" }}>Upscale 4× Real-ESRGAN</span>
                             </div>
                             <div className="relative rounded-xl overflow-hidden" style={{ border: "1px solid #8b5cf6" }}>
-                                <img src={absUrl(upscaleResult)} alt="Upscale result" className="w-full object-contain" style={{ maxHeight: "800px", background: "var(--surface-2)" }} />
+                                <button type="button" className="w-full block" onClick={() => setLightboxUrl(upscaleResult)} title="Ver en grande" style={{ cursor: "zoom-in" }}>
+                                    <img src={absUrl(upscaleResult)} alt="Upscale result" className="w-full object-contain" style={{ maxHeight: "800px", background: "var(--surface-2)" }} />
+                                </button>
                                 <div className="absolute bottom-2 right-2">
                                     <a
                                         href={absUrl(upscaleResult)}
@@ -1535,7 +1575,9 @@ export default function CrearFotografiaPanel({
                             <div className="cf-foto-eyebrow">Último resultado</div>
                         </div>
                         <div className="cf-foto-aside__preview">
-                            <img src={absUrl(resultImages[0])} alt="" />
+                            <button type="button" className="w-full block" onClick={() => setLightboxUrl(resultImages[0])} title="Ver en grande" style={{ cursor: "zoom-in" }}>
+                                <img src={absUrl(resultImages[0])} alt="" />
+                            </button>
                         </div>
                     </div>
                 )}
@@ -1543,6 +1585,8 @@ export default function CrearFotografiaPanel({
 
             </div>
             )}
+
+            <ImageLightbox url={lightboxUrl} onClose={() => setLightboxUrl(null)} />
 
         </div>
     );

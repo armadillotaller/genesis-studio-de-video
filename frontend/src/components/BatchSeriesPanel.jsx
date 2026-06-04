@@ -13,7 +13,7 @@ import {
     Download, ExternalLink, Film, Layers, Loader2,
     Play, RefreshCw, X, Zap, Plus, Trash2,
 } from "lucide-react";
-import { api, absUrl } from "../lib/api";
+import { api, absUrl, formatAxiosDetail } from "../lib/api";
 
 /* ── Constantes ─────────────────────────────────────────────── */
 const MODES = [
@@ -143,7 +143,7 @@ function FrameList({ frames, onChange, mode, count }) {
 }
 
 /* ── Resultados de serie ─────────────────────────────────────── */
-function SeriesResults({ seriesId, title, totalCount, onClose }) {
+function SeriesResults({ seriesId, title, totalCount, onClose, onOpenImage }) {
     const [results, setResults] = useState(null);
     const [rerunning, setRerunning] = useState(null);
     const pollRef = useRef(null);
@@ -254,12 +254,20 @@ function SeriesResults({ seriesId, title, totalCount, onClose }) {
 
                             {imgUrl ? (
                                 <>
-                                    <img
-                                        src={absUrl(imgUrl)}
-                                        alt={`Frame ${i + 1}`}
-                                        className="w-full object-cover"
-                                        style={{ aspectRatio: "1/1" }}
-                                    />
+                                    <button
+                                        type="button"
+                                        className="w-full block"
+                                        onClick={() => onOpenImage?.(imgUrl)}
+                                        title="Ver en grande"
+                                        style={{ cursor: "zoom-in" }}
+                                    >
+                                        <img
+                                            src={absUrl(imgUrl)}
+                                            alt={`Frame ${i + 1}`}
+                                            className="w-full object-cover"
+                                            style={{ aspectRatio: "1/1" }}
+                                        />
+                                    </button>
                                     {/* Acciones */}
                                     <div
                                         className="absolute inset-0 flex items-end justify-center gap-1 p-1.5 opacity-0 group-hover:opacity-100 transition-opacity"
@@ -337,6 +345,9 @@ export default function BatchSeriesPanel({
     poseRefs = [],
     locationRefs = [],
     styleRefs = [],
+    totalRefs = 0,
+    comfyuiReachable = false,
+    referenceStatusNote = "",
     stylePreset = "",
     paintingStylePrompt = "",
     paintingNegativePrompt = "",
@@ -347,6 +358,7 @@ export default function BatchSeriesPanel({
     qualityMode = "quality",
     checkpoint = "",
     onError,
+    onOpenImage,
 }) {
     const [seriesTitle, setSeriesTitle] = useState("");
     const [masterBrief, setMasterBrief] = useState("");
@@ -361,6 +373,13 @@ export default function BatchSeriesPanel({
     async function handleGenerate() {
         if (!masterBrief.trim()) {
             onError?.("Escribe el brief maestro de la serie antes de generar.");
+            return;
+        }
+        if (totalRefs > 0 && !comfyuiReachable) {
+            onError?.(
+                "Las referencias visuales reales requieren ComfyUI local activo. "
+                + "Arranca ComfyUI desde el launcher de Génesis o reinicia la aplicación con ComfyUI habilitado."
+            );
             return;
         }
         setGenerating(true);
@@ -394,7 +413,11 @@ export default function BatchSeriesPanel({
                 count: r.data.frame_count,
             });
         } catch (e) {
-            onError?.(e.response?.data?.detail || e.message || "Error lanzando la serie.");
+            const detail422 = e?.response?.data?.detail;
+            const msg = (detail422 && typeof detail422 === "object" && detail422.message)
+                ? detail422.message
+                : (formatAxiosDetail(e) || "Error lanzando la serie.");
+            onError?.(msg);
         } finally {
             setGenerating(false);
         }
@@ -404,6 +427,21 @@ export default function BatchSeriesPanel({
 
     return (
         <div className="space-y-5">
+
+            {totalRefs > 0 && referenceStatusNote && (
+                <div
+                    className="rounded-lg px-3 py-2 text-[11px]"
+                    style={{
+                        background: comfyuiReachable
+                            ? "color-mix(in srgb, var(--accent) 8%, var(--surface-2))"
+                            : "color-mix(in srgb, var(--err) 10%, var(--surface-2))",
+                        color: comfyuiReachable ? "var(--text-muted)" : "var(--err)",
+                        border: `1px solid ${comfyuiReachable ? "color-mix(in srgb, var(--accent) 25%, var(--border))" : "color-mix(in srgb, var(--err) 30%, transparent)"}`,
+                    }}
+                >
+                    {referenceStatusNote}
+                </div>
+            )}
 
             {/* Título de serie */}
             <div>
@@ -542,6 +580,7 @@ export default function BatchSeriesPanel({
                         title={activeSeries.title}
                         totalCount={activeSeries.count}
                         onClose={() => setActiveSeries(null)}
+                        onOpenImage={onOpenImage}
                     />
                 </div>
             )}
