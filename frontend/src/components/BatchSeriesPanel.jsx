@@ -347,7 +347,6 @@ export default function BatchSeriesPanel({
     styleRefs = [],
     totalRefs = 0,
     comfyuiReachable = false,
-    referenceStatusNote = "",
     stylePreset = "",
     paintingStylePrompt = "",
     paintingNegativePrompt = "",
@@ -425,10 +424,16 @@ export default function BatchSeriesPanel({
 
     const modeObj = MODES.find(m => m.id === mode) || MODES[0];
 
+    const seriesRefsNote = totalRefs > 0
+        ? (comfyuiReachable
+            ? `${totalRefs} imagen${totalRefs > 1 ? "es" : ""} de referencia · Se aplicarán a toda la serie con ComfyUI/IP-Adapter.`
+            : `${totalRefs} imagen${totalRefs > 1 ? "es" : ""} de referencia · Se aplicarán a toda la serie. Para usarlas visualmente necesitas ComfyUI local activo.`)
+        : "";
+
     return (
         <div className="space-y-5">
 
-            {totalRefs > 0 && referenceStatusNote && (
+            {seriesRefsNote && (
                 <div
                     className="rounded-lg px-3 py-2 text-[11px]"
                     style={{
@@ -439,7 +444,7 @@ export default function BatchSeriesPanel({
                         border: `1px solid ${comfyuiReachable ? "color-mix(in srgb, var(--accent) 25%, var(--border))" : "color-mix(in srgb, var(--err) 30%, transparent)"}`,
                     }}
                 >
-                    {referenceStatusNote}
+                    {seriesRefsNote}
                 </div>
             )}
 

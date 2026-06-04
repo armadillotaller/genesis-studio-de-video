@@ -716,26 +716,25 @@ export default function CrearFotografiaPanel({
 
     const totalRefs = subjectRefs.length + poseRefs.length + locationRefs.length + styleRefs.length;
 
-    function referenceStatusNote(forBatch = false) {
-        const batchLead = forBatch ? "Estas referencias se aplicarán a toda la serie. " : "";
+    function referenceStatusNote() {
         if (!comfyuiReachable) {
-            return `${batchLead}Las referencias reales requieren ComfyUI local activo.`;
+            return "Las referencias reales requieren ComfyUI local activo.";
         }
         if (subjectRefs.length > 0 && (poseRefs.length > 0 || locationRefs.length > 0)) {
             const styleBit = styleRefs.length > 0 ? " + estilo" : "";
-            return `${batchLead}Referencias visuales activas con ComfyUI · IP-Adapter: sujeto + pose/ambiente${styleBit}.`;
+            return `Referencias visuales activas con ComfyUI · IP-Adapter: sujeto + pose/ambiente${styleBit}.`;
         }
         if (subjectRefs.length > 0) {
             const styleBit = styleRefs.length > 0 ? " + estilo" : "";
-            return `${batchLead}Referencias visuales activas con ComfyUI · IP-Adapter: sujeto${styleBit}.`;
+            return `Referencias visuales activas con ComfyUI · IP-Adapter: sujeto${styleBit}.`;
         }
         if (poseRefs.length > 0 || locationRefs.length > 0) {
-            return `${batchLead}Referencias visuales activas con ComfyUI (pose/ambiente).`;
+            return "Referencias visuales activas con ComfyUI (pose/ambiente).";
         }
         if (styleRefs.length > 0) {
-            return `${batchLead}Referencias visuales activas con ComfyUI (estilo).`;
+            return "Referencias visuales activas con ComfyUI (estilo).";
         }
-        return `${batchLead}Referencias visuales activas con ComfyUI.`;
+        return "Referencias visuales activas con ComfyUI.";
     }
 
     const checkpointLabel = checkpoint
@@ -950,7 +949,7 @@ export default function CrearFotografiaPanel({
                 </div>
             </div>
 
-            {totalRefs > 0 && (
+            {totalRefs > 0 && genMode !== "batch" && (
                 <div
                     className="rounded-lg px-3 py-2 text-[11px] flex items-start gap-2"
                     style={{
@@ -963,7 +962,7 @@ export default function CrearFotografiaPanel({
                     <ImageIcon size={12} className="shrink-0 mt-0.5" style={{ color: comfyuiReachable ? "var(--accent)" : "var(--err)" }} />
                     <span>
                         {totalRefs} imagen{totalRefs > 1 ? "es" : ""} de referencia.
-                        {" "}{referenceStatusNote(genMode === "batch")}
+                        {" "}{referenceStatusNote()}
                     </span>
                 </div>
             )}
@@ -977,7 +976,6 @@ export default function CrearFotografiaPanel({
                     styleRefs={styleRefs}
                     totalRefs={totalRefs}
                     comfyuiReachable={comfyuiReachable}
-                    referenceStatusNote={referenceStatusNote(true)}
                     stylePreset={stylePreset}
                     paintingStylePrompt={
                         fooocusStyle?.prompt
