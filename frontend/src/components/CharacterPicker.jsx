@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, User, CheckCircle2, Zap } from "lucide-react";
 import { api, absUrl } from "../lib/api";
 
@@ -14,6 +14,12 @@ export default function CharacterPicker({ selectedId, onSelect }) {
     const [loading, setLoading] = useState(true);
     const [profile, setProfile] = useState(null);
     const [profileLoading, setProfileLoading] = useState(false);
+    const onSelectRef = useRef(onSelect);
+    const loadedIdRef = useRef(null);
+
+    useEffect(() => {
+        onSelectRef.current = onSelect;
+    }, [onSelect]);
 
     useEffect(() => {
         api.get("/characters")
@@ -22,26 +28,35 @@ export default function CharacterPicker({ selectedId, onSelect }) {
             .finally(() => setLoading(false));
     }, []);
 
-    const loadProfile = useCallback(async (charId) => {
+    const loadProfile = useCallback(async (charId, { notifyParent = false } = {}) => {
+        if (!charId) return;
         setProfileLoading(true);
-        setProfile(null);
         try {
             const r = await api.get(`/characters/${charId}/generation-profile`);
             setProfile(r.data);
-            onSelect?.(r.data);
+            loadedIdRef.current = charId;
+            if (notifyParent) onSelectRef.current?.(r.data);
         } catch {
-            /* silently ignore */
+            setProfile(null);
+            loadedIdRef.current = null;
         } finally {
             setProfileLoading(false);
         }
-    }, [onSelect]);
+    }, []);
 
     useEffect(() => {
-        if (selectedId) loadProfile(selectedId);
+        if (!selectedId) {
+            setProfile(null);
+            loadedIdRef.current = null;
+            return;
+        }
+        if (loadedIdRef.current === selectedId) return;
+        loadProfile(selectedId, { notifyParent: false });
     }, [selectedId, loadProfile]);
 
     function handleSelect(char) {
-        loadProfile(char.id);
+        if (char.id === selectedId && loadedIdRef.current === char.id) return;
+        loadProfile(char.id, { notifyParent: true });
     }
 
     const usable = chars.filter(c =>

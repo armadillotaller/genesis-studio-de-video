@@ -573,6 +573,12 @@ export default function CrearFotografiaPanel({
         if (profile?.checkpoint_recommended) setCheckpoint(profile.checkpoint_recommended);
     }, []);
 
+    const handleCharacterPickerSelect = useCallback((profile) => {
+        if (!profile?.character_id) return;
+        setSelectedCharId(profile.character_id);
+        handleCharacterProfileLoaded(profile);
+    }, [handleCharacterProfileLoaded]);
+
     useEffect(() => {
         if (!initialContinuityNarrativeNonce) return;
         if (initialContinuityNarrative) setNarrative(initialContinuityNarrative);
@@ -689,6 +695,29 @@ export default function CrearFotografiaPanel({
     }
 
     const totalRefs = subjectRefs.length + poseRefs.length + locationRefs.length + styleRefs.length;
+    const engineMode = engineStatus?.mode || "mock";
+    const refsVisualInComfy = engineMode === "local_comfyui";
+
+    function referenceStatusNote() {
+        if (!refsVisualInComfy) {
+            return " Referencias guardadas · el motor cloud (HF FLUX) usa solo el prompt; uso visual real con IP-Adapter solo en ComfyUI local.";
+        }
+        if (subjectRefs.length > 0 && (poseRefs.length > 0 || locationRefs.length > 0)) {
+            const styleBit = styleRefs.length > 0 ? " + estilo" : "";
+            return ` Referencias visuales activas en ComfyUI · IP-Adapter: sujeto + pose/ambiente${styleBit}.`;
+        }
+        if (subjectRefs.length > 0) {
+            const styleBit = styleRefs.length > 0 ? " + estilo" : "";
+            return ` Referencias visuales activas en ComfyUI · IP-Adapter: sujeto${styleBit}.`;
+        }
+        if (poseRefs.length > 0 || locationRefs.length > 0) {
+            return " Referencias visuales activas en ComfyUI (pose/ambiente).";
+        }
+        if (styleRefs.length > 0) {
+            return " Referencias visuales activas en ComfyUI (estilo).";
+        }
+        return " Referencias añadidas · ComfyUI local.";
+    }
 
     const checkpointLabel = checkpoint
         ? checkpoint.replace(/\.safetensors$/i, "").slice(0, 28)
@@ -816,10 +845,7 @@ export default function CrearFotografiaPanel({
                     </div>
                     <CharacterPicker
                         selectedId={selectedCharId}
-                        onSelect={(profile) => {
-                            setSelectedCharId(profile.character_id);
-                            handleCharacterProfileLoaded(profile);
-                        }}
+                        onSelect={handleCharacterPickerSelect}
                     />
                 </div>
             )}
@@ -1356,12 +1382,7 @@ export default function CrearFotografiaPanel({
                     <ImageIcon size={12} className="shrink-0 mt-0.5" style={{ color: "var(--accent)" }} />
                     <span>
                         {totalRefs} imagen{totalRefs > 1 ? "es" : ""} de referencia.
-                        {subjectRefs.length > 0 && poseRefs.length > 0
-                            ? " IPAdapter activo: sujeto + pose" + (styleRefs.length > 0 ? " + estilo" : "") + "."
-                            : subjectRefs.length > 0
-                            ? " IPAdapter activo: referencia de sujeto."
-                            : " Referencias usadas como guía de prompt."
-                        }
+                        {referenceStatusNote()}
                     </span>
                 </div>
             )}
