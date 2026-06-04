@@ -667,7 +667,12 @@ export default function App() {
                 setSubmitting(false);
             }
         } catch (e) {
-            setApiError(formatAxiosDetail(e) || "Error generando fotografía.");
+            // 422 del backend incluye detail.message explicando por qué falló el routing
+            const detail422 = e?.response?.data?.detail;
+            const msg = (detail422 && typeof detail422 === "object" && detail422.message)
+                ? detail422.message
+                : (formatAxiosDetail(e) || "Error generando fotografía.");
+            setApiError(msg);
             setSubmitting(false);
         }
     }

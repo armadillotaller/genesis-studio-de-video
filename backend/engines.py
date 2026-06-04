@@ -208,13 +208,16 @@ async def list_models() -> dict:
 
 async def generate(job_type: str, params: dict, progress_cb) -> dict:
     mode = config.mode
-    logger.info("Generation job_type=%s mode=%s", job_type, mode)
+    force_comfy = bool(params.get("_force_comfyui"))
+    logger.info("Generation job_type=%s mode=%s force_comfyui=%s", job_type, mode, force_comfy)
 
-    if mode == "local_comfyui" and not (config.comfyui_url or "").strip():
-        raise RuntimeError(
-            "Motor local_comfyui activo pero falta COMFYUI_URL. "
-            "Configúralo en Ajustes → Motor (ComfyUI local) o variable de entorno COMFYUI_URL."
-        )
+    if force_comfy or mode == "local_comfyui":
+        if not (config.comfyui_url or "").strip():
+            raise RuntimeError(
+                "Motor ComfyUI requerido pero falta COMFYUI_URL. "
+                "Arranca ComfyUI desde el launcher de Génesis o configura COMFYUI_URL."
+            )
+        return await _generate_comfyui(job_type, params, progress_cb)
 
     if mode == "hf_space":
         if job_type == "sculptor":
@@ -233,9 +236,6 @@ async def generate(job_type: str, params: dict, progress_cb) -> dict:
                 "reinicie el backend y revise la consola (HF response summary)."
             )
         return out
-
-    if mode == "local_comfyui":
-        return await _generate_comfyui(job_type, params, progress_cb)
 
     return await _generate_mock(job_type, params, progress_cb)
 

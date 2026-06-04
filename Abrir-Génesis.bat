@@ -37,7 +37,7 @@ if not exist "%SCRIPTS%\Wait-FluxOpenApi.ps1" (
     exit /b 1
 )
 
-echo [1/4] Puerto 8000: comprobación previa...
+echo [1/5] Puerto 8000: comprobación previa...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\Preflight-Port8000.ps1"
 if errorlevel 1 (
     echo.
@@ -47,10 +47,18 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [2/4] Iniciando backend en nueva ventana ^(cwd = backend^)...
+echo [2/5] ComfyUI local ^(:8188^) — arrancar o detectar activo...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\Start-ComfyUI.ps1"
+if errorlevel 1 (
+    echo.
+    echo ComfyUI no arrancó. Génesis seguirá sin referencias visuales reales.
+    echo Revisa D:\ComfyUI_Portable\run_nvidia_gpu.bat o la ventana ComfyUI.
+)
+
+echo [3/5] Iniciando backend en nueva ventana ^(cwd = backend^)...
 start "Genesis API :8000" cmd /k call "%BACK%\Start-Genesis-API.cmd"
 
-echo [3/4] Verificando OpenAPI ^(/api/generate/flux-image^)...
+echo [4/5] Verificando OpenAPI ^(/api/generate/flux-image^)...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\Wait-FluxOpenApi.ps1" -RepoRoot "%GENESIS_ROOT%"
 if errorlevel 1 (
     echo.
@@ -60,7 +68,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [4/4] Frontend ^(cwd = frontend^) + navegador...
+echo [5/5] Frontend ^(cwd = frontend^) + navegador...
 if not exist "%FRONT%\node_modules\" (
     echo Instalando dependencias del frontend...
     pushd "%FRONT%"
@@ -80,8 +88,10 @@ timeout /t 20 /nobreak >nul
 start "" "http://localhost:3000"
 
 echo.
-echo Listo. API http://127.0.0.1:8000  UI http://localhost:3000
+echo Listo. API http://127.0.0.1:8000  UI http://localhost:3000  ComfyUI http://127.0.0.1:8188
 echo Acceso directo del escritorio: destino = "%GENESIS_ROOT%\Abrir-Génesis.bat"
 timeout /t 6 /nobreak >nul
+powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\Show-GenesisServicesStatus.ps1"
+timeout /t 4 /nobreak >nul
 endlocal
 exit /b 0

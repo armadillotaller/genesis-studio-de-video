@@ -678,8 +678,10 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             style_id = (params.get("illustration_style_id") or "").strip()
             engine = (params.get("illustration_engine") or "flux").strip().lower()
 
-            # Rama ComfyUI local — ruta directa a engines.generate para usar workflows
-            if engines.config.mode == "local_comfyui":
+            # Rama ComfyUI local — ruta directa a engines.generate para usar workflows.
+            # _force_comfyui=True cuando hay refs visuales: el routing lo decidió generate_photo,
+            # no el usuario (independiente del ENGINE_MODE global).
+            if engines.config.mode == "local_comfyui" or params.get("_force_comfyui"):
                 result = await engines.generate(job_type, params, progress_cb)
                 raw_url = (result.get("image_url") or result.get("video_url") or "").strip()
                 pub = ""
@@ -3347,6 +3349,38 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         "style": req.style_refs,
         "hints": ref_hints,
     }
+
+    # ── AUTO-ROUTING: referencias visuales reales → solo ComfyUI local ──────
+    # Si el usuario sube imágenes de referencia, la app decide sola el motor.
+    # HF cloud no puede usar IP-Adapter; ComfyUI sí. El usuario no debe saber esto.
+    has_real_refs = bool(req.subject_refs or req.pose_refs or req.location_refs or req.style_refs)
+    if has_real_refs:
+        _comfy_base = (engines.config.comfyui_url or "").strip().rstrip("/")
+        _comfy_reachable = False
+        if _comfy_base:
+            try:
+                async with httpx.AsyncClient(timeout=3.0) as _cli:
+                    _ping = await _cli.get(f"{_comfy_base}/system_stats")
+                    _comfy_reachable = _ping.status_code == 200
+            except Exception:
+                _comfy_reachable = False
+        if not _comfy_reachable:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "error": "reference_mode_requires_comfyui",
+                    "message": (
+                        "Las referencias visuales reales requieren ComfyUI local activo. "
+                        "Arranca ComfyUI desde el launcher de Génesis o reinicia la aplicación "
+                        "con ComfyUI habilitado. "
+                        "Si quieres generar sin referencias, elimina las referencias antes de generar."
+                    ),
+                    "comfyui_url": _comfy_base or None,
+                },
+            )
+        # ComfyUI disponible: forzar ruta ComfyUI independientemente del ENGINE_MODE global
+        params["_force_comfyui"] = True
+
     attach_continuity_from_dict(params)
     apply_continuity_reference_to_photo_params(params)
     # Batch: si output_count > 1 se crean N jobs
