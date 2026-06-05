@@ -1,6 +1,6 @@
 # Catálogo modelos ComfyUI — Génesis (2026-05-28)
 
-Generado: 2026-05-29T10:57:34.460978+00:00
+Generado: 2026-06-04T20:43:51.689112+00:00
 Raíz ComfyUI: `D:\ComfyUI_Portable\ComfyUI\models`
 
 ## Resumen
@@ -8,12 +8,12 @@ Raíz ComfyUI: `D:\ComfyUI_Portable\ComfyUI\models`
 | Tipo | Cantidad |
 |------|----------|
 | Checkpoints | 15 |
-| LoRAs | 18 |
+| LoRAs | 19 |
 | IP-Adapters | 4 |
 | Modelos vídeo | 13 |
 | Unknown | 0 |
 | Active | 43 |
-| Por revisar | 7 |
+| Por revisar | 8 |
 
 ## Pendiente de borrado seguro
 
@@ -43,6 +43,7 @@ Confirmación: `BORRAR_DUPLICADOS_IA_MODELOS`
 
 - **Arlequin** (`Arlequin.safetensors`) — SD15 — needs_review — 18.4 MB — foto
 - **casting20style 20v3** (`casting20style%20v3.safetensors`) — SD15 — active — 870.28 MB — foto, flux
+- **isa identity v1 sdxl** (`isa_identity_v1_sdxl.safetensors`) — SDXL — needs_review — 217.87 MB — foto
 - **Deep Dark Studio XL 000003** (`Deep_Dark_Studio_XL-000003.safetensors`) — SDXL — active — 870.28 MB — foto, flux
 - **detail enhancer lora** (`detail-enhancer-lora.safetensors`) — SD15 — active — 9.11 MB — foto
 - **MonochromeDark 17** (`MonochromeDark-17.safetensors`) — SD15 — active — 217.88 MB — foto, flux

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-05-29T10:57:34.460978+00:00",
+  "generated_at": "2026-06-04T20:43:51.689112+00:00",
   "comfy_models_root": "D:\\ComfyUI_Portable\\ComfyUI\\models",
   "checkpoints": [
     {
@@ -319,6 +319,26 @@
       "extension": ".safetensors",
       "lora_tags": [
         "style"
+      ],
+      "probable_origin": "local_import"
+    },
+    {
+      "id": "isa_identity_v1_sdxl",
+      "filename": "isa_identity_v1_sdxl.safetensors",
+      "path": "D:\\ComfyUI_Portable\\ComfyUI\\models\\loras\\characters\\isa_identity_v1_sdxl.safetensors",
+      "type": "lora",
+      "family": "SDXL",
+      "display_name": "isa identity v1 sdxl",
+      "description": "LoRA (tipo por revisar).",
+      "recommended_for": [
+        "foto"
+      ],
+      "warnings": [],
+      "status": "needs_review",
+      "size_mb": 217.87,
+      "extension": ".safetensors",
+      "lora_tags": [
+        "unknown"
       ],
       "probable_origin": "local_import"
     },
@@ -1019,11 +1039,11 @@
   },
   "stats": {
     "checkpoints": 15,
-    "loras": 18,
+    "loras": 19,
     "ipadapters": 4,
     "video_models": 13,
     "unknown": 0,
-    "needs_review": 7,
+    "needs_review": 8,
     "active": 43,
     "duplicate": 0
   }

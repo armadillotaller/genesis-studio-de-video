@@ -1,0 +1,481 @@
+{
+  "note": "Catálogo recuperado. Base canónica = genesis_model_catalog.json (generado por builder.py). Genesis LoRA library (backend/data/loras/library) es un conjunto adicional NO escaneado por builder.py con 300 modelos propios.",
+  "comfyui_catalog_summary": {
+    "needs_review": 8,
+    "video_models": 13,
+    "checkpoints": 15,
+    "active": 43,
+    "ipadapters": 4,
+    "scanned_root": "D:/ComfyUI_Portable/ComfyUI/models",
+    "loras_comfyui": 19
+  },
+  "base_catalog": "backend/model_catalog/genesis_model_catalog.json",
+  "loras_comfyui_classified": [
+    {
+      "family": "SD15",
+      "category": "personaje",
+      "nsfw": false,
+      "status": "needs_review",
+      "filename": "Arlequin.safetensors"
+    },
+    {
+      "nsfw": false,
+      "notes": "Estilo casting fotográfico",
+      "status": "active",
+      "filename": "casting20style%20v3.safetensors",
+      "category": "estilo",
+      "family": "SD15"
+    },
+    {
+      "nsfw": false,
+      "notes": "Estudio oscuro SDXL",
+      "status": "active",
+      "filename": "Deep_Dark_Studio_XL-000003.safetensors",
+      "category": "oscuro",
+      "family": "SDXL"
+    },
+    {
+      "family": "SD15",
+      "category": "detalle",
+      "nsfw": false,
+      "status": "active",
+      "filename": "detail-enhancer-lora.safetensors"
+    },
+    {
+      "nsfw": false,
+      "notes": "Monocromático oscuro",
+      "status": "active",
+      "filename": "MonochromeDark-17.safetensors",
+      "category": "carboncillo",
+      "family": "SD15"
+    },
+    {
+      "nsfw": false,
+      "notes": "Personaje anime SDXL",
+      "status": "needs_review",
+      "filename": "RandoseruXLv10.safetensors",
+      "category": "personaje",
+      "family": "SDXL"
+    },
+    {
+      "nsfw": false,
+      "notes": "Personaje Reika",
+      "status": "active",
+      "filename": "Reika_LoRA.safetensors",
+      "category": "personaje",
+      "family": "SD15"
+    },
+    {
+      "nsfw": false,
+      "notes": "Personaje Riley Andersen (Inside Out)",
+      "status": "active",
+      "filename": "Riley_Andersen.safetensors",
+      "category": "personaje",
+      "family": "SD15"
+    },
+    {
+      "family": "SD15",
+      "category": "estilo",
+      "nsfw": false,
+      "status": "active",
+      "filename": "Subspecies style.safetensors"
+    },
+    {
+      "family": "SD15",
+      "category": "vampiro",
+      "nsfw": false,
+      "status": "needs_review",
+      "filename": "vampire_ntc.safetensors"
+    },
+    {
+      "nsfw": true,
+      "notes": "Wan video LoRA NSFW",
+      "status": "active",
+      "filename": "WanNudeArt.safetensors",
+      "category": "adulto_local",
+      "family": "Wan"
+    },
+    {
+      "family": "SD15",
+      "category": "detalle",
+      "nsfw": false,
+      "status": "active",
+      "filename": "XDetail_light.safetensors"
+    },
+    {
+      "family": "SD15",
+      "category": "desconocido",
+      "nsfw": false,
+      "status": "needs_review",
+      "filename": "xxaxix.safetensors"
+    },
+    {
+      "nsfw": true,
+      "notes": "NSFW SDXL inpaint",
+      "status": "active",
+      "filename": "xxlustifySDXLNSFW_oltINPAINTING.safetensors",
+      "category": "adulto_local",
+      "family": "SDXL"
+    },
+    {
+      "nsfw": false,
+      "notes": "Pony Diffusion XL",
+      "status": "active",
+      "filename": "xxpony_curesky.safetensors",
+      "category": "anime",
+      "family": "Pony"
+    },
+    {
+      "nsfw": true,
+      "notes": "Personaje Seven of Nine NSFW",
+      "status": "active",
+      "filename": "xxSDXL_Sevenof9_5th_NSFW_32.safetensors",
+      "category": "personaje",
+      "family": "SDXL"
+    },
+    {
+      "family": "SDXL",
+      "category": "adulto_local",
+      "nsfw": true,
+      "status": "active",
+      "filename": "XXXNsfwPovAllInOneLoraSdxl-000009-fooocus.safetensors"
+    },
+    {
+      "family": "SDXL",
+      "category": "adulto_local",
+      "nsfw": true,
+      "status": "active",
+      "filename": "XXXNsfwPovAllInOneLoraSdxl-000009.safetensors"
+    },
+    {
+      "nsfw": false,
+      "notes": "NUEVO desde 2026-05-30 - identidad ISA SDXL",
+      "status": "new_since_catalog",
+      "filename": "characters/isa_identity_v1_sdxl.safetensors",
+      "category": "personaje",
+      "family": "SDXL"
+    }
+  ],
+  "validation": {
+    "duplicates": [],
+    "catalog_valid": true,
+    "models_missing_from_disk": [],
+    "incomplete_downloads": [
+      "wan2.2_i2v_high_noise_14B_fp16.safetensors.crdownload (4834 MB parcial)",
+      "wan2.2_i2v_low_noise_14B_fp16.safetensors.crdownload (3509 MB parcial)"
+    ],
+    "one_new_model": "isa_identity_v1_sdxl.safetensors (characters/isa_identity_v1_sdxl.safetensors) - SDXL character LoRA"
+  },
+  "generated_at": "2026-06-04T22:55:54Z",
+  "base_catalog_refreshed": "2026-06-04T20:43:51Z",
+  "base_catalog_date": "2026-05-29T10:57:34Z",
+  "schema_version": "1.1",
+  "method": "catalog_recovery",
+  "checkpoints_classified": [
+    {
+      "use_for": [
+        "auto",
+        "realista",
+        "retrato",
+        "referencias",
+        "personaje",
+        "privado_local"
+      ],
+      "size_mb": 6776,
+      "profile_hint": "juggernaut",
+      "status": "active",
+      "filename": "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors",
+      "category": "realista",
+      "family": "SDXL"
+    },
+    {
+      "use_for": [
+        "auto",
+        "realista"
+      ],
+      "size_mb": 6776,
+      "profile_hint": "juggernaut",
+      "status": "active",
+      "filename": "juggernautXL_version6Rundiffusion.safetensors",
+      "category": "realista",
+      "family": "SDXL"
+    },
+    {
+      "use_for": [
+        "retrato",
+        "realista"
+      ],
+      "size_mb": 6617,
+      "profile_hint": "realvis",
+      "status": "active",
+      "filename": "realvisxlV50_v50LightningBakedvae.safetensors",
+      "category": "retrato",
+      "family": "SDXL"
+    },
+    {
+      "use_for": [
+        "rapido",
+        "auto"
+      ],
+      "size_mb": 6618,
+      "profile_hint": "dreamshaper",
+      "status": "active",
+      "filename": "dreamshaperXL_lightningDPMSDE.safetensors",
+      "category": "rapido",
+      "family": "SDXL"
+    },
+    {
+      "filename": "animagineXLV31_v31.safetensors",
+      "family": "SDXL",
+      "category": "anime",
+      "size_mb": 6617,
+      "use_for": [
+        "anime"
+      ],
+      "profile_hint": "animagine",
+      "status": "active_needs_workflow",
+      "notes": "Requiere workflow SDXL anime - no existe todavía"
+    },
+    {
+      "filename": "animenaiv3stylemixNAIV3_cuteversion10.safetensors",
+      "family": "SD15",
+      "category": "anime",
+      "size_mb": 2034,
+      "use_for": [
+        "anime"
+      ],
+      "profile_hint": "animenai",
+      "status": "active_needs_workflow",
+      "notes": "SD15 - requiere workflow SD15 anime"
+    },
+    {
+      "filename": "darkSoulsDiffusion_v13.ckpt",
+      "family": "SD15",
+      "category": "oscuro",
+      "size_mb": 2034,
+      "use_for": [
+        "oscuro"
+      ],
+      "profile_hint": "darksoul",
+      "status": "active_needs_workflow",
+      "notes": "SD15 - requiere workflow SD15"
+    },
+    {
+      "filename": "epicrealism_naturalSinRC1VAE.safetensors",
+      "family": "SD15",
+      "category": "realista",
+      "size_mb": 2034,
+      "use_for": [
+        "realista"
+      ],
+      "profile_hint": "epicrealism",
+      "status": "active_needs_workflow",
+      "notes": "SD15 - requiere workflow SD15"
+    },
+    {
+      "filename": "realistic-vision-v60-b1.safetensors",
+      "family": "SD15",
+      "category": "retrato",
+      "size_mb": 2034,
+      "use_for": [
+        "retrato"
+      ],
+      "profile_hint": "realistic_vision",
+      "status": "active_needs_workflow",
+      "notes": "SD15 - requiere workflow SD15"
+    },
+    {
+      "filename": "realisticVisionV60B1_v51HyperVAE.safetensors",
+      "family": "SD15",
+      "category": "retrato",
+      "size_mb": 2034,
+      "use_for": [
+        "retrato"
+      ],
+      "profile_hint": "realistic_vision",
+      "status": "active_needs_workflow",
+      "notes": "SD15 - requiere workflow SD15"
+    },
+    {
+      "filename": "realisticVisionV60B1_v60B1VAE.safetensors",
+      "family": "SD15",
+      "category": "retrato",
+      "size_mb": 2034,
+      "use_for": [
+        "retrato"
+      ],
+      "profile_hint": "realistic_vision",
+      "status": "active_needs_workflow",
+      "notes": "SD15 - requiere workflow SD15"
+    },
+    {
+      "filename": "sd_xl_base_1.0.safetensors",
+      "family": "SDXL",
+      "category": "base",
+      "size_mb": 2525,
+      "use_for": [
+        "auto"
+      ],
+      "profile_hint": "sdxl_base",
+      "status": "active",
+      "notes": "Base SDXL genérico"
+    },
+    {
+      "filename": "sd_xl_refiner_1.0.safetensors",
+      "family": "SDXL",
+      "category": "base",
+      "size_mb": 5795,
+      "use_for": [
+        "auto"
+      ],
+      "profile_hint": "sdxl_refiner",
+      "status": "active",
+      "notes": "Refiner - se usa para upscale/refinado"
+    },
+    {
+      "filename": "v1-5-pruned-emaonly.safetensors",
+      "family": "SD15",
+      "category": "base",
+      "size_mb": 4068,
+      "use_for": [],
+      "profile_hint": "sd15_base",
+      "status": "needs_review",
+      "notes": "SD1.5 base - familia incierta"
+    },
+    {
+      "filename": "wooden_horse_v0.2.safetensors",
+      "family": "SD15",
+      "category": "desconocido",
+      "size_mb": 9,
+      "use_for": [],
+      "profile_hint": "",
+      "status": "needs_review",
+      "notes": "9 MB - probable LoRA o test"
+    }
+  ],
+  "genesis_lora_library": {
+    "root": "backend/data/loras/library",
+    "notable_items": [
+      "Estilo_Foto_Juggernaut_XL.safetensors (6776MB) - checkpoint completo mal etiquetado como LoRA",
+      "Estilo_Foto_DreamShaper_XL.safetensors (6618MB) - checkpoint completo",
+      "Estilo_Arte_Autor_AnimeNAIV3StyleMIX.safetensors (2034MB) - checkpoint SD15 anime",
+      "Explicito_CocksXL_Tgirls_and_Males.safetensors (6617MB) - checkpoint completo NSFW",
+      "Explicito_ChronoEdit.safetensors (31271MB) - Wan video model NSFW",
+      "no_civitai_8606dad6_Wan21-WanMove_fp16.safetensors (31272MB) - Wan video motion",
+      "no_civitai_5f21e98a_hunyuan_3d_v2.1.safetensors (7025MB) - Hunyuan 3D model"
+    ],
+    "total_safetensors": 300,
+    "by_prefix": [
+      {
+        "prefix": "Explicito_",
+        "count": 176,
+        "notes": "LOCAL ONLY siempre",
+        "nsfw": true,
+        "family_mix": "SDXL/Pony/Wan/SD15",
+        "category": "adulto_local"
+      },
+      {
+        "prefix": "Estilo_Foto_",
+        "count": 74,
+        "notes": "Incluye checkpoints completos (6GB+) y LoRAs ligeros",
+        "nsfw": "mixed",
+        "family_mix": "SDXL/SD15/Pony/Wan/Flux",
+        "category": "estilo_foto"
+      },
+      {
+        "prefix": "no_civitai_",
+        "count": 32,
+        "notes": "En _POR_CLASIFICAR - LoRAs Wan video + encoders TAESD",
+        "nsfw": "mixed",
+        "family_mix": "Wan/SD15/Illustrious",
+        "category": "video_wan"
+      },
+      {
+        "prefix": "Estilo_Arte_",
+        "count": 9,
+        "notes": "Estilos artísticos: vampiro clásico, acuarela, fantasía, anime",
+        "nsfw": false,
+        "family_mix": "SDXL/SD15/Pony/Flux",
+        "category": "arte_estilo"
+      },
+      {
+        "prefix": "Artista_",
+        "count": 4,
+        "notes": "Incluye ControlNetXL e IP-Adapter face (mal clasificados como LoRAs)",
+        "nsfw": false,
+        "family_mix": "SDXL",
+        "category": "artista_ref"
+      },
+      {
+        "category": "desconocido",
+        "prefix": "SIN_PREFIJO",
+        "nsfw": "probable",
+        "notes": "1a357556_genitalia.pt + 3bad6f54_Cartoon_Curvy",
+        "count": 2
+      },
+      {
+        "prefix": "flux-",
+        "count": 1,
+        "notes": "flux-female-anatomy.safetensors",
+        "nsfw": true,
+        "family_mix": "Flux",
+        "category": "adulto_local"
+      },
+      {
+        "prefix": "Estilo_Pincel_",
+        "count": 1,
+        "notes": "Juggernaut Impasto",
+        "nsfw": false,
+        "family_mix": "SDXL",
+        "category": "arte_pincel"
+      },
+      {
+        "prefix": "Estilo_Acuarela_",
+        "count": 1,
+        "notes": "Watercolor Better Painting",
+        "nsfw": false,
+        "family_mix": "SD15/Flux",
+        "category": "acuarela"
+      }
+    ],
+    "note": "300 modelos catalogados por prefijo de nombre. No escaneados por builder.py. Muchos son checkpoints completos (6GB+) clasificados como LoRAs por el usuario."
+  },
+  "ipadapters": [
+    {
+      "family": "SDXL",
+      "use_for": [
+        "referencias",
+        "auto_con_refs"
+      ],
+      "status": "active",
+      "filename": "ip-adapter_sdxl.safetensors"
+    },
+    {
+      "family": "SDXL",
+      "use_for": [
+        "referencias",
+        "retrato",
+        "personaje"
+      ],
+      "status": "active",
+      "filename": "ip-adapter-faceid-plusv2_sdxl_lora.safetensors"
+    },
+    {
+      "family": "SDXL",
+      "use_for": [
+        "referencias"
+      ],
+      "status": "active",
+      "filename": "ip-adapter-plus_sdxl_vit-h.safetensors"
+    },
+    {
+      "family": "SDXL",
+      "use_for": [
+        "retrato",
+        "personaje"
+      ],
+      "status": "active",
+      "filename": "ip-adapter-plus-face_sdxl_vit-h.safetensors"
+    }
+  ]
+}
