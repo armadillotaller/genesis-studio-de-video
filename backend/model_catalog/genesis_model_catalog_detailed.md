@@ -1,513 +1,479 @@
-# Génesis — Catálogo detallado de modelos
-**Generado:** 2026-06-05 13:11 UTC
-**Método:** Enriquecimiento del catálogo existente + Genesis library. Solo lectura.
+# Génesis — Catálogo detallado FINAL de modelos
+**Generado:** 2026-06-05 14:53 UTC
+**Schema:** 3.0 · Solo lectura · Sin mover archivos
 
-## Resumen numérico
+## Resumen
 
 | Métrica | Valor |
 |---------|-------|
-| Total archivos | 354 |
-| Local only | 185 |
-| Requieren revisión | 88 |
-| Alta confianza | 266 |
+| Total | 354 |
+| usable_now | 33 |
+| local_only | 185 |
+| review_required | 86 |
+| high confidence | 33 |
 
-### Por tipo
-
-| tipo | n |
+### Por role (tipo de asset)
+| role | n |
 | --- | --- |
 | checkpoint | 39 |
-| ipadapter | 4 |
-| lora | 295 |
-| unknown | 1 |
+| clip_vision | 1 |
+| controlnet | 3 |
+| ipadapter | 5 |
+| lora | 291 |
 | vae | 2 |
-| video_model | 13 |
+| video | 13 |
 
 
 ### Por familia
-
-| familia | n |
+| family | n |
 | --- | --- |
 | FLUX | 13 |
-| Pony | 35 |
+| Pony | 33 |
 | SD1.5 | 180 |
-| SDXL | 70 |
-| Wan | 52 |
-| unknown | 4 |
+| SDXL | 69 |
+| Wan | 53 |
+| unknown | 6 |
 
 
 ### Por categoría
-
-| categoria | n |
+| category | n |
 | --- | --- |
 | adulto_local | 185 |
-| video | 44 |
-| unknown | 37 |
-| realista | 22 |
-| anime | 20 |
-| detalle | 11 |
-| personaje | 8 |
+| unknown | 60 |
+| video | 35 |
+| realista | 23 |
+| detalle | 9 |
+| anime | 6 |
+| referencia | 6 |
 | pintura | 6 |
-| referencia_visual | 5 |
-| oscuro_lugubre | 3 |
-| ciencia_ficcion | 3 |
+| personaje | 5 |
+| ilustracion | 5 |
 | terror | 2 |
+| oscuro | 2 |
 | carboncillo | 2 |
 | vampiro | 2 |
+| comic | 2 |
+| ciencia_ficcion | 2 |
 | retrato | 1 |
-| comic | 1 |
-| ilustracion | 1 |
 | acuarela | 1 |
 
 
-## Secciones por familia
-
-### 1. Checkpoints SDXL (20)
-
-| filename | family | category | role | size_mb | confidence | review_required |
-| --- | --- | --- | --- | --- | --- | --- |
-| animagineXLV31_v31.safetensors | SDXL | anime | base_model | 6616.9 | high | False |
-| dreamshaperXL_lightningDPMSDE.safetensors | SDXL | realista | base_model | 6617.76 | high | False |
-| Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors | SDXL | realista | base_model | 6776.19 | high | False |
-| juggernautXL_version6Rundiffusion.safetensors | SDXL | realista | base_model | 6776.19 | high | False |
-| realvisxlV50_v50LightningBakedvae.safetensors | SDXL | retrato | base_model | 6616.65 | high | False |
-| sd_xl_base_1.0.safetensors | SDXL | realista | base_model | 2524.59 | high | False |
-| sd_xl_refiner_1.0.safetensors | SDXL | realista | base_model | 5794.51 | high | False |
-| Estilo_Foto_Animagine_XL_V3.1.safetensors | SDXL | anime | base_model | 6616.9 | high | False |
-| Estilo_Foto_AutismMix_SDXL.safetensors | SDXL | realista | base_model | 6616.63 | high | False |
-| Estilo_Foto_CyberRealistic_XL.safetensors | SDXL | ciencia_ficcion | base_model | 6616.63 | high | False |
-| Estilo_Foto_Dixar.safetensors | SDXL | realista | base_model | 6616.83 | high | False |
-| Estilo_Foto_DreamShaper_XL.safetensors | SDXL | realista | base_model | 6617.76 | high | False |
-| Estilo_Foto_FeMix_HassakuXL.safetensors | SDXL | realista | base_model | 6616.64 | high | False |
-| Estilo_Foto_Illustrij.safetensors | SDXL | ilustracion | base_model | 7076.08 | high | False |
-| Estilo_Foto_Juggernaut_XL.safetensors | SDXL | realista | base_model | 6776.19 | high | False |
-| Estilo_Foto_Juggernaut_XL_2.safetensors | SDXL | realista | base_model | 6776.19 | high | False |
-| Estilo_Foto_Nova_Reality_XL.safetensors | SDXL | ciencia_ficcion | base_model | 6617.23 | high | False |
-| Estilo_Foto_PerfectDeliberate.safetensors | SDXL | realista | base_model | 7076.08 | high | False |
-| Explicito_ChronoEdit.safetensors | SDXL | adulto_local | base_model | 31270.88 | high | False |
-| Explicito_CocksXL_Tgirls_and_Males.safetensors | SDXL | adulto_local | base_model | 6616.66 | high | False |
+### Por usable_status
+| status | n |
+| --- | --- |
+| not_recommended_now | 2 |
+| review_required | 86 |
+| usable_now | 33 |
+| usable_only_local | 196 |
+| usable_with_new_workflow | 37 |
 
 
-### 2. Checkpoints SD1.5 (7)
+## Auditoría de consistencia
 
-| filename | family | category | role | size_mb | confidence | review_required |
-| --- | --- | --- | --- | --- | --- | --- |
-| animenaiv3stylemixNAIV3_cuteversion10.safetensors | SD1.5 | anime | base_model | 2033.86 | high | False |
-| darkSoulsDiffusion_v13.ckpt | SD1.5 | terror | base_model | 2034.05 | high | False |
-| epicrealism_naturalSinRC1VAE.safetensors | SD1.5 | realista | base_model | 2033.83 | high | False |
-| realistic-vision-v60-b1.safetensors | SD1.5 | realista | base_model | 2033.83 | high | False |
-| realisticVisionV60B1_v51HyperVAE.safetensors | SD1.5 | realista | base_model | 2033.83 | high | False |
-| realisticVisionV60B1_v60B1VAE.safetensors | SD1.5 | realista | base_model | 2033.83 | high | False |
-| wooden_horse_v0.2.safetensors | SD1.5 | unknown | base_model | 9.13 | low | True |
+- Archivos en disco escaneados: **354**
+- Entradas en catálogo final: **354**
+- Faltantes en catálogo: **0**
+- Obsoletos en base canónica: **0**
+- Descargas incompletas: **2**
+- Checkpoints camuflados en LoRA: **24**
 
+## Secciones
 
-### 3. Checkpoints Pony (7)
-
-| filename | family | category | role | size_mb | confidence | review_required |
-| --- | --- | --- | --- | --- | --- | --- |
-| no_civitai_c43a7a3d_boleromixIllustrious_v815.safetensors | Pony | anime | base_model | 6776.19 | low | True |
-| Estilo_Foto_ReaPony.safetensors | Pony | anime | base_model | 6616.63 | high | False |
-| Explicito_CyberRealistic_CyberIllustrious.safetensors | Pony | adulto_local | base_model | 6616.63 | high | False |
-| Explicito_CyberRealistic_Pony_Catalyst.safetensors | Pony | adulto_local | base_model | 6616.63 | high | False |
-| Explicito_Perfection_2.5D_ILXL_Illustrious_XL_-_NSFW_SFW_Che | Pony | adulto_local | base_model | 6616.68 | high | False |
-| Explicito_Perfection_Realistic_ILXL_Illustrious_XL_NSFW.safe | Pony | adulto_local | base_model | 6616.68 | high | False |
-| Explicito_PornMaster-Pro_色情大师_-_Pony.safetensors | Pony | adulto_local | base_model | 6776.19 | high | False |
-
-
-### 4. Checkpoints FLUX (0)
-
-
-### 5. Modelos Wan / vídeo (17)
-
-| filename | family | category | role | size_mb | confidence | review_required |
-| --- | --- | --- | --- | --- | --- | --- |
-| svd_xt.safetensors | Wan | video | video_generation | 9116.77 | high | False |
-| wan2.2_animate_14B_bf16.safetensors | Wan | video | video_generation | 32949.24 | high | False |
-| wan2.2_fun_camera_high_noise_14B_bf16.safetensors | Wan | video | video_generation | 28214.05 | high | False |
-| wan2.2_fun_camera_high_noise_14B_fp8_scaled.safetensors | Wan | video | video_generation | 14592.56 | high | False |
-| wan2.2_fun_camera_low_noise_14B_bf16.safetensors | Wan | video | video_generation | 28214.05 | high | False |
-| wan2.2_fun_control_5B_bf16.safetensors | Wan | video | video_generation | 9539.89 | high | False |
-| wan2.2_fun_control_high_noise_14B_bf16.safetensors | Wan | video | video_generation | 27255.28 | high | False |
-| wan2.2_fun_inpaint_low_noise_14B_bf16.safetensors | Wan | video | video_generation | 27254.02 | high | False |
-| wan2.2_i2v_high_noise_14B_fp16.safetensors.crdownload | Wan | video | video_generation | 4833.98 | low | True |
-| wan2.2_i2v_low_noise_14B_fp16.safetensors.crdownload | Wan | video | video_generation | 3508.87 | low | True |
-| wan2.2_t2v_high_noise_14B_fp16.safetensors | Wan | video | video_generation | 27253.24 | high | False |
-| wan2.2_t2v_low_noise_14B_fp16.safetensors | Wan | video | video_generation | 27253.24 | high | False |
-| wan2.2_ti2v_5B_fp16.safetensors | Wan | video | video_generation | 9536.42 | high | False |
-| wan2.2_vae.safetensors | Wan | video | video_encoder | 1344.11 | high | False |
-| wan_2.1_vae.safetensors | Wan | video | video_encoder | 242.06 | high | False |
-| no_civitai_5f21e98a_hunyuan_3d_v2.1.safetensors | Wan | unknown | base_model | 7024.71 | low | True |
-| no_civitai_8606dad6_Wan21-WanMove_fp16.safetensors | Wan | video | base_model | 31272.29 | low | True |
+### Checkpoints SDXL (19)
+| filename | family | category | usage_purpose | usable_status | confidence |
+| --- | --- | --- | --- | --- | --- |
+| animagineXLV31_v31.safetensors | SDXL | anime | base anime | usable_with_new_workflow | medium |
+| dreamshaperXL_lightningDPMSDE.safetensors | SDXL | realista | base realista general | usable_now | high |
+| Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors | SDXL | realista | base realista general | usable_now | high |
+| juggernautXL_version6Rundiffusion.safetensors | SDXL | realista | base realista general | usable_now | high |
+| realvisxlV50_v50LightningBakedvae.safetensors | SDXL | retrato | base retrato belleza | usable_now | high |
+| sd_xl_base_1.0.safetensors | SDXL | realista | base realista general | usable_now | high |
+| sd_xl_refiner_1.0.safetensors | SDXL | realista | base realista general | usable_now | high |
+| Estilo_Foto_Animagine_XL_V3.1.safetensors | SDXL | anime | base anime | usable_with_new_workflow | medium |
+| Estilo_Foto_AutismMix_SDXL.safetensors | SDXL | realista | base realista general | usable_now | high |
+| Estilo_Foto_CyberRealistic_XL.safetensors | SDXL | ciencia_ficcion | checkpoint base SDXL | usable_now | high |
+| Estilo_Foto_Dixar.safetensors | SDXL | realista | base realista general | usable_now | high |
+| Estilo_Foto_DreamShaper_XL.safetensors | SDXL | realista | base realista general | usable_now | high |
+| Estilo_Foto_FeMix_HassakuXL.safetensors | SDXL | realista | base realista general | usable_now | high |
+| Estilo_Foto_Illustrij.safetensors | SDXL | ilustracion | checkpoint base SDXL | usable_now | high |
+| Estilo_Foto_Juggernaut_XL.safetensors | SDXL | realista | base realista general | usable_now | high |
+| Estilo_Foto_Juggernaut_XL_2.safetensors | SDXL | realista | base realista general | usable_now | high |
+| Estilo_Foto_Nova_Reality_XL.safetensors | SDXL | realista | base realista general | usable_now | high |
+| Estilo_Foto_PerfectDeliberate.safetensors | SDXL | realista | base realista general | usable_now | high |
+| Explicito_CocksXL_Tgirls_and_Males.safetensors | SDXL | adulto_local | base adulto local | usable_only_local | medium |
 
 
-### 6. LoRAs SDXL (20)
-
-| filename | family | category | role | size_mb | confidence | review_required |
-| --- | --- | --- | --- | --- | --- | --- |
-| Deep_Dark_Studio_XL-000003.safetensors | SDXL | oscuro_lugubre | style_lora | 870.28 | high | False |
-| no_civitai_3d780132_taesdxl_encoder.safetensors | SDXL | video | video_encoder | 2.34 | low | True |
-| no_civitai_ae5256b0_taesdxl_decoder.safetensors | SDXL | video | video_encoder | 2.34 | low | True |
-| Artista_ControlNetXL_CNXL.safetensors | SDXL | unknown | pose_control | 808.26 | low | True |
-| Estilo_Foto_Animagine_XL_V3_Detail_Enhancer.safetensors | SDXL | detalle | detail_lora | 217.87 | high | False |
-| Estilo_Foto_ControlNetXL_CNXL.safetensors | SDXL | unknown | pose_control | 808.26 | low | True |
-| Estilo_Foto_ControlNetXL_CNXL_2.safetensors | SDXL | unknown | pose_control | 670.04 | low | True |
-| Estilo_Foto_Deep_Dark_Studio_XL.safetensors | SDXL | oscuro_lugubre | style_lora | 870.28 | high | False |
-| Estilo_Foto_Detail_Enhancer_SDXL.safetensors | SDXL | detalle | detail_lora | 109.13 | high | False |
-| Estilo_Foto_DreamShaper.safetensors | SDXL | realista | unknown | 2033.83 | low | True |
-| Estilo_Foto_Dynamic_Poses_FLUX_SDXL.safetensors | SDXL | unknown | pose_control | 399.11 | low | True |
-| Estilo_Foto_MONOCHROME_DARK_ART_XL.safetensors | SDXL | carboncillo | style_lora | 217.88 | high | False |
-| Estilo_Foto_Pleasured_Orgasm_pose_-_XL.safetensors | SDXL | unknown | pose_control | 292.6 | low | True |
-| Estilo_Foto_Pose_XL_90_Leg_UP_90度高抬腿.safetensors | SDXL | unknown | pose_control | 27.59 | low | True |
-| Estilo_Foto_Pose_XL_w-sitting_Wariza_鸭子坐.safetensors | SDXL | unknown | pose_control | 27.67 | low | True |
-| Estilo_Arte_Autor_Classic_Vampire_European_folklore_style_XL | SDXL | pintura | style_lora | 870.29 | high | False |
-| Estilo_Arte_Autor_Cucoloris_casting_shadow_lighting_modifier | SDXL | pintura | style_lora | 870.28 | high | False |
-| Estilo_Arte_Autor_Realistic_Skin_Texture_style_Detailed_Skin | SDXL | detalle | detail_lora | 641.5 | high | False |
-| Estilo_Arte_Autor_SDXL_Artist_Style_nyalia.safetensors | SDXL | pintura | style_lora | 81.66 | high | False |
-| Estilo_Pincel_Autor_Juggernaut_Impasto_Z_LoRA.safetensors | SDXL | pintura | unknown | 162.25 | low | True |
+### Checkpoints SD1.5 (8)
+| filename | family | category | usage_purpose | usable_status | confidence |
+| --- | --- | --- | --- | --- | --- |
+| animenaiv3stylemixNAIV3_cuteversion10.safetensors | SD1.5 | anime | base anime | usable_with_new_workflow | medium |
+| darkSoulsDiffusion_v13.ckpt | SD1.5 | terror | checkpoint base SD1.5 | usable_with_new_workflow | medium |
+| epicrealism_naturalSinRC1VAE.safetensors | SD1.5 | realista | base realista general | usable_with_new_workflow | medium |
+| realistic-vision-v60-b1.safetensors | SD1.5 | realista | base realista general | usable_with_new_workflow | medium |
+| realisticVisionV60B1_v51HyperVAE.safetensors | SD1.5 | realista | base realista general | usable_with_new_workflow | medium |
+| realisticVisionV60B1_v60B1VAE.safetensors | SD1.5 | realista | base realista general | usable_with_new_workflow | medium |
+| v1-5-pruned-emaonly.safetensors | SD1.5 | unknown | checkpoint base SD1.5 | review_required | low |
+| wooden_horse_v0.2.safetensors | SD1.5 | unknown | checkpoint base SD1.5 | review_required | low |
 
 
-### 7. LoRAs SD1.5 (58)
-
-| filename | family | category | role | size_mb | confidence | review_required |
-| --- | --- | --- | --- | --- | --- | --- |
-| Arlequin.safetensors | SD1.5 | personaje | character_lora | 18.4 | high | False |
-| casting20style%20v3.safetensors | SD1.5 | unknown | style_lora | 870.28 | low | True |
-| detail-enhancer-lora.safetensors | SD1.5 | detalle | detail_lora | 9.11 | high | False |
-| MonochromeDark-17.safetensors | SD1.5 | carboncillo | style_lora | 217.88 | high | False |
-| Reika_LoRA.safetensors | SD1.5 | personaje | character_lora | 144.11 | high | False |
-| Riley_Andersen.safetensors | SD1.5 | personaje | character_lora | 96.1 | high | False |
-| Subspecies style.safetensors | SD1.5 | terror | style_lora | 870.29 | high | False |
-| vampire_ntc.safetensors | SD1.5 | vampiro | style_lora | 32.75 | high | False |
-| XDetail_light.safetensors | SD1.5 | detalle | detail_lora | 109.13 | high | False |
-| xxaxix.safetensors | SD1.5 | unknown | unknown | 37.95 | low | True |
-| xxpony_curesky.safetensors | SD1.5 | personaje | character_lora | 109.13 | high | False |
-| no_civitai_19f5a854_taef1_encoder.safetensors | SD1.5 | video | video_encoder | 2.35 | low | True |
-| no_civitai_21d50a34_illu10_HH07-000024.safetensors | SD1.5 | unknown | unknown | 81.47 | low | True |
-| no_civitai_49ce2f4e_Mouthful.safetensors | SD1.5 | unknown | unknown | 292.23 | low | True |
-| no_civitai_a6b8c0fd_taesd_encoder.safetensors | SD1.5 | video | video_encoder | 2.34 | low | True |
-| no_civitai_bb41500b_taef1_decoder.safetensors | SD1.5 | video | video_encoder | 2.35 | low | True |
-| no_civitai_d903e7cc_taesd_decoder.safetensors | SD1.5 | video | video_encoder | 2.34 | low | True |
-| no_civitai_e5c96f34_taesd3_encoder.safetensors | SD1.5 | video | video_encoder | 2.35 | low | True |
-| no_civitai_e645c0fe_PENISLORA_22_LOW_e93.safetensors | SD1.5 | unknown | unknown | 292.59 | low | True |
-| no_civitai_e940e227_taesd3_decoder.safetensors | SD1.5 | video | video_encoder | 2.35 | low | True |
-| Artista_Better_Faces_LoRA.safetensors | SD1.5 | unknown | style_lora | 217.87 | low | True |
-| Artista_ip-adapter-faceid-plusv2.safetensors | SD1.5 | referencia_visual | reference_adapter | 354.62 | high | False |
-| d3c225cb_comicDiffusion_v2.ckpt | SD1.5 | comic | style_lora | 2034.08 | high | False |
-| Estilo_Foto_Add_More_Details_-_Detail_Enhancer_Tweaker_细节调整_ | SD1.5 | detalle | detail_lora | 9.11 | high | False |
-| Estilo_Foto_BeenYou_Lite.safetensors | SD1.5 | unknown | unknown | 2193.41 | low | True |
-
-_… y 33 más_
+### Checkpoints Pony (7)
+| filename | family | category | usage_purpose | usable_status | confidence |
+| --- | --- | --- | --- | --- | --- |
+| no_civitai_c43a7a3d_boleromixIllustrious_v815.safetenso | Pony | ilustracion | checkpoint base Pony | review_required | low |
+| Estilo_Foto_ReaPony.safetensors | Pony | unknown | checkpoint base Pony | review_required | low |
+| Explicito_CyberRealistic_CyberIllustrious.safetensors | Pony | adulto_local | base adulto local | usable_only_local | medium |
+| Explicito_CyberRealistic_Pony_Catalyst.safetensors | Pony | adulto_local | base adulto local | usable_only_local | medium |
+| Explicito_Perfection_2.5D_ILXL_Illustrious_XL_-_NSFW_SF | Pony | adulto_local | base adulto local | usable_only_local | medium |
+| Explicito_Perfection_Realistic_ILXL_Illustrious_XL_NSFW | Pony | adulto_local | base adulto local | usable_only_local | medium |
+| Explicito_PornMaster-Pro_色情大师_-_Pony.safetensors | Pony | adulto_local | base adulto local | usable_only_local | medium |
 
 
-### 8. LoRAs Pony (28)
-
-| filename | family | category | role | size_mb | confidence | review_required |
-| --- | --- | --- | --- | --- | --- | --- |
-| Artista_Pony_Diffusion_XL_Love_Live_School_Idol_Festival_Art | Pony | anime | style_lora | 217.89 | high | False |
-| Estilo_Foto_CyberRealistic_CyberIllustrious_Realism_LoRa.saf | Pony | anime | unknown | 243.18 | low | True |
-| Estilo_Foto_Detail_Enhancer_Pony.safetensors | Pony | detalle | detail_lora | 217.86 | high | False |
-| Estilo_Foto_Drool_-_Illustrious.safetensors | Pony | anime | unknown | 217.88 | low | True |
-| Estilo_Foto_Drool_-_Pony.safetensors | Pony | anime | unknown | 217.88 | low | True |
-| Estilo_Foto_Dynamic_Poses_slider_PONYXL.safetensors | Pony | anime | pose_control | 8.38 | high | False |
-| Estilo_Foto_Gothic_Detail_Enhancer_SDXL_Illustrious_Pony.saf | Pony | detalle | detail_lora | 217.87 | high | False |
-| Estilo_Foto_Horse_Riding_Outfit_PonyXL.safetensors | Pony | anime | unknown | 217.88 | low | True |
-| Estilo_Foto_Multi_Kiss_Marks_Concept_for_Pony_XL.safetensors | Pony | anime | unknown | 48.84 | low | True |
-| Estilo_Foto_Multi_visible_through_concept_for_Pony_XL.safete | Pony | anime | unknown | 88.84 | low | True |
-| Estilo_Foto_NOOBXL_Better_Anatomy_at_High_resolutions高分辨率人体问 | Pony | detalle | detail_lora | 104.28 | high | False |
-| Estilo_Foto_Riley_Andersen_Inside_Out_PonyDiffusionXL.safete | Pony | personaje | character_lora | 96.1 | high | False |
-| Estilo_Arte_Autor_Western_Comic_Art_Style_PONY_ILLUSTRIOUS_X | Pony | anime | style_lora | 54.79 | high | False |
-| Explicito_Breeding_mount_Noob_and_Pony_Version.safetensors | Pony | adulto_local | style_lora | 232.62 | high | False |
-| Explicito_Cum_through_Cum_fountain_type_Pony_XL.safetensors | Pony | adulto_local | style_lora | 244.38 | high | False |
-| Explicito_Cum_Vomit_Vomiting_Cum_Pony.safetensors | Pony | adulto_local | style_lora | 217.89 | high | False |
-| Explicito_Cumdump_After_sex_Concept_version_IllustriousNoobA | Pony | adulto_local | style_lora | 217.88 | high | False |
-| Explicito_Double_Blowjob_Fellatio_Handjob_-_Pony_SDXL.safete | Pony | adulto_local | style_lora | 217.87 | high | False |
-| Explicito_futanari_realistic_beautiful_asian_pony_flux_sdxl. | Pony | adulto_local | style_lora | 217.9 | high | False |
-| Explicito_HENTAI_GangbangGroup_Sex_After_Sex_PONY_XL_Spread_ | Pony | adulto_local | style_lora | 109.14 | high | False |
-| Explicito_HENTAI_GangbangGroup_Sex_Gemuodou_Gemuo_PONY_IL_XL | Pony | adulto_local | style_lora | 217.88 | high | False |
-| Explicito_HorsePony_maskcostume_Hoof_Unicorn_Pony_Play_PonyI | Pony | adulto_local | style_lora | 217.88 | high | False |
-| Explicito_LoRA_illustriousXL_Long_Nipples.safetensors | Pony | adulto_local | style_lora | 217.87 | high | False |
-| Explicito_Pony_sexmachine_V1.0.safetensors | Pony | adulto_local | style_lora | 435.34 | high | False |
-| Explicito_Ski_Slope_Breasts_Z-img_Turbo_Flux_Pony_ILL_SDXL.s | Pony | adulto_local | style_lora | 162.25 | high | False |
-
-_… y 3 más_
+### Checkpoints FLUX (0)
+_Vacío_
 
 
-### 9. LoRAs personaje (4)
-
-| filename | family | category | role | size_mb | confidence | review_required |
-| --- | --- | --- | --- | --- | --- | --- |
-| isa_identity_v1_sdxl.safetensors | SDXL | personaje | character_lora | 217.87 | high | False |
-| RandoseruXLv10.safetensors | SDXL | personaje | character_lora | 162.64 | high | False |
-| xxSDXL_Sevenof9_5th_NSFW_32.safetensors | SDXL | adulto_local | character_lora | 217.9 | high | False |
-| Estilo_Foto_Randoseru_XL.safetensors | SDXL | personaje | character_lora | 162.64 | high | False |
-
-
-### 10. LoRAs estilo artístico (1)
-
-| filename | family | category | role | size_mb | confidence | review_required |
-| --- | --- | --- | --- | --- | --- | --- |
-| Estilo_Arte_Autor_Velvet_s_Mythic_Fantasy_Styles_Flux_Pony_i | FLUX | anime | style_lora | 162.25 | high | False |
-
-
-### 11. LoRAs adulto/local (162)
-
-| filename | family | category | role | size_mb | confidence | review_required |
-| --- | --- | --- | --- | --- | --- | --- |
-| WanNudeArt.safetensors | Wan | adulto_local | style_lora | 292.63 | high | False |
-| xxlustifySDXLNSFW_oltINPAINTING.safetensors | SDXL | adulto_local | base_model | 6616.66 | low | True |
-| XXXNsfwPovAllInOneLoraSdxl-000009-fooocus.safetensors | SDXL | adulto_local | style_lora | 1740.34 | high | False |
-| XXXNsfwPovAllInOneLoraSdxl-000009.safetensors | SDXL | adulto_local | style_lora | 1740.34 | high | False |
-| 1a357556_genitalia.pt | SD1.5 | adulto_local | style_lora | 5.95 | high | False |
-| Estilo_Foto_BBC_Tattoo.safetensors | SD1.5 | adulto_local | style_lora | 435.35 | high | False |
-| Estilo_Foto_Cum_On_Cloth.safetensors | SD1.5 | adulto_local | style_lora | 144.12 | high | False |
-| Estilo_Foto_MG_gangbangs_fellatio.safetensors | SD1.5 | adulto_local | style_lora | 144.11 | high | False |
-| Explicito_3d_model_for_femboys.safetensors | SD1.5 | adulto_local | style_lora | 217.87 | high | False |
-| Explicito_3D_Style_-_ILLXL.safetensors | SDXL | adulto_local | style_lora | 217.89 | high | False |
-| Explicito_A_Queen_s_Breasts_Z-image_Turbo_Flux_Pony_ILL.safe | FLUX | adulto_local | style_lora | 162.25 | high | False |
-| Explicito_Airtight_Interracial_BBC_Gangbang_airtightintrrcl. | SD1.5 | adulto_local | style_lora | 297.19 | high | False |
-| Explicito_Amorous_Lesbian_Kisses.safetensors | SD1.5 | adulto_local | style_lora | 146.35 | high | False |
-| Explicito_Anime_horse_penis_futanari_No_Update.safetensors | SD1.5 | adulto_local | style_lora | 45.36 | high | False |
-| Explicito_Autofellatio_Multiple_Positions.safetensors | SD1.5 | adulto_local | style_lora | 386.27 | high | False |
-| Explicito_BBC_Anal_肛交大黑屌_Sex_Lora_001.safetensors | SD1.5 | adulto_local | style_lora | 72.11 | high | False |
-| Explicito_BBC_blowjob_from_above.safetensors | SD1.5 | adulto_local | style_lora | 217.87 | high | False |
-| Explicito_bbc_facial.safetensors | SD1.5 | adulto_local | style_lora | 36.11 | high | False |
-| Explicito_BBC_on_Fine_Females_by_Sarcastic_TOFU.safetensors | SD1.5 | adulto_local | style_lora | 18.37 | high | False |
-| Explicito_BBC_Ride_Wan_2.2.safetensors | Wan | adulto_local | style_lora | 292.59 | high | False |
-| Explicito_BBC_Riding_骑大黑屌_Sex_Lora_002.safetensors | SD1.5 | adulto_local | style_lora | 144.11 | high | False |
-| Explicito_BBC_XL.safetensors | SDXL | adulto_local | style_lora | 217.87 | high | False |
-| Explicito_BBCBlow_SD1.5.safetensors | SD1.5 | adulto_local | style_lora | 36.12 | high | False |
-| Explicito_BBCBlow_XL.safetensors | SDXL | adulto_local | style_lora | 54.76 | high | False |
-| Explicito_BLACKED_gangbang_pose.safetensors | SD1.5 | adulto_local | pose_control | 584.36 | high | False |
-
-_… y 137 más_
+### Vídeo Wan (18)
+| filename | family | category | usage_purpose | usable_status | confidence |
+| --- | --- | --- | --- | --- | --- |
+| svd_xt.safetensors | Wan | video | generación vídeo Wan/SVD | usable_only_local | medium |
+| wan2.2_animate_14B_bf16.safetensors | Wan | video | generación vídeo Wan/SVD | usable_only_local | medium |
+| wan2.2_fun_camera_high_noise_14B_bf16.safetensors | Wan | video | generación vídeo Wan/SVD | usable_only_local | medium |
+| wan2.2_fun_camera_high_noise_14B_fp8_scaled.safetensors | Wan | video | generación vídeo Wan/SVD | usable_only_local | medium |
+| wan2.2_fun_camera_low_noise_14B_bf16.safetensors | Wan | video | generación vídeo Wan/SVD | usable_only_local | medium |
+| wan2.2_fun_control_5B_bf16.safetensors | Wan | video | generación vídeo Wan/SVD | usable_only_local | medium |
+| wan2.2_fun_control_high_noise_14B_bf16.safetensors | Wan | video | generación vídeo Wan/SVD | usable_only_local | medium |
+| wan2.2_fun_inpaint_low_noise_14B_bf16.safetensors | Wan | video | generación vídeo Wan/SVD | usable_only_local | medium |
+| wan2.2_i2v_high_noise_14B_fp16.safetensors.crdownload | Wan | video | generación vídeo Wan/SVD | not_recommended_now | low |
+| wan2.2_i2v_low_noise_14B_fp16.safetensors.crdownload | Wan | video | generación vídeo Wan/SVD | not_recommended_now | low |
+| wan2.2_t2v_high_noise_14B_fp16.safetensors | Wan | video | generación vídeo Wan/SVD | usable_only_local | medium |
+| wan2.2_t2v_low_noise_14B_fp16.safetensors | Wan | video | generación vídeo Wan/SVD | usable_only_local | medium |
+| wan2.2_ti2v_5B_fp16.safetensors | Wan | video | generación vídeo Wan/SVD | usable_only_local | medium |
+| wan2.2_vae.safetensors | Wan | video | codificador VAE vídeo | usable_only_local | medium |
+| wan_2.1_vae.safetensors | Wan | video | codificador VAE vídeo | usable_only_local | medium |
+| no_civitai_5f21e98a_hunyuan_3d_v2.1.safetensors | Wan | unknown | checkpoint base Wan | review_required | low |
+| no_civitai_8606dad6_Wan21-WanMove_fp16.safetensors | Wan | unknown | checkpoint base Wan | review_required | low |
+| Explicito_ChronoEdit.safetensors | Wan | adulto_local | base adulto local | usable_only_local | medium |
 
 
-### 12. IP-Adapters (4)
+### LoRAs SDXL (21)
+| filename | family | category | usage_purpose | usable_status | confidence |
+| --- | --- | --- | --- | --- | --- |
+| Deep_Dark_Studio_XL-000003.safetensors | SDXL | oscuro | LoRA estilo o efecto | usable_now | high |
+| RandoseruXLv10.safetensors | SDXL | unknown | LoRA estilo o efecto | review_required | low |
+| no_civitai_3d780132_taesdxl_encoder.safetensors | SDXL | unknown | LoRA estilo o efecto | review_required | low |
+| no_civitai_ae5256b0_taesdxl_decoder.safetensors | SDXL | unknown | LoRA estilo o efecto | review_required | low |
+| Estilo_Foto_Animagine_XL_V3_Detail_Enhancer.safetensors | SDXL | detalle | mejora de detalle | usable_now | high |
+| Estilo_Foto_CyberRealistic.safetensors | SDXL | ciencia_ficcion | LoRA estilo o efecto | usable_now | high |
+| Estilo_Foto_Deep_Dark_Studio_XL.safetensors | SDXL | oscuro | LoRA estilo o efecto | usable_now | high |
+| Estilo_Foto_Detail_Enhancer_SDXL.safetensors | SDXL | detalle | mejora de detalle | usable_now | high |
+| Estilo_Foto_DreamShaper.safetensors | SDXL | realista | LoRA estilo o efecto | usable_now | high |
+| Estilo_Foto_Dynamic_Poses_FLUX_SDXL.safetensors | SDXL | unknown | LoRA estilo o efecto | review_required | low |
+| Estilo_Foto_MONOCHROME_DARK_ART_XL.safetensors | SDXL | carboncillo | estilo carboncillo | usable_now | high |
+| Estilo_Foto_NOOBXL_Better_Anatomy_at_High_resolutions高分 | SDXL | unknown | LoRA estilo o efecto | review_required | low |
+| Estilo_Foto_Pleasured_Orgasm_pose_-_XL.safetensors | SDXL | unknown | LoRA estilo o efecto | review_required | low |
+| Estilo_Foto_Pose_XL_90_Leg_UP_90度高抬腿.safetensors | SDXL | unknown | LoRA estilo o efecto | review_required | low |
+| Estilo_Foto_Pose_XL_w-sitting_Wariza_鸭子坐.safetensors | SDXL | unknown | LoRA estilo o efecto | review_required | low |
+| Estilo_Foto_Randoseru_XL.safetensors | SDXL | unknown | LoRA estilo o efecto | review_required | low |
+| Estilo_Arte_Autor_Classic_Vampire_European_folklore_sty | SDXL | pintura | estilo pintura | usable_now | high |
+| Estilo_Arte_Autor_Cucoloris_casting_shadow_lighting_mod | SDXL | pintura | estilo pintura | usable_now | high |
+| Estilo_Arte_Autor_Realistic_Skin_Texture_style_Detailed | SDXL | detalle | mejora de detalle | usable_now | high |
+| Estilo_Arte_Autor_SDXL_Artist_Style_nyalia.safetensors | SDXL | pintura | estilo pintura | usable_now | high |
 
-| filename | family | category | role | size_mb | confidence | review_required |
-| --- | --- | --- | --- | --- | --- | --- |
-| ip-adapter-faceid-plusv2_sdxl_lora.safetensors | SDXL | referencia_visual | face_identity | 354.62 | high | False |
-| ip-adapter-plus-face_sdxl_vit-h.safetensors | SDXL | referencia_visual | face_identity | 808.26 | high | False |
-| ip-adapter-plus_sdxl_vit-h.safetensors | SDXL | referencia_visual | reference_adapter | 808.26 | high | False |
-| ip-adapter_sdxl.safetensors | SDXL | referencia_visual | reference_adapter | 670.04 | high | False |
-
-
-### 13. ControlNet (0)
-
-
-### 14. VAE / encoders (0)
-
-
-### 15. Unknown / revisar (24)
-
-| filename | family | category | role | size_mb | confidence | review_required |
-| --- | --- | --- | --- | --- | --- | --- |
-| v1-5-pruned-emaonly.safetensors | unknown | unknown | base_model | 4067.56 | low | True |
-| CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors | unknown | unknown | unknown | 2411.24 | low | True |
-| no_civitai_0ace5244_Wan22_TI2V_5B_Turbo_lora_rank_64_fp16.sa | Wan | video | unknown | 316.95 | low | True |
-| no_civitai_1b6693d3_Wan_2_1_T2V_1_3B_480p_rCM_lora_average_r | Wan | video | unknown | 178.29 | low | True |
-| no_civitai_1bfa5e7f_Wan2.1_I2V_14B_CineScale_ntk20_lora_rank | Wan | video | unknown | 146.34 | low | True |
-| no_civitai_344b4dee_Wan_2_1_T2V_14B_720p_rCM_lora_average_ra | Wan | video | unknown | 853.48 | low | True |
-| no_civitai_5e723593_WanAnimate_relight_lora_fp16_resized_fro | Wan | video | unknown | 260.17 | low | True |
-| no_civitai_772fc1ab_wan22-action-doggystyle-t2v-14b-low.safe | Wan | video | style_lora | 585.1 | low | True |
-| no_civitai_7b62cf20_Wan22-I2V-A14B-HIGH-rCM6_0_lora_rank_64_ | Wan | video | unknown | 601.48 | low | True |
-| no_civitai_8e80e3b1_wan22-action-orgasm-t2v-14b-high.safeten | Wan | video | unknown | 292.59 | low | True |
-| no_civitai_a0f19379_Wan22_A14B_T2V_LOW_Lightning_4steps_lora | Wan | video | unknown | 585.14 | low | True |
-| no_civitai_a1bab8b5_Wan_2_1_T2V_14B_480p_rCM_lora_average_ra | Wan | video | unknown | 761.53 | low | True |
-| no_civitai_adc84163_Wan22_TI2V_5B_Turbo_lora_rank_adaptive_q | Wan | video | unknown | 188.87 | low | True |
-| no_civitai_bdc68451_Wan2_2_I2V_AniSora_3_2_HIGH_rank_64_fp16 | Wan | video | unknown | 601.48 | low | True |
-| no_civitai_c000d33f_Wan22_A14B_T2V_HIGH_Lightning_4steps_lor | Wan | video | unknown | 1170.14 | low | True |
-| no_civitai_c087089a_Wan22-I2V-A14B-LOW-rCM1_0_lora_rank_64_b | Wan | video | unknown | 601.48 | low | True |
-| no_civitai_c873cfe2_Wan2_1_self_forcing_dmd_1_3B_lora_rank_3 | Wan | video | unknown | 87.01 | low | True |
-| no_civitai_cb7e34ed_Wan_2_1_T2V_14B_480p_rCM_lora_average_ra | Wan | video | unknown | 1358.4 | low | True |
-| no_civitai_f7cd1e0d_Wan2_1_self_forcing_sid_v2_1_3B_lora_ran | Wan | video | unknown | 87.01 | low | True |
-| no_civitai_fc646c74_WanAnimate_relight_lora_fp16.safetensors | Wan | video | unknown | 1370.12 | low | True |
-| Estilo_Foto_Cameltoe_-_Wan_2.2_and_2.1.safetensors | Wan | video | unknown | 292.63 | low | True |
-| Estilo_Foto_Counterfeit-V3.0.safetensors | unknown | anime | base_model | 4047.51 | low | True |
-| Estilo_Foto_Eye_Extreme_Close-Up_Wan_Hunyuan_Video_LoRA.safe | Wan | video | unknown | 342.61 | low | True |
-| Estilo_Foto_REALISTIC_MALE_DICK_FLUX.safetensors | FLUX | realista | unknown | 37.93 | low | True |
+_… y 1 más_
 
 
-### 16. Otros (2)
+### LoRAs SD1.5 (56)
+| filename | family | category | usage_purpose | usable_status | confidence |
+| --- | --- | --- | --- | --- | --- |
+| Arlequin.safetensors | SD1.5 | personaje | LoRA estilo o efecto | usable_with_new_workflow | medium |
+| casting20style%20v3.safetensors | SD1.5 | unknown | LoRA estilo o efecto | review_required | low |
+| detail-enhancer-lora.safetensors | SD1.5 | detalle | mejora de detalle | usable_with_new_workflow | medium |
+| MonochromeDark-17.safetensors | SD1.5 | carboncillo | estilo carboncillo | usable_with_new_workflow | medium |
+| Reika_LoRA.safetensors | SD1.5 | personaje | LoRA de personaje | usable_with_new_workflow | medium |
+| Riley_Andersen.safetensors | SD1.5 | personaje | LoRA de personaje | usable_with_new_workflow | medium |
+| Subspecies style.safetensors | SD1.5 | terror | LoRA estilo o efecto | usable_with_new_workflow | medium |
+| vampire_ntc.safetensors | SD1.5 | vampiro | LoRA estilo o efecto | usable_with_new_workflow | medium |
+| XDetail_light.safetensors | SD1.5 | detalle | mejora de detalle | usable_with_new_workflow | medium |
+| xxaxix.safetensors | SD1.5 | unknown | LoRA estilo o efecto | review_required | low |
+| xxpony_curesky.safetensors | SD1.5 | anime | estilo anime | usable_with_new_workflow | medium |
+| no_civitai_19f5a854_taef1_encoder.safetensors | SD1.5 | unknown | LoRA estilo o efecto | review_required | low |
+| no_civitai_21d50a34_illu10_HH07-000024.safetensors | SD1.5 | unknown | LoRA estilo o efecto | review_required | low |
+| no_civitai_49ce2f4e_Mouthful.safetensors | SD1.5 | unknown | LoRA estilo o efecto | review_required | low |
+| no_civitai_a6b8c0fd_taesd_encoder.safetensors | SD1.5 | unknown | LoRA estilo o efecto | review_required | low |
+| no_civitai_bb41500b_taef1_decoder.safetensors | SD1.5 | unknown | LoRA estilo o efecto | review_required | low |
+| no_civitai_d903e7cc_taesd_decoder.safetensors | SD1.5 | unknown | LoRA estilo o efecto | review_required | low |
+| no_civitai_e5c96f34_taesd3_encoder.safetensors | SD1.5 | unknown | LoRA estilo o efecto | review_required | low |
+| no_civitai_e645c0fe_PENISLORA_22_LOW_e93.safetensors | SD1.5 | unknown | LoRA estilo o efecto | review_required | low |
+| no_civitai_e940e227_taesd3_decoder.safetensors | SD1.5 | unknown | LoRA estilo o efecto | review_required | low |
 
-| filename | family | category | role | size_mb | confidence | review_required |
-| --- | --- | --- | --- | --- | --- | --- |
-| Estilo_Foto_RealisticAesthetic_Poses_FluxDev.safetensors | FLUX | realista | pose_control | 164.0 | high | False |
-| flux-female-anatomy.safetensors | FLUX | detalle | detail_lora | 18.37 | high | False |
+_… y 36 más_
 
 
-## Modelos listos para usar (SDXL workflows actuales)
+### LoRAs Pony (26)
+| filename | family | category | usage_purpose | usable_status | confidence |
+| --- | --- | --- | --- | --- | --- |
+| Artista_Pony_Diffusion_XL_Love_Live_School_Idol_Festiva | Pony | unknown | LoRA estilo o efecto | review_required | low |
+| Estilo_Foto_CyberRealistic_CyberIllustrious_Realism_LoR | Pony | ilustracion | estilo ilustracion | usable_with_new_workflow | medium |
+| Estilo_Foto_Detail_Enhancer_Pony.safetensors | Pony | detalle | mejora de detalle | usable_with_new_workflow | medium |
+| Estilo_Foto_Drool_-_Illustrious.safetensors | Pony | ilustracion | estilo ilustracion | usable_with_new_workflow | medium |
+| Estilo_Foto_Drool_-_Pony.safetensors | Pony | unknown | LoRA estilo o efecto | review_required | low |
+| Estilo_Foto_Dynamic_Poses_slider_PONYXL.safetensors | Pony | unknown | LoRA estilo o efecto | review_required | low |
+| Estilo_Foto_Gothic_Detail_Enhancer_SDXL_Illustrious_Pon | Pony | detalle | mejora de detalle | usable_with_new_workflow | medium |
+| Estilo_Foto_Horse_Riding_Outfit_PonyXL.safetensors | Pony | unknown | LoRA estilo o efecto | review_required | low |
+| Estilo_Foto_Multi_Kiss_Marks_Concept_for_Pony_XL.safete | Pony | unknown | LoRA estilo o efecto | review_required | low |
+| Estilo_Foto_Multi_visible_through_concept_for_Pony_XL.s | Pony | unknown | LoRA estilo o efecto | review_required | low |
+| Estilo_Foto_Riley_Andersen_Inside_Out_PonyDiffusionXL.s | Pony | personaje | LoRA de personaje | usable_with_new_workflow | medium |
+| Estilo_Arte_Autor_Western_Comic_Art_Style_PONY_ILLUSTRI | Pony | comic | estilo comic | usable_with_new_workflow | medium |
+| Explicito_Breeding_mount_Noob_and_Pony_Version.safetens | Pony | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_Cum_through_Cum_fountain_type_Pony_XL.safeten | Pony | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_Cum_Vomit_Vomiting_Cum_Pony.safetensors | Pony | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_Cumdump_After_sex_Concept_version_Illustrious | Pony | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_Double_Blowjob_Fellatio_Handjob_-_Pony_SDXL.s | Pony | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_futanari_realistic_beautiful_asian_pony_flux_ | Pony | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_HENTAI_GangbangGroup_Sex_After_Sex_PONY_XL_Sp | Pony | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_HENTAI_GangbangGroup_Sex_Gemuodou_Gemuo_PONY_ | Pony | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
 
-| filename | family | category | best_for | compatible_workflows |
+_… y 6 más_
+
+
+### LoRAs personaje (1)
+| filename | family | category | usage_purpose | usable_status | confidence |
+| --- | --- | --- | --- | --- | --- |
+| isa_identity_v1_sdxl.safetensors | SDXL | personaje | LoRA de personaje | usable_now | high |
+
+
+### LoRAs artísticos (1)
+| filename | family | category | usage_purpose | usable_status | confidence |
+| --- | --- | --- | --- | --- | --- |
+| Estilo_Arte_Autor_Velvet_s_Mythic_Fantasy_Styles_Flux_P | FLUX | ilustracion | estilo ilustracion | usable_with_new_workflow | medium |
+
+
+### Adulto local (164)
+| filename | family | category | usage_purpose | usable_status | confidence |
+| --- | --- | --- | --- | --- | --- |
+| WanNudeArt.safetensors | Wan | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| xxlustifySDXLNSFW_oltINPAINTING.safetensors | SDXL | adulto_local | estilo/contenido adulto local | review_required | low |
+| xxSDXL_Sevenof9_5th_NSFW_32.safetensors | SDXL | adulto_local | LoRA de personaje | usable_only_local | medium |
+| XXXNsfwPovAllInOneLoraSdxl-000009-fooocus.safetensors | SDXL | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| XXXNsfwPovAllInOneLoraSdxl-000009.safetensors | SDXL | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| 1a357556_genitalia.pt | SD1.5 | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Estilo_Foto_BBC_Tattoo.safetensors | SD1.5 | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Estilo_Foto_Cum_On_Cloth.safetensors | SD1.5 | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Estilo_Foto_MG_gangbangs_fellatio.safetensors | SD1.5 | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_3d_model_for_femboys.safetensors | SD1.5 | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_3D_Style_-_ILLXL.safetensors | SDXL | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_A_Queen_s_Breasts_Z-image_Turbo_Flux_Pony_ILL | FLUX | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_Airtight_Interracial_BBC_Gangbang_airtightint | SD1.5 | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_Amorous_Lesbian_Kisses.safetensors | SD1.5 | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_Anime_horse_penis_futanari_No_Update.safetens | SD1.5 | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_Autofellatio_Multiple_Positions.safetensors | SD1.5 | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_BBC_Anal_肛交大黑屌_Sex_Lora_001.safetensors | SD1.5 | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_BBC_blowjob_from_above.safetensors | SD1.5 | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_bbc_facial.safetensors | SD1.5 | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+| Explicito_BBC_on_Fine_Females_by_Sarcastic_TOFU.safeten | SD1.5 | adulto_local | estilo/contenido adulto local | usable_only_local | medium |
+
+_… y 144 más_
+
+
+### IP-Adapters (5)
+| filename | family | category | usage_purpose | usable_status | confidence |
+| --- | --- | --- | --- | --- | --- |
+| ip-adapter-faceid-plusv2_sdxl_lora.safetensors | SDXL | referencia | identidad/referencia facial | usable_now | high |
+| ip-adapter-plus-face_sdxl_vit-h.safetensors | SDXL | referencia | identidad/referencia facial | usable_now | high |
+| ip-adapter-plus_sdxl_vit-h.safetensors | SDXL | referencia | referencia visual IP-Adapter | usable_now | high |
+| ip-adapter_sdxl.safetensors | SDXL | referencia | referencia visual IP-Adapter | usable_now | high |
+| Artista_ip-adapter-faceid-plusv2.safetensors | SDXL | referencia | identidad/referencia facial | review_required | low |
+
+
+### ControlNet (3)
+| filename | family | category | usage_purpose | usable_status | confidence |
+| --- | --- | --- | --- | --- | --- |
+| Artista_ControlNetXL_CNXL.safetensors | unknown | unknown | control de pose/estructura | review_required | low |
+| Estilo_Foto_ControlNetXL_CNXL.safetensors | unknown | unknown | control de pose/estructura | review_required | low |
+| Estilo_Foto_ControlNetXL_CNXL_2.safetensors | unknown | unknown | control de pose/estructura | review_required | low |
+
+
+### VAE/encoders (1)
+| filename | family | category | usage_purpose | usable_status | confidence |
+| --- | --- | --- | --- | --- | --- |
+| CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors | unknown | referencia | encoder visión CLIP | review_required | low |
+
+
+### Unknown/revisar (20)
+| filename | family | category | usage_purpose | usable_status | confidence |
+| --- | --- | --- | --- | --- | --- |
+| no_civitai_0ace5244_Wan22_TI2V_5B_Turbo_lora_rank_64_fp | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_1b6693d3_Wan_2_1_T2V_1_3B_480p_rCM_lora_aver | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_1bfa5e7f_Wan2.1_I2V_14B_CineScale_ntk20_lora | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_344b4dee_Wan_2_1_T2V_14B_720p_rCM_lora_avera | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_5e723593_WanAnimate_relight_lora_fp16_resize | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_772fc1ab_wan22-action-doggystyle-t2v-14b-low | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_7b62cf20_Wan22-I2V-A14B-HIGH-rCM6_0_lora_ran | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_8e80e3b1_wan22-action-orgasm-t2v-14b-high.sa | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_a0f19379_Wan22_A14B_T2V_LOW_Lightning_4steps | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_a1bab8b5_Wan_2_1_T2V_14B_480p_rCM_lora_avera | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_adc84163_Wan22_TI2V_5B_Turbo_lora_rank_adapt | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_bdc68451_Wan2_2_I2V_AniSora_3_2_HIGH_rank_64 | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_c000d33f_Wan22_A14B_T2V_HIGH_Lightning_4step | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_c087089a_Wan22-I2V-A14B-LOW-rCM1_0_lora_rank | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_c873cfe2_Wan2_1_self_forcing_dmd_1_3B_lora_r | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_cb7e34ed_Wan_2_1_T2V_14B_480p_rCM_lora_avera | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_f7cd1e0d_Wan2_1_self_forcing_sid_v2_1_3B_lor | Wan | video | LoRA/encoder vídeo | review_required | low |
+| no_civitai_fc646c74_WanAnimate_relight_lora_fp16.safete | Wan | video | LoRA/encoder vídeo | review_required | low |
+| Estilo_Foto_Counterfeit-V3.0.safetensors | unknown | anime | base anime | review_required | low |
+| flux-female-anatomy.safetensors | FLUX | unknown | LoRA estilo o efecto | review_required | low |
+
+
+### Otros (4)
+| filename | family | category | usage_purpose | usable_status | confidence |
+| --- | --- | --- | --- | --- | --- |
+| Estilo_Foto_Cameltoe_-_Wan_2.2_and_2.1.safetensors | Wan | video | LoRA/encoder vídeo | review_required | medium |
+| Estilo_Foto_Eye_Extreme_Close-Up_Wan_Hunyuan_Video_LoRA | Wan | video | LoRA/encoder vídeo | review_required | medium |
+| Estilo_Foto_REALISTIC_MALE_DICK_FLUX.safetensors | FLUX | realista | LoRA estilo o efecto | usable_with_new_workflow | medium |
+| Estilo_Foto_RealisticAesthetic_Poses_FluxDev.safetensor | FLUX | realista | LoRA estilo o efecto | usable_with_new_workflow | medium |
+
+
+## Listos YA (usable_now)
+| filename | family | usage_purpose | preferred_profiles | compatible_workflows |
 | --- | --- | --- | --- | --- |
-| animagineXLV31_v31.safetensors | SDXL | anime | estilo anime (SDXL) | ['flux_image_anime.json FUTURO'] |
-| dreamshaperXL_lightningDPMSDE.safetensors | SDXL | realista | fotografía realista editorial SDXL | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ref_p |
-| Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors | SDXL | realista | fotografía realista editorial SDXL | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ref_p |
-| juggernautXL_version6Rundiffusion.safetensors | SDXL | realista | fotografía realista editorial SDXL | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ref_p |
-| realvisxlV50_v50LightningBakedvae.safetensors | SDXL | retrato | retratos y primeros planos realistas | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ref_p |
-| sd_xl_base_1.0.safetensors | SDXL | realista | fotografía realista editorial SDXL | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ref_p |
-| sd_xl_refiner_1.0.safetensors | SDXL | realista | fotografía realista editorial SDXL | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ref_p |
-| isa_identity_v1_sdxl.safetensors | SDXL | personaje | identidad de personaje con LoRA | ['flux_image_lora.json', 'flux_image.json'] |
-| Deep_Dark_Studio_XL-000003.safetensors | SDXL | oscuro_lugubre | ambiente oscuro y lúgubre | ['flux_image_lora.json', 'flux_image.json'] |
-| RandoseruXLv10.safetensors | SDXL | personaje | identidad de personaje con LoRA | ['flux_image_lora.json', 'flux_image.json'] |
-| WanNudeArt.safetensors | Wan | adulto_local | contenido adulto solo local | ['unknown'] |
-| xxpony_curesky.safetensors | SD1.5 | personaje | identidad de personaje con LoRA | ['flux_image_anime.json FUTURO', 'flux_image_lora.json'] |
-| xxSDXL_Sevenof9_5th_NSFW_32.safetensors | SDXL | adulto_local | contenido adulto solo local | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ref_p |
-| XXXNsfwPovAllInOneLoraSdxl-000009-fooocus.safetensors | SDXL | adulto_local | contenido adulto solo local | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ref_p |
-| XXXNsfwPovAllInOneLoraSdxl-000009.safetensors | SDXL | adulto_local | contenido adulto solo local | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ref_p |
-| ip-adapter-faceid-plusv2_sdxl_lora.safetensors | SDXL | referencia_visual | identidad facial desde referencia | ['flux_image_ref.json', 'flux_image_ref_pose.json', 'flux_im |
-| ip-adapter-plus-face_sdxl_vit-h.safetensors | SDXL | referencia_visual | identidad facial desde referencia | ['flux_image_ref.json', 'flux_image_ref_pose.json', 'flux_im |
-| ip-adapter-plus_sdxl_vit-h.safetensors | SDXL | referencia_visual | condicionar generación con imagen de referencia | ['flux_image_ref.json', 'flux_image_ref_pose.json', 'flux_im |
-| ip-adapter_sdxl.safetensors | SDXL | referencia_visual | condicionar generación con imagen de referencia | ['flux_image_ref.json', 'flux_image_ref_pose.json', 'flux_im |
-| Artista_ip-adapter-faceid-plusv2.safetensors | SD1.5 | referencia_visual | condicionar generación con imagen de referencia | ['flux_image_ref.json', 'flux_image_ref_pose.json', 'flux_im |
-| Artista_Pony_Diffusion_XL_Love_Live_School_Idol_Festival_Art | Pony | anime | estilo anime (Pony) | ['flux_image_anime.json FUTURO', 'flux_image_lora.json'] |
-| Estilo_Foto_Animagine_XL_V3.1.safetensors | SDXL | anime | estilo anime (SDXL) | ['flux_image_anime.json FUTURO'] |
-| Estilo_Foto_Animagine_XL_V3_Detail_Enhancer.safetensors | SDXL | detalle | mejora de detalle y textura | ['flux_image.json', 'flux_image_lora.json'] |
-| Estilo_Foto_AutismMix_SDXL.safetensors | SDXL | realista | fotografía realista editorial SDXL | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ref_p |
-| Estilo_Foto_CyberRealistic_XL.safetensors | SDXL | ciencia_ficcion | ciencia ficción y cyber | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ref_p |
-| Estilo_Foto_Deep_Dark_Studio_XL.safetensors | SDXL | oscuro_lugubre | ambiente oscuro y lúgubre | ['flux_image_lora.json', 'flux_image.json'] |
-| Estilo_Foto_Detail_Enhancer_Pony.safetensors | Pony | detalle | mejora de detalle y textura | ['flux_image_anime.json FUTURO', 'flux_image_lora.json'] |
-| Estilo_Foto_Detail_Enhancer_SDXL.safetensors | SDXL | detalle | mejora de detalle y textura | ['flux_image.json', 'flux_image_lora.json'] |
-| Estilo_Foto_Dixar.safetensors | SDXL | realista | fotografía realista editorial SDXL | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ref_p |
-| Estilo_Foto_DreamShaper_XL.safetensors | SDXL | realista | fotografía realista editorial SDXL | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ref_p |
+| dreamshaperXL_lightningDPMSDE.safetensors | SDXL | base realista general | ['Auto', 'Realista editorial'] | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ |
+| Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors | SDXL | base realista general | ['Auto', 'Realista editorial'] | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ |
+| juggernautXL_version6Rundiffusion.safetensors | SDXL | base realista general | ['Auto', 'Realista editorial'] | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ |
+| realvisxlV50_v50LightningBakedvae.safetensors | SDXL | base retrato belleza | ['Retrato belleza'] | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ |
+| sd_xl_base_1.0.safetensors | SDXL | base realista general | ['Auto', 'Realista editorial'] | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ |
+| sd_xl_refiner_1.0.safetensors | SDXL | base realista general | ['Auto', 'Realista editorial'] | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ |
+| isa_identity_v1_sdxl.safetensors | SDXL | LoRA de personaje | ['Personaje/LoRA'] | ['flux_image_lora.json', 'flux_image.json'] |
+| Deep_Dark_Studio_XL-000003.safetensors | SDXL | LoRA estilo o efecto | ['Oscuro/lúgubre'] | ['flux_image_lora.json', 'flux_image.json'] |
+| ip-adapter-faceid-plusv2_sdxl_lora.safetensors | SDXL | identidad/referencia facial | ['Referencias visuales'] | ['flux_image_ref.json', 'flux_image_ref_pose.json', 'fl |
+| ip-adapter-plus-face_sdxl_vit-h.safetensors | SDXL | identidad/referencia facial | ['Referencias visuales'] | ['flux_image_ref.json', 'flux_image_ref_pose.json', 'fl |
+| ip-adapter-plus_sdxl_vit-h.safetensors | SDXL | referencia visual IP-Adapter | ['Referencias visuales'] | ['flux_image_ref.json', 'flux_image_ref_pose.json', 'fl |
+| ip-adapter_sdxl.safetensors | SDXL | referencia visual IP-Adapter | ['Referencias visuales'] | ['flux_image_ref.json', 'flux_image_ref_pose.json', 'fl |
+| Estilo_Foto_Animagine_XL_V3_Detail_Enhancer.safetensors | SDXL | mejora de detalle | ['Retrato belleza', 'Realista editorial'] | ['flux_image_lora.json', 'flux_image.json'] |
+| Estilo_Foto_AutismMix_SDXL.safetensors | SDXL | base realista general | ['Auto', 'Realista editorial'] | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ |
+| Estilo_Foto_CyberRealistic.safetensors | SDXL | LoRA estilo o efecto | ['Realista editorial'] | ['flux_image_lora.json', 'flux_image.json'] |
+| Estilo_Foto_CyberRealistic_XL.safetensors | SDXL | checkpoint base SDXL | ['Realista editorial'] | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ |
+| Estilo_Foto_Deep_Dark_Studio_XL.safetensors | SDXL | LoRA estilo o efecto | ['Oscuro/lúgubre'] | ['flux_image_lora.json', 'flux_image.json'] |
+| Estilo_Foto_Detail_Enhancer_SDXL.safetensors | SDXL | mejora de detalle | ['Retrato belleza', 'Realista editorial'] | ['flux_image_lora.json', 'flux_image.json'] |
+| Estilo_Foto_Dixar.safetensors | SDXL | base realista general | ['Auto', 'Realista editorial'] | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ |
+| Estilo_Foto_DreamShaper.safetensors | SDXL | LoRA estilo o efecto | ['Auto', 'Realista editorial'] | ['flux_image_lora.json', 'flux_image.json'] |
+| Estilo_Foto_DreamShaper_XL.safetensors | SDXL | base realista general | ['Auto', 'Realista editorial'] | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ |
+| Estilo_Foto_FeMix_HassakuXL.safetensors | SDXL | base realista general | ['Auto', 'Realista editorial'] | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ |
+| Estilo_Foto_Illustrij.safetensors | SDXL | checkpoint base SDXL | ['Ilustración'] | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ |
+| Estilo_Foto_Juggernaut_XL.safetensors | SDXL | base realista general | ['Auto', 'Realista editorial'] | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ |
+| Estilo_Foto_Juggernaut_XL_2.safetensors | SDXL | base realista general | ['Auto', 'Realista editorial'] | ['flux_image.json', 'flux_image_ref.json', 'flux_image_ |
 
-_… y 85 más_
+_… y 8 más_
 
 
 ## Requieren workflow nuevo
-
-| filename | family | category | compatible_workflows | notes |
-| --- | --- | --- | --- | --- |
-| animagineXLV31_v31.safetensors | SDXL | anime | ['flux_image_anime.json FUTURO'] | origen=comfyui_catalog |
-| animenaiv3stylemixNAIV3_cuteversion10.safetensors | SD1.5 | anime | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| darkSoulsDiffusion_v13.ckpt | SD1.5 | terror | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| epicrealism_naturalSinRC1VAE.safetensors | SD1.5 | realista | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| realistic-vision-v60-b1.safetensors | SD1.5 | realista | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| realisticVisionV60B1_v51HyperVAE.safetensors | SD1.5 | realista | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| realisticVisionV60B1_v60B1VAE.safetensors | SD1.5 | realista | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| wooden_horse_v0.2.safetensors | SD1.5 | unknown | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| Arlequin.safetensors | SD1.5 | personaje | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| casting20style%20v3.safetensors | SD1.5 | unknown | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| detail-enhancer-lora.safetensors | SD1.5 | detalle | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| MonochromeDark-17.safetensors | SD1.5 | carboncillo | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| Reika_LoRA.safetensors | SD1.5 | personaje | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| Riley_Andersen.safetensors | SD1.5 | personaje | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| Subspecies style.safetensors | SD1.5 | terror | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| vampire_ntc.safetensors | SD1.5 | vampiro | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| XDetail_light.safetensors | SD1.5 | detalle | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| xxaxix.safetensors | SD1.5 | unknown | ['flux_image_sd15.json FUTURO'] | origen=comfyui_catalog |
-| xxpony_curesky.safetensors | SD1.5 | personaje | ['flux_image_anime.json FUTURO', 'flux_image_lora.json'] | origen=comfyui_catalog |
-| 1a357556_genitalia.pt | SD1.5 | adulto_local | ['flux_image_sd15.json FUTURO'] | origen=genesis_library |
-| no_civitai_21d50a34_illu10_HH07-000024.safetensors | SD1.5 | unknown | ['flux_image_sd15.json FUTURO'] | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_49ce2f4e_Mouthful.safetensors | SD1.5 | unknown | ['flux_image_sd15.json FUTURO'] | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_c43a7a3d_boleromixIllustrious_v815.safetensors | Pony | anime | ['flux_image_anime.json FUTURO', 'flux_image_lora.json'] | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_e645c0fe_PENISLORA_22_LOW_e93.safetensors | SD1.5 | unknown | ['flux_image_sd15.json FUTURO'] | origen=genesis_library; Genesis library / por clasificar (Wa |
-| Artista_Better_Faces_LoRA.safetensors | SD1.5 | unknown | ['flux_image_sd15.json FUTURO'] | origen=genesis_library |
-| Artista_Pony_Diffusion_XL_Love_Live_School_Idol_Festival_Art | Pony | anime | ['flux_image_anime.json FUTURO', 'flux_image_lora.json'] | origen=genesis_library |
-| d3c225cb_comicDiffusion_v2.ckpt | SD1.5 | comic | ['flux_image_sd15.json FUTURO'] | origen=genesis_library |
-| Estilo_Foto_Add_More_Details_-_Detail_Enhancer_Tweaker_细节调整_ | SD1.5 | detalle | ['flux_image_sd15.json FUTURO'] | origen=genesis_library; Genesis library / estilo foto |
-| Estilo_Foto_Animagine_XL_V3.1.safetensors | SDXL | anime | ['flux_image_anime.json FUTURO'] | origen=genesis_library; Genesis library / estilo foto |
-| Estilo_Foto_BBC_Tattoo.safetensors | SD1.5 | adulto_local | ['flux_image_sd15.json FUTURO'] | origen=genesis_library; Genesis library / estilo foto |
-
-_… y 160 más_
-
-
-## No mezclar / peligrosos
-
-| filename | family | do_not_use_for | local_only |
+| filename | family | category | compatible_workflows |
 | --- | --- | --- | --- |
-| animenaiv3stylemixNAIV3_cuteversion10.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| darkSoulsDiffusion_v13.ckpt | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| epicrealism_naturalSinRC1VAE.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| realistic-vision-v60-b1.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| realisticVisionV60B1_v51HyperVAE.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| realisticVisionV60B1_v60B1VAE.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| wooden_horse_v0.2.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| Arlequin.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| casting20style%20v3.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| detail-enhancer-lora.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| MonochromeDark-17.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| Reika_LoRA.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| Riley_Andersen.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| Subspecies style.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| vampire_ntc.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| WanNudeArt.safetensors | Wan | ['no usar para imagen fija', 'no enviar a cloud', 'solo Comf | True |
-| XDetail_light.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| xxaxix.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
-| xxlustifySDXLNSFW_oltINPAINTING.safetensors | SDXL | ['no inyectar en base SD1.5', 'no enviar a cloud', 'solo Com | True |
-| xxpony_curesky.safetensors | SD1.5 | ['no mezclar con SDXL estándar sin workflow Pony dedicado'] | False |
-| xxSDXL_Sevenof9_5th_NSFW_32.safetensors | SDXL | ['no inyectar en base SD1.5', 'no enviar a cloud', 'solo Com | True |
-| XXXNsfwPovAllInOneLoraSdxl-000009-fooocus.safetensors | SDXL | ['no inyectar en base SD1.5', 'no enviar a cloud', 'solo Com | True |
-| XXXNsfwPovAllInOneLoraSdxl-000009.safetensors | SDXL | ['no inyectar en base SD1.5', 'no enviar a cloud', 'solo Com | True |
-| 1a357556_genitalia.pt | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | True |
-| no_civitai_19f5a854_taef1_encoder.safetensors | SD1.5 | ['no usar en workflows SDXL actuales sin flux_image_sd15.jso | False |
+| animagineXLV31_v31.safetensors | SDXL | anime | ['flux_image_anime.json FUTURO'] |
+| animenaiv3stylemixNAIV3_cuteversion10.safetensors | SD1.5 | anime | ['flux_image_sd15.json FUTURO'] |
+| darkSoulsDiffusion_v13.ckpt | SD1.5 | terror | ['flux_image_sd15.json FUTURO'] |
+| epicrealism_naturalSinRC1VAE.safetensors | SD1.5 | realista | ['flux_image_sd15.json FUTURO'] |
+| realistic-vision-v60-b1.safetensors | SD1.5 | realista | ['flux_image_sd15.json FUTURO'] |
+| realisticVisionV60B1_v51HyperVAE.safetensors | SD1.5 | realista | ['flux_image_sd15.json FUTURO'] |
+| realisticVisionV60B1_v60B1VAE.safetensors | SD1.5 | realista | ['flux_image_sd15.json FUTURO'] |
+| Arlequin.safetensors | SD1.5 | personaje | ['flux_image_sd15.json FUTURO'] |
+| detail-enhancer-lora.safetensors | SD1.5 | detalle | ['flux_image_sd15.json FUTURO'] |
+| MonochromeDark-17.safetensors | SD1.5 | carboncillo | ['flux_image_sd15.json FUTURO'] |
+| Reika_LoRA.safetensors | SD1.5 | personaje | ['flux_image_sd15.json FUTURO'] |
+| Riley_Andersen.safetensors | SD1.5 | personaje | ['flux_image_sd15.json FUTURO'] |
+| Subspecies style.safetensors | SD1.5 | terror | ['flux_image_sd15.json FUTURO'] |
+| vampire_ntc.safetensors | SD1.5 | vampiro | ['flux_image_sd15.json FUTURO'] |
+| XDetail_light.safetensors | SD1.5 | detalle | ['flux_image_sd15.json FUTURO'] |
+| xxpony_curesky.safetensors | SD1.5 | anime | ['flux_image_anime.json FUTURO', 'flux_image_lora.json' |
+| d3c225cb_comicDiffusion_v2.ckpt | SD1.5 | comic | ['flux_image_sd15.json FUTURO'] |
+| Estilo_Foto_Add_More_Details_-_Detail_Enhancer_Tweaker_ | SD1.5 | detalle | ['flux_image_sd15.json FUTURO'] |
+| Estilo_Foto_Animagine_XL_V3.1.safetensors | SDXL | anime | ['flux_image_anime.json FUTURO'] |
+| Estilo_Foto_CyberRealistic_CyberIllustrious_Realism_LoR | Pony | ilustracion | ['flux_image_anime.json FUTURO', 'flux_image_lora.json' |
+| Estilo_Foto_Detail_Enhancer_Pony.safetensors | Pony | detalle | ['flux_image_anime.json FUTURO', 'flux_image_lora.json' |
+| Estilo_Foto_Drool_-_Illustrious.safetensors | Pony | ilustracion | ['flux_image_anime.json FUTURO', 'flux_image_lora.json' |
+| Estilo_Foto_epiCRealism.safetensors | SD1.5 | realista | ['flux_image_sd15.json FUTURO'] |
+| Estilo_Foto_Gothic_Detail_Enhancer_SDXL_Illustrious_Pon | Pony | detalle | ['flux_image_anime.json FUTURO', 'flux_image_lora.json' |
+| Estilo_Foto_majicMIX_realistic_麦橘写实.safetensors | SD1.5 | realista | ['flux_image_sd15.json FUTURO'] |
 
-_… y 225 más_
+_… y 12 más_
 
 
-## Adulto / local-only
+## Peligrosos de mezclar
+| filename | family | do_not_use_for |
+| --- | --- | --- |
+| animenaiv3stylemixNAIV3_cuteversion10.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| darkSoulsDiffusion_v13.ckpt | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| epicrealism_naturalSinRC1VAE.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| realistic-vision-v60-b1.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| realisticVisionV60B1_v51HyperVAE.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| realisticVisionV60B1_v60B1VAE.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| v1-5-pruned-emaonly.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| wooden_horse_v0.2.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| Arlequin.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| casting20style%20v3.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| detail-enhancer-lora.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| MonochromeDark-17.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| Reika_LoRA.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| Riley_Andersen.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| Subspecies style.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| vampire_ntc.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| XDetail_light.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| xxaxix.safetensors | SD1.5 | ['no usar en workflows SDXL actuales'] |
+| xxlustifySDXLNSFW_oltINPAINTING.safetensors | SDXL | ['no enviar a cloud', 'solo ComfyUI local', 'probable c |
+| xxpony_curesky.safetensors | SD1.5 | ['no mezclar con SDXL genérico sin workflow Pony'] |
 
-**Total:** 185 archivos. Nunca cloud.
+_… y 194 más_
 
-| filename | family | nsfw_level | size_mb |
+
+## Adulto LOCAL ONLY
+Total: 185
+| filename | family | nsfw | file_size_mb |
 | --- | --- | --- | --- |
-| WanNudeArt.safetensors | Wan | explicit_local | 292.63 |
-| xxlustifySDXLNSFW_oltINPAINTING.safetensors | SDXL | explicit_local | 6616.66 |
-| xxSDXL_Sevenof9_5th_NSFW_32.safetensors | SDXL | explicit_local | 217.9 |
-| XXXNsfwPovAllInOneLoraSdxl-000009-fooocus.safetensors | SDXL | explicit_local | 1740.34 |
-| XXXNsfwPovAllInOneLoraSdxl-000009.safetensors | SDXL | explicit_local | 1740.34 |
-| 1a357556_genitalia.pt | SD1.5 | explicit_local | 5.95 |
-| Estilo_Foto_BBC_Tattoo.safetensors | SD1.5 | explicit_local | 435.35 |
-| Estilo_Foto_Cum_On_Cloth.safetensors | SD1.5 | explicit_local | 144.12 |
-| Estilo_Foto_MG_gangbangs_fellatio.safetensors | SD1.5 | explicit_local | 144.11 |
-| Explicito_3d_model_for_femboys.safetensors | SD1.5 | explicit_local | 217.87 |
-| Explicito_3D_Style_-_ILLXL.safetensors | SDXL | explicit_local | 217.89 |
-| Explicito_A_Queen_s_Breasts_Z-image_Turbo_Flux_Pony_ILL.safe | FLUX | explicit_local | 162.25 |
-| Explicito_Airtight_Interracial_BBC_Gangbang_airtightintrrcl. | SD1.5 | explicit_local | 297.19 |
-| Explicito_Amorous_Lesbian_Kisses.safetensors | SD1.5 | explicit_local | 146.35 |
-| Explicito_Anime_horse_penis_futanari_No_Update.safetensors | SD1.5 | explicit_local | 45.36 |
-| Explicito_Autofellatio_Multiple_Positions.safetensors | SD1.5 | explicit_local | 386.27 |
-| Explicito_BBC_Anal_肛交大黑屌_Sex_Lora_001.safetensors | SD1.5 | explicit_local | 72.11 |
-| Explicito_BBC_blowjob_from_above.safetensors | SD1.5 | explicit_local | 217.87 |
-| Explicito_bbc_facial.safetensors | SD1.5 | explicit_local | 36.11 |
-| Explicito_BBC_on_Fine_Females_by_Sarcastic_TOFU.safetensors | SD1.5 | explicit_local | 18.37 |
+| WanNudeArt.safetensors | Wan | true | 292.63 |
+| xxlustifySDXLNSFW_oltINPAINTING.safetensors | SDXL | true | 6616.66 |
+| xxSDXL_Sevenof9_5th_NSFW_32.safetensors | SDXL | true | 217.9 |
+| XXXNsfwPovAllInOneLoraSdxl-000009-fooocus.safetensors | SDXL | true | 1740.34 |
+| XXXNsfwPovAllInOneLoraSdxl-000009.safetensors | SDXL | true | 1740.34 |
+| 1a357556_genitalia.pt | SD1.5 | true | 5.95 |
+| Estilo_Foto_BBC_Tattoo.safetensors | SD1.5 | true | 435.35 |
+| Estilo_Foto_Cum_On_Cloth.safetensors | SD1.5 | true | 144.12 |
+| Estilo_Foto_MG_gangbangs_fellatio.safetensors | SD1.5 | true | 144.11 |
+| Explicito_3d_model_for_femboys.safetensors | SD1.5 | true | 217.87 |
+| Explicito_3D_Style_-_ILLXL.safetensors | SDXL | true | 217.89 |
+| Explicito_A_Queen_s_Breasts_Z-image_Turbo_Flux_Pony_ILL | FLUX | true | 162.25 |
+| Explicito_Airtight_Interracial_BBC_Gangbang_airtightint | SD1.5 | true | 297.19 |
+| Explicito_Amorous_Lesbian_Kisses.safetensors | SD1.5 | true | 146.35 |
+| Explicito_Anime_horse_penis_futanari_No_Update.safetens | SD1.5 | true | 45.36 |
 
-_… y 165 más_
+_… y 170 más_
 
 
-## Unknown / review_required
+## Review required
+Total: 86
+| filename | family | category | notes |
+| --- | --- | --- | --- |
+| v1-5-pruned-emaonly.safetensors | SD1.5 | unknown | origen=comfyui_catalog; mal ubicado → objetivo comfyui/ |
+| wooden_horse_v0.2.safetensors | SD1.5 | unknown | origen=comfyui_catalog; mal ubicado → objetivo comfyui/ |
+| casting20style%20v3.safetensors | SD1.5 | unknown | origen=comfyui_catalog; mal ubicado → objetivo comfyui/ |
+| RandoseruXLv10.safetensors | SDXL | unknown | origen=comfyui_catalog; mal ubicado → objetivo comfyui/ |
+| xxaxix.safetensors | SD1.5 | unknown | origen=comfyui_catalog; mal ubicado → objetivo comfyui/ |
+| xxlustifySDXLNSFW_oltINPAINTING.safetensors | SDXL | adulto_local | origen=comfyui_catalog; CHECKPOINT camuflado como LoRA; |
+| wan2.2_i2v_high_noise_14B_fp16.safetensors.crdownload | Wan | video | origen=comfyui_catalog; mal ubicado → objetivo comfyui/ |
+| wan2.2_i2v_low_noise_14B_fp16.safetensors.crdownload | Wan | video | origen=comfyui_catalog; mal ubicado → objetivo comfyui/ |
+| CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors | unknown | referencia | origen=comfyui_clip_vision; mal ubicado → objetivo comf |
+| no_civitai_0ace5244_Wan22_TI2V_5B_Turbo_lora_rank_64_fp | Wan | video | origen=genesis_library; mal ubicado → objetivo comfyui/ |
+| no_civitai_19f5a854_taef1_encoder.safetensors | SD1.5 | unknown | origen=genesis_library; mal ubicado → objetivo comfyui/ |
+| no_civitai_1b6693d3_Wan_2_1_T2V_1_3B_480p_rCM_lora_aver | Wan | video | origen=genesis_library; mal ubicado → objetivo comfyui/ |
+| no_civitai_1bfa5e7f_Wan2.1_I2V_14B_CineScale_ntk20_lora | Wan | video | origen=genesis_library; mal ubicado → objetivo comfyui/ |
+| no_civitai_21d50a34_illu10_HH07-000024.safetensors | SD1.5 | unknown | origen=genesis_library; mal ubicado → objetivo comfyui/ |
+| no_civitai_344b4dee_Wan_2_1_T2V_14B_720p_rCM_lora_avera | Wan | video | origen=genesis_library; mal ubicado → objetivo comfyui/ |
+| no_civitai_3d780132_taesdxl_encoder.safetensors | SDXL | unknown | origen=genesis_library; mal ubicado → objetivo comfyui/ |
+| no_civitai_49ce2f4e_Mouthful.safetensors | SD1.5 | unknown | origen=genesis_library; mal ubicado → objetivo comfyui/ |
+| no_civitai_5e723593_WanAnimate_relight_lora_fp16_resize | Wan | video | origen=genesis_library; mal ubicado → objetivo comfyui/ |
+| no_civitai_5f21e98a_hunyuan_3d_v2.1.safetensors | Wan | unknown | origen=genesis_library; mal ubicado → objetivo comfyui/ |
+| no_civitai_772fc1ab_wan22-action-doggystyle-t2v-14b-low | Wan | video | origen=genesis_library; mal ubicado → objetivo comfyui/ |
 
-**Total:** 88
-
-| filename | family | category | role | notes |
-| --- | --- | --- | --- | --- |
-| v1-5-pruned-emaonly.safetensors | unknown | unknown | base_model | origen=comfyui_catalog |
-| wooden_horse_v0.2.safetensors | SD1.5 | unknown | base_model | origen=comfyui_catalog |
-| casting20style%20v3.safetensors | SD1.5 | unknown | style_lora | origen=comfyui_catalog |
-| xxaxix.safetensors | SD1.5 | unknown | unknown | origen=comfyui_catalog |
-| xxlustifySDXLNSFW_oltINPAINTING.safetensors | SDXL | adulto_local | base_model | origen=comfyui_catalog; POSIBLE CHECKPOINT COMPLETO etiqueta |
-| wan2.2_i2v_high_noise_14B_fp16.safetensors.crdownload | Wan | video | video_generation | origen=comfyui_catalog; descarga incompleta; warnings=descar |
-| wan2.2_i2v_low_noise_14B_fp16.safetensors.crdownload | Wan | video | video_generation | origen=comfyui_catalog; descarga incompleta; warnings=descar |
-| CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors | unknown | unknown | unknown | origen=comfyui_clip_vision |
-| no_civitai_0ace5244_Wan22_TI2V_5B_Turbo_lora_rank_64_fp16.sa | Wan | video | unknown | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_19f5a854_taef1_encoder.safetensors | SD1.5 | video | video_encoder | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_1b6693d3_Wan_2_1_T2V_1_3B_480p_rCM_lora_average_r | Wan | video | unknown | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_1bfa5e7f_Wan2.1_I2V_14B_CineScale_ntk20_lora_rank | Wan | video | unknown | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_21d50a34_illu10_HH07-000024.safetensors | SD1.5 | unknown | unknown | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_344b4dee_Wan_2_1_T2V_14B_720p_rCM_lora_average_ra | Wan | video | unknown | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_3d780132_taesdxl_encoder.safetensors | SDXL | video | video_encoder | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_49ce2f4e_Mouthful.safetensors | SD1.5 | unknown | unknown | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_5e723593_WanAnimate_relight_lora_fp16_resized_fro | Wan | video | unknown | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_5f21e98a_hunyuan_3d_v2.1.safetensors | Wan | unknown | base_model | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_772fc1ab_wan22-action-doggystyle-t2v-14b-low.safe | Wan | video | style_lora | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_7b62cf20_Wan22-I2V-A14B-HIGH-rCM6_0_lora_rank_64_ | Wan | video | unknown | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_8606dad6_Wan21-WanMove_fp16.safetensors | Wan | video | base_model | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_8e80e3b1_wan22-action-orgasm-t2v-14b-high.safeten | Wan | video | unknown | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_a0f19379_Wan22_A14B_T2V_LOW_Lightning_4steps_lora | Wan | video | unknown | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_a1bab8b5_Wan_2_1_T2V_14B_480p_rCM_lora_average_ra | Wan | video | unknown | origen=genesis_library; Genesis library / por clasificar (Wa |
-| no_civitai_a6b8c0fd_taesd_encoder.safetensors | SD1.5 | video | video_encoder | origen=genesis_library; Genesis library / por clasificar (Wa |
-
-_… y 63 más_
+_… y 66 más_
 
 
 ---
-*Sin commit. Sin mover archivos. Clasificación heurística — revisar entradas low confidence.*
+*Catálogo FINAL v3.0 — no commit automático*

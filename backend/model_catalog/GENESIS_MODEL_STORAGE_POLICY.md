@@ -1,75 +1,77 @@
-# Política de almacenamiento de modelos — Génesis
+# Política de almacenamiento de modelos — Génesis (FINAL)
 
-**Estado:** Documento de referencia. **NO mover archivos existentes** hasta migración planificada.
+**Estado:** CERRADA como referencia. **NO mover archivos** hasta migración planificada y validada.
 
-## Principio
+## Principio rector
 
-Cada familia y rol va en su carpeta. No mezclar SDXL con SD1.5, Pony con SDXL estándar, ni modelos Wan con imagen fija.
+Cada asset va con lo suyo. Sin mezclar SDXL/SD1.5/Pony/Wan/FLUX. Sin cloud para adulto local.
 
-## Estructura actual (ComfyUI real)
-
-ComfyUI Portable usa carpetas planas por tipo:
+## Estructura ACTUAL (real en disco)
 
 ```
 D:/ComfyUI_Portable/ComfyUI/models/
-  checkpoints/          ← todos los checkpoints (SDXL + SD1.5 mezclados hoy)
-  loras/                ← LoRAs + subcarpeta characters/
-  ipadapter/
-  controlnet/           ← vacío hoy
-  vae/
-  diffusion_models/     ← Wan, SVD, Hunyuan vídeo
-  clip_vision/
+  checkpoints/     ← SDXL + SD1.5 mezclados (plano)
+  loras/           ← LoRAs + characters/
+  ipadapter/       ← 4 IP-Adapters SDXL
+  controlnet/      ← vacío
+  vae/             ← wan_2.1_vae, wan2.2_vae
+  diffusion_models/← Wan 2.2, SVD, Hunyuan
+  clip_vision/     ← CLIP ViT-H
+
+backend/data/loras/library/  ← 300 assets Génesis (convención por prefijo)
+  Explicito_*      ← adulto local
+  Estilo_Foto_*    ← estilos (mix LoRA + checkpoints 6GB)
+  Estilo_Arte_*    ← arte
+  no_civitai_*     ← Wan LoRAs + encoders TAE
+  _POR_CLASIFICAR/ ← pendiente revisión manual
 ```
 
-## Estructura recomendada para **nuevas descargas** (futuro)
+## Estructura OBJETIVO (nuevas descargas / migración futura)
 
-Cuando se organice una migración, usar subcarpetas por familia **sin romper ComfyUI**:
+| Asset | Carpeta objetivo |
+|-------|------------------|
+| Checkpoint SDXL | `checkpoints/SDXL/` |
+| Checkpoint SD1.5 | `checkpoints/SD15/` |
+| Checkpoint Pony | `checkpoints/Pony/` |
+| Checkpoint FLUX | `checkpoints/FLUX/` |
+| LoRA SDXL (<3GB) | `loras/SDXL/` |
+| LoRA SD1.5 | `loras/SD15/` |
+| LoRA Pony | `loras/Pony/` |
+| LoRA personaje | `loras/characters/` ✓ ya existe |
+| LoRA adulto | `loras/adult_local/` |
+| IP-Adapter | `ipadapter/` |
+| ControlNet | `controlnet/{familia}/` |
+| VAE | `vae/` |
+| Wan vídeo | `diffusion_models/Wan/` |
+| Encoders TAE | `vae/` o `diffusion_models/encoders/` |
+| clip_vision | `clip_vision/` |
 
-| Tipo | Ruta recomendada | Notas |
-|------|------------------|-------|
-| Checkpoint SDXL | `checkpoints/SDXL/` | Juggernaut, DreamShaper XL, RealVis XL, Animagine XL |
-| Checkpoint SD1.5 | `checkpoints/SD15/` | EpicRealism, Realistic Vision, Dark Souls |
-| Checkpoint Pony | `checkpoints/Pony/` | Pony Diffusion, Illustrious |
-| Checkpoint FLUX | `checkpoints/FLUX/` | flux1-dev, flux-schnell (cuando se descarguen) |
-| LoRA SDXL | `loras/SDXL/` | Estilos y detalle SDXL |
-| LoRA SD1.5 | `loras/SD15/` | Estilos SD1.5 |
-| LoRA Pony | `loras/Pony/` | Estilos Pony/Illustrious |
-| LoRA personaje | `loras/characters/` | **Ya existe** — identidad/personaje |
-| LoRA adulto local | `loras/adult_local/` | NSFW — LOCAL ONLY |
-| IP-Adapter | `ipadapter/` | Solo SDXL hoy |
-| ControlNet | `controlnet/SDXL/` o `controlnet/SD15/` | Por familia |
-| VAE | `vae/` | wan_2.1_vae, wan2.2_vae |
-| Wan vídeo T2V/I2V | `diffusion_models/Wan/` | Modelos 14B/5B |
-| SVD legacy | `diffusion_models/SVD/` | svd_xt |
-| Encoders TAE | `vae/` o `diffusion_models/encoders/` | taesd, taef1 |
+## Reglas de NO mezclar (cerradas)
 
-## Biblioteca Génesis (backend/data/loras/library)
+| Familia A | Familia B | Regla |
+|-----------|-----------|-------|
+| SDXL | SD1.5 | Workflows distintos — no inyectar cruzado |
+| SDXL | Pony | Pony requiere workflow propio |
+| SDXL/SD1.5 | Wan | Wan solo vídeo — no imagen fija |
+| SDXL | FLUX | FLUX requiere pipeline nativo (no existe) |
+| Cualquiera | adulto_local | LOCAL ONLY — nunca cloud |
+| LoRA ligero | checkpoint 6GB | No tratar checkpoint como LoRA |
 
-Convención de nombres ya clasifica por prefijo:
+## Checkpoints camuflados (>3GB en library/)
 
-| Prefijo carpeta/nombre | Destino futuro equivalente |
-|------------------------|----------------------------|
-| `Explicito_*` | `loras/adult_local/` o checkpoints NSFW dedicados |
-| `Estilo_Foto_*` | `loras/SDXL/` o `checkpoints/SDXL/` si pesa >3GB |
-| `Estilo_Arte_*`, `Estilo_Acuarela_*`, `Estilo_Pincel_*` | `loras/SDXL/` o `loras/SD15/` según family |
-| `Artista_*` | `loras/SDXL/` (ControlNet/IP-Adapter mal ubicados → mover a ipadapter/) |
-| `no_civitai_*` | `diffusion_models/Wan/` o `loras/Wan/` según tamaño |
-| `_POR_CLASIFICAR/` | Revisar manualmente antes de mover |
+Mover en migración futura a `checkpoints/{familia}/`. El catálogo los marca `role=checkpoint` aunque estén en carpeta LoRA.
 
-## Reglas de compatibilidad
+## IP-Adapters / ControlNet mal ubicados en library/
 
-1. **SDXL checkpoint** → workflows `flux_image*.json` existentes.
-2. **SD1.5 checkpoint/LoRA** → requiere `flux_image_sd15.json` (no existe).
-3. **Pony** → workflow dedicado; no inyectar en SDXL genérico.
-4. **Wan / diffusion_models** → pipeline vídeo; no imagen fija.
-5. **IP-Adapter** → solo con `flux_image_ref*.json`; todos SDXL.
-6. **Adulto/local** → `local_only=true`; nunca subir a HF cloud.
+`Artista_ip-adapter-*` y `Artista_ControlNetXL_*` → objetivo `ipadapter/` y `controlnet/`.
 
-## Checkpoints mal etiquetados como LoRA
+## Decisiones cerradas
 
-Archivos >3GB en `library/` con prefijo `Estilo_Foto_*` o `Explicito_*` son **checkpoints completos**, no LoRAs.
-En migración futura: mover a `checkpoints/{familia}/` y actualizar catálogo.
+- ✅ Subcarpetas por familia en migración futura
+- ✅ adulto_local siempre en `loras/adult_local/` o checkpoints NSFW dedicados
+- ✅ Wan separado de imagen fija
+- ⏳ Pendiente: validar que ComfyUI lee subcarpetas de checkpoints (probar antes de migrar)
 
 ## Acción inmediata
 
-**Ninguna.** Este documento guía descargas y migración futura. El catálogo detallado (`genesis_model_catalog_detailed.json`) es la fuente operativa hasta entonces.
+**Ninguna.** Usar `genesis_model_catalog_detailed.json` v3.0 como fuente operativa.
