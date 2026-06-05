@@ -491,6 +491,16 @@ const CREATION_MODES = [
     { id: "personaje",   label: "Con personaje",      Icon: Users },
 ];
 
+const VISUAL_PROFILES = [
+    { id: "auto",           label: "Auto",            hint: "Sin refs → cloud · Con refs → ComfyUI" },
+    { id: "realista",       label: "Realista",        hint: "Juggernaut XL · foto editorial" },
+    { id: "rapido",         label: "Rápido",          hint: "Lightning · generación rápida" },
+    { id: "retrato",        label: "Retrato",         hint: "RealVis XL · belleza/retrato" },
+    { id: "referencias",    label: "Referencias",     hint: "IP-Adapter · requiere refs" },
+    { id: "personaje_lora", label: "Personaje/LoRA",  hint: "Local · LoRA personaje" },
+    { id: "privado_local",  label: "Privado local",   hint: "LOCAL ONLY · nunca cloud" },
+];
+
 /* ─── Panel principal ───────────────────────────────────────── */
 export default function CrearFotografiaPanel({
     onSubmit,
@@ -506,6 +516,7 @@ export default function CrearFotografiaPanel({
     initialContinuityProfileName = "",
 }) {
     const [creationMode, setCreationMode] = useState("texto"); // "texto" | "referencias" | "personaje"
+    const [visualProfile, setVisualProfile] = useState("auto");
     const [selectedCharId, setSelectedCharId] = useState(null);
     const [characterProfile, setCharacterProfile] = useState(null);
     const [narrative, setNarrative] = useState("");
@@ -626,6 +637,39 @@ export default function CrearFotografiaPanel({
         return (idx) => setter(prev => prev.filter((_, i) => i !== idx));
     }
 
+    function validateVisualProfile() {
+        const effectiveLora = loraName || characterProfile?.lora_filename || "";
+        if (visualProfile === "referencias" && totalRefs === 0) {
+            onError?.("El perfil Referencias requiere al menos una imagen de referencia.");
+            return false;
+        }
+        if (visualProfile === "personaje_lora" && !effectiveLora) {
+            onError?.("El perfil Personaje/LoRA requiere seleccionar un LoRA o personaje con LoRA.");
+            return false;
+        }
+        if (visualProfile === "personaje_lora" && !comfyuiReachable) {
+            onError?.("Personaje/LoRA requiere ComfyUI local. No se envía a cloud.");
+            return false;
+        }
+        if (visualProfile === "privado_local" && !comfyuiReachable) {
+            onError?.("Privado local nunca se envía a cloud. Arranca ComfyUI desde el launcher de Génesis.");
+            return false;
+        }
+        if (visualProfile === "referencias" && !comfyuiReachable) {
+            onError?.("Las referencias visuales requieren ComfyUI local activo.");
+            return false;
+        }
+        if (
+            visualProfile === "auto"
+            && totalRefs > 0
+            && !comfyuiReachable
+        ) {
+            onError?.("Las referencias visuales requieren ComfyUI local activo.");
+            return false;
+        }
+        return true;
+    }
+
     function handleGenerate() {
         if (!narrative.trim()) {
             onError?.("Escribe un prompt o relato antes de generar.");
@@ -635,6 +679,7 @@ export default function CrearFotografiaPanel({
             onError?.("Selecciona un personaje primero.");
             return;
         }
+        if (!validateVisualProfile()) return;
         setResultImages([]);
         setUpscaleResult(null);
 
@@ -679,6 +724,7 @@ export default function CrearFotografiaPanel({
             lora_strength: loraStrength,
             flux_mode: "hf_api",
             composition_hint: compositionHint || "",
+            visual_profile: visualProfile,
         };
         onSubmit?.(payload, (urls) => {
             if (urls && urls.length) setResultImages(urls);
@@ -716,7 +762,24 @@ export default function CrearFotografiaPanel({
 
     const totalRefs = subjectRefs.length + poseRefs.length + locationRefs.length + styleRefs.length;
 
+    const activeVisualProfile = VISUAL_PROFILES.find(p => p.id === visualProfile) || VISUAL_PROFILES[0];
+
     function referenceStatusNote() {
+        if (visualProfile === "privado_local") {
+            return comfyuiReachable
+                ? "Privado local · solo ComfyUI · nunca cloud."
+                : "Privado local requiere ComfyUI activo.";
+        }
+        if (visualProfile === "personaje_lora") {
+            return comfyuiReachable
+                ? "Personaje/LoRA · solo ComfyUI local."
+                : "Personaje/LoRA requiere ComfyUI activo.";
+        }
+        if (visualProfile === "referencias") {
+            return comfyuiReachable
+                ? "Perfil Referencias · ComfyUI/IP-Adapter obligatorio."
+                : "Perfil Referencias requiere ComfyUI activo.";
+        }
         if (!comfyuiReachable) {
             return "Las referencias reales requieren ComfyUI local activo.";
         }
@@ -789,13 +852,48 @@ export default function CrearFotografiaPanel({
                         key={id}
                         type="button"
                         data-active={creationMode === id || undefined}
-                        onClick={() => setCreationMode(id)}
+                        onClick={() => {
+                            setCreationMode(id);
+                            if (id === "referencias") setVisualProfile("referencias");
+                            if (id === "personaje") setVisualProfile("personaje_lora");
+                        }}
                     >
                         <Icon size={14} />
                         {label}
                     </button>
                 ))}
             </div>
+
+            {/* ── Perfil visual (Fase 1) ───────────────────────── */}
+            <div className="cf-foto-chips-row" style={{ marginTop: 8, marginBottom: 4, flexWrap: "wrap", gap: 6 }}>
+                <span className="text-[11px] shrink-0" style={{ color: "var(--text-muted)", alignSelf: "center" }}>
+                    Perfil visual:
+                </span>
+                {VISUAL_PROFILES.map(({ id, label, hint }) => (
+                    <button
+                        key={id}
+                        type="button"
+                        className="cf-foto-chip"
+                        title={hint}
+                        data-active={visualProfile === id || undefined}
+                        onClick={() => setVisualProfile(id)}
+                        style={visualProfile === id ? {
+                            background: id === "privado_local"
+                                ? "color-mix(in srgb, var(--err) 18%, var(--surface-2))"
+                                : "var(--local)",
+                            color: "#fff",
+                            border: "1px solid transparent",
+                        } : undefined}
+                    >
+                        {label}
+                    </button>
+                ))}
+            </div>
+            {visualProfile !== "auto" && (
+                <p className="text-[11px] mb-1" style={{ color: "var(--text-muted)" }}>
+                    {activeVisualProfile.hint}
+                </p>
+            )}
 
             <div className="flex items-center justify-between gap-2 flex-wrap">
                 {!engineStatus?.connected && (
@@ -976,6 +1074,8 @@ export default function CrearFotografiaPanel({
                     styleRefs={styleRefs}
                     totalRefs={totalRefs}
                     comfyuiReachable={comfyuiReachable}
+                    visualProfile={visualProfile}
+                    loraName={loraName}
                     stylePreset={stylePreset}
                     paintingStylePrompt={
                         fooocusStyle?.prompt

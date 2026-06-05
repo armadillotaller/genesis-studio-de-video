@@ -1762,10 +1762,17 @@ def _inject_checkpoint(workflow: dict, params: dict, models: dict) -> None:
       4. Deja el default del workflow intacto si nada disponible
     """
     explicit = (params.get("checkpoint") or "").strip()
+    profile_hint = (params.get("_profile_checkpoint_hint") or "").strip().lower()
     checkpoints = models.get("checkpoints", []) or []
     quality_mode = params.get("quality_mode", "quality")
 
     target = ""
+
+    _HINT_KEYWORDS = {
+        "realvis": ["realvisxl", "realvis"],
+        "dreamshaper": ["lightningdpmsde", "lightning", "dreamshaper"],
+        "juggernaut": ["juggernaut-xl_v9", "juggernautxl_v9", "juggernaut_v9", "juggernaut"],
+    }
 
     # Selección explícita del usuario
     if explicit:
@@ -1776,6 +1783,15 @@ def _inject_checkpoint(workflow: dict, params: dict, models: dict) -> None:
                 if explicit.lower() in c.lower():
                     target = c
                     break
+
+    if not target and profile_hint in _HINT_KEYWORDS:
+        for kw in _HINT_KEYWORDS[profile_hint]:
+            for c in checkpoints:
+                if kw in c.lower():
+                    target = c
+                    break
+            if target:
+                break
 
     if not target:
         if quality_mode == "fast":

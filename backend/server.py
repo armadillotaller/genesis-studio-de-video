@@ -218,6 +218,7 @@ class GeneratePhotoRequest(ContinuityMetadataFields):
     flux_mode: str = "hf_api"
     hf_model: str = ""
     composition_hint: str = ""  # libre | portrait | medium_shot | full_body | product | landscape
+    visual_profile: str = "auto"  # auto | realista | rapido | retrato | referencias | personaje_lora | privado_local
 
 
 class PrepareDatasetBody(BaseModel):
@@ -3030,9 +3031,150 @@ class PhotoSeriesRequest(BaseModel):
     lora_strength: float = 1.0
     quality_mode: Literal["fast", "quality", "ultra"] = "quality"
     checkpoint: str = ""
+    visual_profile: str = "auto"
     # Para integración futura con personajes/director
     character_id: Optional[str] = None
     director_output: Optional[dict] = None
+
+
+_VALID_VISUAL_PROFILES = frozenset({
+    "auto", "realista", "rapido", "retrato", "referencias",
+    "personaje_lora", "privado_local",
+})
+
+
+async def _comfyui_is_reachable() -> bool:
+    _comfy_base = (engines.config.comfyui_url or "").strip().rstrip("/")
+    if not _comfy_base:
+        return False
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as _cli:
+            _ping = await _cli.get(f"{_comfy_base}/system_stats")
+            return _ping.status_code == 200
+    except Exception:
+        return False
+
+
+async def _require_comfyui(error_code: str, message: str) -> None:
+    if not await _comfyui_is_reachable():
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": error_code,
+                "message": message,
+                "comfyui_url": (engines.config.comfyui_url or "").strip() or None,
+            },
+        )
+
+
+async def _apply_visual_profile_routing(
+    visual_profile: str,
+    *,
+    subject_refs: list,
+    pose_refs: list,
+    location_refs: list,
+    style_refs: list,
+    lora_name: str,
+    params: dict,
+) -> None:
+    """Aplica reglas de routing por perfil visual (Fase 1). Mutates params in-place."""
+    profile = (visual_profile or "auto").strip().lower()
+    if profile not in _VALID_VISUAL_PROFILES:
+        profile = "auto"
+    params["visual_profile"] = profile
+    meta = params.setdefault("_photo_meta", {})
+    meta["visual_profile"] = profile
+
+    has_refs = bool(subject_refs or pose_refs or location_refs or style_refs)
+    lora = (lora_name or params.get("lora_name") or "").strip()
+
+    if profile == "privado_local":
+        await _require_comfyui(
+            "privado_local_requires_comfyui",
+            "Privado local nunca se envía a cloud. Arranca ComfyUI desde el launcher de Génesis.",
+        )
+        params["_force_comfyui"] = True
+        params["_local_only"] = True
+        return
+
+    if profile == "personaje_lora":
+        if not lora:
+            raise HTTPException(
+                400,
+                detail="El perfil Personaje/LoRA requiere seleccionar un LoRA o personaje con LoRA.",
+            )
+        await _require_comfyui(
+            "personaje_lora_requires_comfyui",
+            "Personaje/LoRA requiere ComfyUI local. No se envía a cloud.",
+        )
+        params["_force_comfyui"] = True
+        params["_local_only"] = True
+        return
+
+    if profile == "referencias":
+        if not has_refs:
+            raise HTTPException(
+                400,
+                detail="El perfil Referencias requiere al menos una imagen de referencia.",
+            )
+        await _require_comfyui(
+            "reference_mode_requires_comfyui",
+            "Las referencias visuales requieren ComfyUI local activo. "
+            "Arranca ComfyUI desde el launcher de Génesis.",
+        )
+        params["_force_comfyui"] = True
+        return
+
+    if profile == "retrato":
+        if has_refs:
+            await _require_comfyui(
+                "reference_mode_requires_comfyui",
+                "Retrato con referencias requiere ComfyUI local.",
+            )
+            params["_force_comfyui"] = True
+        elif await _comfyui_is_reachable():
+            params["_force_comfyui"] = True
+            params["_profile_checkpoint_hint"] = "realvis"
+            meta["retrato_engine"] = "comfyui_local"
+        else:
+            meta["retrato_engine"] = "cloud_hf_fallback"
+            meta["retrato_note"] = "ComfyUI no disponible — usando motor cloud (sin referencias)."
+        return
+
+    if profile == "realista":
+        if has_refs:
+            await _require_comfyui(
+                "reference_mode_requires_comfyui",
+                "Realista con referencias requiere ComfyUI local.",
+            )
+            params["_force_comfyui"] = True
+        elif await _comfyui_is_reachable() and engines.config.mode == "local_comfyui":
+            params["_force_comfyui"] = True
+            params["_profile_checkpoint_hint"] = "juggernaut"
+        return
+
+    if profile == "rapido":
+        if params.get("quality_mode", "quality") != "ultra":
+            params["quality_mode"] = "fast"
+        if has_refs:
+            await _require_comfyui(
+                "reference_mode_requires_comfyui",
+                "Rápido con referencias requiere ComfyUI local.",
+            )
+            params["_force_comfyui"] = True
+        elif await _comfyui_is_reachable():
+            params["_force_comfyui"] = True
+            params["_profile_checkpoint_hint"] = "dreamshaper"
+        return
+
+    # auto — refs visuales → ComfyUI obligatorio
+    if has_refs:
+        await _require_comfyui(
+            "reference_mode_requires_comfyui",
+            "Las referencias visuales reales requieren ComfyUI local activo. "
+            "Arranca ComfyUI desde el launcher de Génesis o elimina las referencias.",
+        )
+        params["_force_comfyui"] = True
 
 
 async def _assert_comfyui_for_visual_refs(
@@ -3045,29 +3187,15 @@ async def _assert_comfyui_for_visual_refs(
     has_real_refs = bool(subject_refs or pose_refs or location_refs or style_refs)
     if not has_real_refs:
         return False
-    _comfy_base = (engines.config.comfyui_url or "").strip().rstrip("/")
-    _comfy_reachable = False
-    if _comfy_base:
-        try:
-            async with httpx.AsyncClient(timeout=3.0) as _cli:
-                _ping = await _cli.get(f"{_comfy_base}/system_stats")
-                _comfy_reachable = _ping.status_code == 200
-        except Exception:
-            _comfy_reachable = False
-    if not _comfy_reachable:
-        raise HTTPException(
-            status_code=422,
-            detail={
-                "error": "reference_mode_requires_comfyui",
-                "message": (
-                    "Las referencias visuales reales requieren ComfyUI local activo. "
-                    "Arranca ComfyUI desde el launcher de Génesis o reinicia la aplicación "
-                    "con ComfyUI habilitado. "
-                    "Si quieres generar sin referencias, elimina las referencias antes de generar."
-                ),
-                "comfyui_url": _comfy_base or None,
-            },
-        )
+    await _require_comfyui(
+        "reference_mode_requires_comfyui",
+        (
+            "Las referencias visuales reales requieren ComfyUI local activo. "
+            "Arranca ComfyUI desde el launcher de Génesis o reinicia la aplicación "
+            "con ComfyUI habilitado. "
+            "Si quieres generar sin referencias, elimina las referencias antes de generar."
+        ),
+    )
     return True
 
 
@@ -3107,8 +3235,20 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
     if req.style_refs:
         ref_hints.append(f"{len(req.style_refs)} style ref{'s' if len(req.style_refs)>1 else ''}")
 
-    await _assert_comfyui_for_visual_refs(
-        req.subject_refs, req.pose_refs, req.location_refs, req.style_refs
+    routing_params: dict = {
+        "quality_mode": req.quality_mode,
+        "lora_name": req.lora_name,
+        "checkpoint": req.checkpoint,
+        "_photo_meta": {},
+    }
+    await _apply_visual_profile_routing(
+        req.visual_profile,
+        subject_refs=req.subject_refs,
+        pose_refs=req.pose_refs,
+        location_refs=req.location_refs,
+        style_refs=req.style_refs,
+        lora_name=req.lora_name,
+        params=routing_params,
     )
 
     master_prompt = _build_master_prompt(
@@ -3148,6 +3288,12 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         "aspect_ratio": req.aspect_ratio,
         "lora_name": req.lora_name,
         "lora_strength": req.lora_strength,
+        "quality_mode": req.quality_mode,
+        "checkpoint": req.checkpoint,
+        "visual_profile": routing_params.get("visual_profile", "auto"),
+        "_force_comfyui": routing_params.get("_force_comfyui", False),
+        "_local_only": routing_params.get("_local_only", False),
+        "_profile_checkpoint_hint": routing_params.get("_profile_checkpoint_hint", ""),
         "subject_refs": req.subject_refs,
         "pose_refs": req.pose_refs,
         "location_refs": req.location_refs,
@@ -3390,11 +3536,16 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         "hints": ref_hints,
     }
 
-    # ── AUTO-ROUTING: referencias visuales reales → solo ComfyUI local ──────
-    if await _assert_comfyui_for_visual_refs(
-        req.subject_refs, req.pose_refs, req.location_refs, req.style_refs
-    ):
-        params["_force_comfyui"] = True
+    # ── ROUTING por perfil visual (Fase 1) ─────────────────────────────────
+    await _apply_visual_profile_routing(
+        req.visual_profile,
+        subject_refs=req.subject_refs,
+        pose_refs=req.pose_refs,
+        location_refs=req.location_refs,
+        style_refs=req.style_refs,
+        lora_name=req.lora_name,
+        params=params,
+    )
 
     attach_continuity_from_dict(params)
     apply_continuity_reference_to_photo_params(params)

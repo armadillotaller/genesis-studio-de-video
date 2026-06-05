@@ -356,6 +356,7 @@ export default function BatchSeriesPanel({
     loraStrength = 1.0,
     qualityMode = "quality",
     checkpoint = "",
+    visualProfile = "auto",
     onError,
     onOpenImage,
 }) {
@@ -372,6 +373,27 @@ export default function BatchSeriesPanel({
     async function handleGenerate() {
         if (!masterBrief.trim()) {
             onError?.("Escribe el brief maestro de la serie antes de generar.");
+            return;
+        }
+        if (visualProfile === "referencias" && totalRefs === 0) {
+            onError?.("El perfil Referencias requiere al menos una imagen de referencia.");
+            return;
+        }
+        if (visualProfile === "personaje_lora" && !loraName) {
+            onError?.("El perfil Personaje/LoRA requiere seleccionar un LoRA.");
+            return;
+        }
+        if (
+            (visualProfile === "privado_local" || visualProfile === "personaje_lora" || visualProfile === "referencias")
+            && !comfyuiReachable
+        ) {
+            onError?.(
+                visualProfile === "privado_local"
+                    ? "Privado local nunca se envía a cloud. Arranca ComfyUI desde el launcher de Génesis."
+                    : visualProfile === "personaje_lora"
+                        ? "Personaje/LoRA requiere ComfyUI local. No se envía a cloud."
+                        : "Las referencias visuales requieren ComfyUI local activo."
+            );
             return;
         }
         if (totalRefs > 0 && !comfyuiReachable) {
@@ -405,6 +427,7 @@ export default function BatchSeriesPanel({
                 lora_strength: loraStrength,
                 quality_mode: qualityMode,
                 checkpoint: checkpoint || "",
+                visual_profile: visualProfile,
             });
             setActiveSeries({
                 seriesId: r.data.series_id,

@@ -211,6 +211,7 @@ def make_frame_job_params(
         or series.get("location_refs")
         or series.get("style_refs")
     )
+    force_comfy = bool(series.get("_force_comfyui")) or has_real_refs
 
     params = {
         "prompt": frame_prompt,
@@ -218,12 +219,15 @@ def make_frame_job_params(
         "flux_mode": "hf_api",
         "width": w,
         "height": h,
-        "steps": 8,
+        "steps": 0,
         "hf_model": "",
         "illustration_style_id": "",
         "illustration_engine": "flux",
+        "quality_mode": series.get("quality_mode", "quality"),
+        "checkpoint": series.get("checkpoint", ""),
         "lora_name": series.get("lora_name", ""),
         "lora_strength": series.get("lora_strength", 1.0),
+        "visual_profile": series.get("visual_profile", "auto"),
         "_photo_refs": {
             "subject": series.get("subject_refs", []),
             "pose":    series.get("pose_refs", []),
@@ -231,9 +235,15 @@ def make_frame_job_params(
             "style":   series.get("style_refs", []),
             "hints":   series.get("ref_hints", []),
         },
+        "_photo_meta": {"visual_profile": series.get("visual_profile", "auto")},
         "_series_id": series["id"],
         "_frame_index": frame_index,
     }
-    if has_real_refs:
+    if force_comfy:
         params["_force_comfyui"] = True
+    if series.get("_local_only"):
+        params["_local_only"] = True
+    hint = (series.get("_profile_checkpoint_hint") or "").strip()
+    if hint:
+        params["_profile_checkpoint_hint"] = hint
     return params
