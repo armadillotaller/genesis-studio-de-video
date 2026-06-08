@@ -257,14 +257,62 @@ class IdentityFaceAutoRequest(BaseModel):
     checkpoint: str = ""
 
 
+class IdentityFaceSwapRequest(BaseModel):
+    """Cambio de rostro real vía ReActor: base + referencia facial. LOCAL ONLY."""
+    image_url: str
+    face_ref_url: str = ""
+    subject_ref_url: str = ""
+    face_restore_enhance: bool = False
+    input_faces_index: str = "0"
+    source_faces_index: str = "0"
+
+
+class IdentityBodyZoneReplaceRequest(BaseModel):
+    """Reemplazar zona corporal: base + fuente + parte + selección auto/manual. LOCAL ONLY."""
+    image_url: str
+    source_image_url: str = ""
+    body_part: str = Field("torso", pattern="^(face|chest|torso|full_body)$")
+    selection_method: str = Field("auto", pattern="^(auto|manual_assisted)$")
+    manual_rect: dict[str, float] | None = None
+    composition_strength: float = Field(0.65, ge=0.1, le=1.2)
+    denoise_strength: float | None = Field(None, ge=0.4, le=0.85)
+    prompt: str = ""
+    negative_prompt: str = "low quality, blurry, distorted, seams, patch, wrong anatomy"
+    preserve_pose: bool = True
+    preserve_lighting: bool = True
+    checkpoint: str = ""
+
+
+class IdentityBodyZoneMaskPreviewRequest(BaseModel):
+    image_url: str
+    body_part: str = Field("torso", pattern="^(face|chest|torso|full_body)$")
+    selection_method: str = Field("auto", pattern="^(auto|manual_assisted)$")
+    manual_rect: dict[str, float] | None = None
+
+
+class IdentityBodyEditRequest(BaseModel):
+    """Edición corporal experimental (legacy): máscara manual + referencia corporal. LOCAL ONLY."""
+    image_url: str
+    mask_dataurl: str = ""
+    body_ref_url: str = ""
+    mask_mode: str = Field("torso", pattern="^(torso|full_body)$")
+    composition_strength: float = Field(0.65, ge=0.1, le=1.2)
+    denoise_strength: float | None = Field(None, ge=0.4, le=0.85)
+    prompt: str = ""
+    negative_prompt: str = "low quality, blurry, distorted, wrong face on body, deformed anatomy"
+    preserve_pose: bool = True
+    preserve_lighting: bool = True
+    checkpoint: str = ""
+
+
 class IdentityEditRequest(BaseModel):
-    """Edición manual avanzada: imagen base + máscara + referencia. LOCAL ONLY."""
+    """Edición manual avanzada: imagen base + máscara + referencia facial. LOCAL ONLY."""
     image_url: str
     mask_dataurl: str = ""
     subject_ref_url: str = ""
     body_ref_url: str = ""
-    edit_mode: str = Field("manual", pattern="^(manual|face_auto)$")
-    mask_mode: str = Field("face", pattern="^(face|face_hair|torso|full_body)$")
+    edit_mode: str = Field("manual", pattern="^(manual|manual_advanced|face_auto)$")
+    mask_mode: str = Field("face", pattern="^(face|face_hair)$")
     identity_strength: float = Field(0.85, ge=0.1, le=1.5)
     composition_strength: float = Field(0.25, ge=0.0, le=1.0)
     denoise_strength: float | None = Field(None, ge=0.0, le=1.0)
@@ -708,7 +756,7 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
         print("[I2V] run_generation start", job_id, "engine=", engines.config.mode, flush=True)
     if job_type == "sculptor":
         print("[SCULPTOR] run_generation start", job_id, "engine=", engines.config.mode, flush=True)
-    if job_type in {"identity_edit", "identity_face_auto"}:
+    if job_type in {"identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace"}:
         print(f"[{job_type.upper()}] run_generation start", job_id, "engine=", engines.config.mode, flush=True)
     try:
         await _update_job(job_id, status="running", stage="starting", message="Iniciando", progress=2)
@@ -835,7 +883,7 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                 )
                 return
         pub_image = ""
-        if raw_image or job_type in {"upscale", "sculptor", "identity_edit", "identity_face_auto"}:
+        if raw_image or job_type in {"upscale", "sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace"}:
             img_src = raw_image or (raw_video if job_type == "upscale" else "")
             if img_src:
                 try:
@@ -861,9 +909,11 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             if meta.get("extend_method"):
                 merged_params["extend_method"] = meta["extend_method"]
             done["params"] = merged_params
-        if job_type in {"sculptor", "identity_edit", "identity_face_auto"} and not (done.get("image_url") or done.get("video_url") or "").strip():
+        if job_type in {"sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit"} and not (done.get("image_url") or done.get("video_url") or "").strip():
             label = (
-                "Cambio de rostro automático" if job_type == "identity_face_auto"
+                "Cambio de rostro ReActor" if job_type == "identity_face_reactor"
+                else "Cambio de rostro automático" if job_type == "identity_face_auto"
+                else "Edición corporal" if job_type == "identity_body_edit"
                 else "Edición de identidad" if job_type == "identity_edit"
                 else "Escultor"
             )
@@ -900,8 +950,14 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                 (done.get("video_url") or "")[:120],
                 flush=True,
             )
-        if job_type in {"identity_edit", "identity_face_auto"}:
-            tag = "IDENTITY_FACE_AUTO" if job_type == "identity_face_auto" else "IDENTITY_EDIT"
+        if job_type in {"identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace"}:
+            tag = (
+                "IDENTITY_FACE_REACTOR" if job_type == "identity_face_reactor"
+                else "IDENTITY_FACE_AUTO" if job_type == "identity_face_auto"
+                else "IDENTITY_BODY_ZONE" if job_type == "identity_body_zone_replace"
+                else "IDENTITY_BODY_EDIT" if job_type == "identity_body_edit"
+                else "IDENTITY_EDIT"
+            )
             print(
                 f"[{tag}] result summary",
                 job_id,
@@ -920,19 +976,28 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                 too_similar, sim_reason = _identity_edit_images_too_similar(base_path, Path(out_path))
                 fail = too_similar or visible_score < ifa.MIN_VISIBLE_CHANGE_SCORE
                 if fail:
-                    err_code = (
-                        "identity_face_auto_no_visible_change"
-                        if job_type == "identity_face_auto"
-                        else "identity_edit_no_visible_change"
-                    )
+                    if job_type == "identity_face_reactor":
+                        err_code = "face_swap_no_visible_change"
+                        hint = "Sube una referencia de rostro más distinta o revisa los índices de cara."
+                    elif job_type == "identity_face_auto":
+                        err_code = "identity_face_auto_no_visible_change"
+                        hint = "Sube referencia más distinta o sube intensidad/denoise."
+                    elif job_type == "identity_body_zone_replace":
+                        err_code = "body_zone_no_visible_change"
+                        hint = "Prueba otra parte, selección manual o imagen fuente más distinta."
+                    elif job_type == "identity_body_edit":
+                        err_code = "identity_body_edit_no_visible_change"
+                        hint = "Pinta una zona corporal más amplia o sube referencia corporal distinta."
+                    else:
+                        err_code = "identity_edit_no_visible_change"
+                        hint = "Sube referencia más distinta o sube intensidad/denoise."
                     await _update_job(
                         job_id,
                         status="failed",
                         stage="error",
                         message=(
                             "El cambio de rostro no produjo diferencia visible suficiente "
-                            f"(score={visible_score}, {sim_reason or 'low_change'}). "
-                            "Sube referencia más distinta o sube intensidad/denoise."
+                            f"(score={visible_score}, {sim_reason or 'low_change'}). {hint}"
                         ),
                         error=err_code,
                         progress=100,
@@ -957,7 +1022,7 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             print("[I2V] result exception job=", job_id, "err=", str(e)[:300], flush=True)
         if job_type == "sculptor":
             print("[SCULPTOR] result exception", job_id, str(e)[:400], flush=True)
-        if job_type in {"identity_edit", "identity_face_auto"}:
+        if job_type in {"identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace"}:
             print(f"[{job_type.upper()}] result exception", job_id, str(e)[:400], flush=True)
         await _update_job(job_id, status="failed", stage="error", message=str(e), error=str(e))
 
@@ -4135,6 +4200,18 @@ def _identity_face_auto_workflow_ready() -> bool:
     return (Path(__file__).parent / "workflows" / "identity_face_auto.json").is_file()
 
 
+def _identity_face_reactor_workflow_ready() -> bool:
+    return (Path(__file__).parent / "workflows" / "identity_face_reactor.json").is_file()
+
+
+def _identity_body_edit_workflow_ready() -> bool:
+    return (Path(__file__).parent / "workflows" / "identity_body_edit.json").is_file()
+
+
+def _identity_body_zone_workflow_ready() -> bool:
+    return (Path(__file__).parent / "workflows" / "identity_body_zone_replace.json").is_file()
+
+
 def _build_identity_edit_prompt(req: IdentityEditRequest) -> str:
     if (req.prompt or "").strip():
         return req.prompt.strip()
@@ -4155,7 +4232,7 @@ def _build_identity_edit_prompt(req: IdentityEditRequest) -> str:
 
 
 async def _prepare_identity_edit_params(req: IdentityEditRequest) -> dict:
-    """Routing LOCAL ONLY para edición controlada de identidad."""
+    """Edición manual avanzada: solo rostro/pelo + referencia facial. LOCAL ONLY."""
     if not _identity_edit_workflow_ready():
         raise HTTPException(
             422,
@@ -4167,12 +4244,31 @@ async def _prepare_identity_edit_params(req: IdentityEditRequest) -> dict:
                 ),
             },
         )
-    if not (req.subject_ref_url or "").strip() and not (req.body_ref_url or "").strip():
-        raise HTTPException(400, "Se requiere referencia de identidad o corporal (propia/consentida).")
+    if req.mask_mode not in {"face", "face_hair"}:
+        raise HTTPException(
+            422,
+            detail={
+                "code": "manual_body_zone_not_allowed",
+                "message": (
+                    "El modo manual solo admite retoques de rostro/pelo. "
+                    "Para torso/cuerpo usa «Editar cuerpo / torso experimental»."
+                ),
+            },
+        )
+    if (req.body_ref_url or "").strip():
+        raise HTTPException(
+            422,
+            detail={
+                "code": "manual_no_body_ref",
+                "message": "El modo manual no admite referencia corporal. Usa el modo corporal experimental.",
+            },
+        )
+    if not (req.subject_ref_url or "").strip():
+        raise HTTPException(400, "Se requiere referencia de rostro para retoques manuales.")
 
     await _require_comfyui(
         "identity_edit_requires_comfyui",
-        "Edición de identidad requiere ComfyUI activo. Abre Abrir-Génesis.bat y espera «ComfyUI OK».",
+        "Edición manual requiere ComfyUI activo. Abre Abrir-Génesis.bat y espera «ComfyUI OK».",
     )
 
     import base64
@@ -4232,23 +4328,14 @@ async def _prepare_identity_edit_params(req: IdentityEditRequest) -> dict:
     params["quality_mode"] = "quality"
 
     meta = params.setdefault("_photo_meta", {})
-    if (req.body_ref_url or "").strip() and req.mask_mode in {"torso", "full_body"}:
-        raise HTTPException(
-            422,
-            detail={
-                "code": "body_mode_not_ready",
-                "message": "Cambio de cuerpo/torso aún no está operativo. Usa «Cambiar rostro automático».",
-            },
-        )
-
     meta.update({
-        "edit_mode": "manual",
+        "edit_mode": "manual_advanced",
         "cloud_allowed": False,
         "workflow_template": "identity_edit.json",
         "mask_mode": req.mask_mode,
         "base_image": req.image_url,
         "subject_ref": (req.subject_ref_url or "").strip() or None,
-        "body_ref": (req.body_ref_url or "").strip() or None,
+        "body_ref": None,
         "identity_strength": req.identity_strength,
         "composition_strength": req.composition_strength,
         "preserve_pose": req.preserve_pose,
@@ -4470,6 +4557,462 @@ async def generate_identity_face_auto(req: IdentityFaceAutoRequest, background: 
     return JobOut(**job)
 
 
+async def _prepare_identity_face_reactor_params(req: IdentityFaceSwapRequest) -> dict:
+    """Cambio de rostro real con ReActor. Sin fallback a FaceID. LOCAL ONLY."""
+    import identity_face_auto as ifa
+    import identity_face_reactor as ifr
+
+    if not _identity_face_reactor_workflow_ready():
+        raise HTTPException(
+            422,
+            detail={
+                "code": "identity_face_reactor_workflow_missing",
+                "message": "Falta workflow identity_face_reactor.json. No se enviará a cloud.",
+            },
+        )
+
+    face_ref = (req.face_ref_url or req.subject_ref_url or "").strip()
+    if not face_ref:
+        raise HTTPException(400, "Se requiere referencia de rostro (propia/consentida).")
+
+    await _require_comfyui(
+        "identity_face_swap_requires_comfyui",
+        "Cambio de rostro ReActor requiere ComfyUI activo.",
+    )
+
+    reactor_status = await ifr.check_reactor_operational(engines.config.comfyui_url or "")
+    if not reactor_status.get("operational"):
+        raise HTTPException(
+            422,
+            detail={
+                "code": "reactor_not_operational",
+                "message": (
+                    "ReActor no está operativo. "
+                    f"{reactor_status.get('block_reason') or 'Instala ComfyUI-ReActor en custom_nodes.'}"
+                ),
+                "reactor_status": reactor_status,
+            },
+        )
+
+    params = req.model_dump()
+    params["image_path"] = _abs_path_from_url(req.image_url)
+    if not Path(params["image_path"]).is_file():
+        raise HTTPException(400, "Imagen base no encontrada.")
+
+    face_ref_path = _abs_path_from_url(face_ref)
+    if not Path(face_ref_path).is_file():
+        raise HTTPException(400, "Referencia de rostro no encontrada.")
+    ref_faces = ifa.insightface_face_count(Path(face_ref_path))
+    if ref_faces is not None and ref_faces < 1:
+        raise HTTPException(
+            400,
+            detail={
+                "code": "face_ref_not_detected",
+                "message": (
+                    "No se detectó rostro en la referencia. "
+                    "Sube una foto con la cara clara y bien iluminada."
+                ),
+            },
+        )
+
+    params["face_ref_url"] = face_ref
+    params["subject_ref_url"] = face_ref
+    params["prompt"] = "ReActor face swap"
+    params["visual_profile"] = "privado_local"
+    params["_force_comfyui"] = True
+    params["_local_only"] = True
+    params["quality_mode"] = "quality"
+
+    meta = params.setdefault("_photo_meta", {})
+    meta.update({
+        "edit_mode": "face_swap_reactor",
+        "cloud_allowed": False,
+        "local_only": True,
+        "workflow_template": "identity_face_reactor.json",
+        "workflow": "identity_face_reactor.json",
+        "base_image": req.image_url,
+        "face_ref": face_ref,
+        "node_used": "ReActor",
+        "reactor_status": reactor_status,
+        "consent_notice": "Solo imágenes propias o consentidas. Uso local privado.",
+    })
+    meta["engine_stack"] = "LOCAL · ReActor Face Swap · inswapper_128.onnx"
+    return params
+
+
+@api.get("/engine/identity-face-swap-preview")
+async def identity_face_swap_preview():
+    """Preview del modo cambio de rostro real (ReActor)."""
+    import identity_face_reactor as ifr
+
+    workflow_ok = _identity_face_reactor_workflow_ready()
+    comfy_ok = await _comfyui_is_reachable()
+    reactor_status = await ifr.check_reactor_operational(engines.config.comfyui_url or "")
+    nodes = await ifr.scan_faceswap_nodes(engines.config.comfyui_url or "")
+    return {
+        "mode": "face_swap_reactor",
+        "local_only": True,
+        "cloud_allowed": False,
+        "comfyui_reachable": comfy_ok,
+        "workflow_ready": workflow_ok,
+        "workflow_template": "identity_face_reactor.json" if workflow_ok else None,
+        "reactor_operational": reactor_status.get("operational"),
+        "reactor_enabled": reactor_status.get("reactor_enabled"),
+        "node_used": reactor_status.get("node_used"),
+        "reactor_status": reactor_status,
+        "faceswap_nodes": nodes,
+        "mask_required": False,
+        "recommended_mode": reactor_status.get("operational"),
+        "install_hint": (
+            None
+            if reactor_status.get("operational")
+            else "ReActor no está instalado. Instálalo para cambio de rostro fuerte."
+        ),
+    }
+
+
+@api.post("/generate/identity-face-swap", response_model=JobOut)
+async def generate_identity_face_swap(req: IdentityFaceSwapRequest, background: BackgroundTasks):
+    """Cambiar rostro con ReActor: base + ref facial. LOCAL ONLY. Sin fallback silencioso."""
+    await _reload_engine_from_db()
+    print(
+        "[IDENTITY_FACE_SWAP] request",
+        {"image_url": (req.image_url or "")[:80], "face_ref": bool(req.face_ref_url or req.subject_ref_url)},
+        flush=True,
+    )
+    params = await _prepare_identity_face_reactor_params(req)
+    job = await _create_job("identity_face_reactor", params["prompt"], params)
+    background.add_task(_run_generation, job["id"], "identity_face_reactor", params)
+    return JobOut(**job)
+
+
+def _build_identity_body_edit_prompt(req: IdentityBodyEditRequest) -> str:
+    if (req.prompt or "").strip():
+        return req.prompt.strip()
+    parts = ["same person, same body proportions, natural skin, photorealistic"]
+    if req.preserve_pose:
+        parts.append("same pose")
+    if req.preserve_lighting:
+        parts.append("same lighting")
+    parts.append("torso and body only, preserve face unchanged")
+    return ", ".join(parts)
+
+
+async def _prepare_identity_body_edit_params(req: IdentityBodyEditRequest) -> dict:
+    """Edición corporal experimental: máscara + ref corporal. Sin ref facial. LOCAL ONLY."""
+    if not _identity_body_edit_workflow_ready():
+        raise HTTPException(
+            422,
+            detail={
+                "code": "identity_body_edit_workflow_missing",
+                "message": "Falta workflow identity_body_edit.json. No se enviará a cloud.",
+            },
+        )
+    if not (req.body_ref_url or "").strip():
+        raise HTTPException(400, "Se requiere referencia corporal (propia/consentida).")
+
+    await _require_comfyui(
+        "identity_body_edit_requires_comfyui",
+        "Edición corporal requiere ComfyUI activo.",
+    )
+
+    import base64
+
+    params = req.model_dump()
+    params["image_path"] = _abs_path_from_url(req.image_url)
+    if not Path(params["image_path"]).is_file():
+        raise HTTPException(400, "Imagen base no encontrada.")
+
+    mask_data = (req.mask_dataurl or "").strip()
+    if not mask_data:
+        raise HTTPException(400, "Se requiere una máscara sobre la zona corporal a modificar.")
+    if "," in mask_data:
+        mask_data = mask_data.split(",", 1)[1]
+    try:
+        raw = base64.b64decode(mask_data, validate=True)
+    except Exception as e:
+        raise HTTPException(400, f"Máscara inválida (base64): {e}") from e
+    mask_name = f"mask_body_{uuid.uuid4().hex}.png"
+    mask_path = UPLOAD_DIR / mask_name
+    mask_path.write_bytes(raw)
+    mask_stats = _analyze_identity_edit_mask_png(raw)
+    if mask_stats["white_pixels"] < _IDENTITY_EDIT_MIN_MASK_WHITE_PIXELS:
+        mask_path.unlink(missing_ok=True)
+        raise HTTPException(
+            400,
+            detail={
+                "code": "identity_body_edit_empty_mask",
+                "message": "Máscara corporal insuficiente. Pinta la zona torso/cuerpo a modificar.",
+                "mask_stats": mask_stats,
+            },
+        )
+    params["mask_path"] = str(mask_path)
+    params["mask_url"] = f"/static/uploads/{mask_name}"
+    params["mask_stats"] = mask_stats
+
+    zone = _IDENTITY_EDIT_ZONE_DEFAULTS.get(req.mask_mode, _IDENTITY_EDIT_ZONE_DEFAULTS["torso"])
+    if params.get("denoise_strength") is None:
+        params["denoise_strength"] = zone["denoise"]
+
+    params["prompt"] = _build_identity_body_edit_prompt(req)
+    params["subject_strength"] = float(req.composition_strength)
+    params["visual_profile"] = "privado_local"
+    params["_force_comfyui"] = True
+    params["_local_only"] = True
+    params["quality_mode"] = "quality"
+
+    meta = params.setdefault("_photo_meta", {})
+    meta.update({
+        "edit_mode": "body_edit",
+        "cloud_allowed": False,
+        "local_only": True,
+        "workflow_template": "identity_body_edit.json",
+        "workflow": "identity_body_edit.json",
+        "mask_mode": req.mask_mode,
+        "base_image": req.image_url,
+        "body_ref": req.body_ref_url,
+        "subject_ref": None,
+        "face_ref": None,
+        "node_used": "IPAdapterBody",
+        "experimental": True,
+        "consent_notice": "Solo imágenes propias o consentidas. Uso local privado.",
+    })
+    meta["engine_stack"] = "LOCAL · SDXL inpaint + IP-Adapter corporal (sin FaceID facial)"
+    return params
+
+
+def _build_body_zone_prompt(req: IdentityBodyZoneReplaceRequest, part_label: str) -> str:
+    if (req.prompt or "").strip():
+        return req.prompt.strip()
+    parts = [f"same person, seamless {part_label} integration, photorealistic"]
+    if req.preserve_pose:
+        parts.append("same pose")
+    if req.preserve_lighting:
+        parts.append("same lighting")
+    return ", ".join(parts)
+
+
+async def _prepare_identity_body_zone_params(req: IdentityBodyZoneReplaceRequest) -> dict:
+    """Reemplazar zona corporal con máscara auto + inpaint. LOCAL ONLY."""
+    import identity_body_zone as ibz
+
+    if not _identity_body_zone_workflow_ready():
+        raise HTTPException(
+            422,
+            detail={
+                "code": "identity_body_zone_workflow_missing",
+                "message": "Falta workflow identity_body_zone_replace.json.",
+            },
+        )
+
+    src = (req.source_image_url or "").strip()
+    if not src:
+        raise HTTPException(400, "Se requiere imagen fuente de zona.")
+
+    status = await ibz.check_body_zone_operational(engines.config.comfyui_url or "")
+    if not status.get("operational"):
+        raise HTTPException(
+            422,
+            detail={
+                "code": "body_zone_not_operational",
+                "message": status.get("block_reason") or "Reemplazar zona corporal no está operativo.",
+                "body_zone_status": status,
+            },
+        )
+
+    await _require_comfyui(
+        "identity_body_zone_requires_comfyui",
+        "Reemplazar zona corporal requiere ComfyUI activo.",
+    )
+
+    params = req.model_dump()
+    base_path = Path(_abs_path_from_url(req.image_url))
+    if not base_path.is_file():
+        raise HTTPException(400, "Imagen base no encontrada.")
+    src_path = Path(_abs_path_from_url(src))
+    if not src_path.is_file():
+        raise HTTPException(400, "Imagen fuente no encontrada.")
+
+    params["image_path"] = str(base_path)
+    manual_rect = req.manual_rect if req.selection_method == "manual_assisted" else None
+    mask_name = f"mask_zone_{uuid.uuid4().hex}.png"
+    mask_path = UPLOAD_DIR / mask_name
+    try:
+        mask_stats = ibz.generate_zone_mask_png(
+            base_path,
+            req.body_part,
+            mask_path,
+            manual_rect=manual_rect,
+        )
+    except ValueError as e:
+        raise HTTPException(400, detail={"code": "zone_mask_failed", "message": str(e)}) from e
+    except RuntimeError as e:
+        raise HTTPException(422, detail={"code": "zone_mask_helper_error", "message": str(e)}) from e
+
+    part_cfg = ibz.BODY_PART_DEFAULTS.get(req.body_part, ibz.BODY_PART_DEFAULTS["torso"])
+    params["mask_path"] = str(mask_path)
+    params["mask_url"] = f"/static/uploads/{mask_name}"
+    params["mask_stats"] = mask_stats
+    if params.get("denoise_strength") is None:
+        params["denoise_strength"] = part_cfg["denoise"]
+    params["subject_strength"] = float(req.composition_strength or part_cfg["composition"])
+    params["prompt"] = _build_body_zone_prompt(req, part_cfg["label"])
+    params["visual_profile"] = "privado_local"
+    params["_force_comfyui"] = True
+    params["_local_only"] = True
+    params["quality_mode"] = "quality"
+
+    meta = params.setdefault("_photo_meta", {})
+    meta.update({
+        "edit_mode": "body_zone_replace",
+        "cloud_allowed": False,
+        "local_only": True,
+        "workflow_template": "identity_body_zone_replace.json",
+        "workflow": "identity_body_zone_replace.json",
+        "base_image": req.image_url,
+        "source_image": src,
+        "body_part": req.body_part,
+        "target_region": mask_stats.get("bbox"),
+        "source_region": None,
+        "selection_method": req.selection_method,
+        "node_used": "IPAdapterZone",
+        "experimental": True,
+    })
+    meta["engine_stack"] = "LOCAL · zona auto + inpaint + IP-Adapter (sin FaceID global)"
+    return params
+
+
+@api.get("/engine/identity-body-zone-preview")
+async def identity_body_zone_preview(body_part: str = "torso"):
+    """Preview del modo Reemplazar zona corporal."""
+    import identity_body_zone as ibz
+
+    status = await ibz.check_body_zone_operational(engines.config.comfyui_url or "")
+    comfy_ok = await _comfyui_is_reachable()
+    part_cfg = ibz.BODY_PART_DEFAULTS.get(body_part, ibz.BODY_PART_DEFAULTS["torso"])
+    return {
+        "mode": "body_zone_replace",
+        "local_only": True,
+        "cloud_allowed": False,
+        "comfyui_reachable": comfy_ok,
+        "workflow_ready": _identity_body_zone_workflow_ready(),
+        "workflow_template": "identity_body_zone_replace.json",
+        "body_zone_operational": status.get("operational"),
+        "body_zone_status": status,
+        "body_parts": list(ibz.BODY_PARTS),
+        "selection_methods": list(ibz.SELECTION_METHODS),
+        "body_part": body_part,
+        "part_label": part_cfg["label"],
+        "default_denoise": part_cfg["denoise"],
+        "mask_required": False,
+        "mask_auto_primary": True,
+        "manual_brush_optional": True,
+        "warning": "Experimental. Selección automática por defecto; manual asistido con rectángulo.",
+    }
+
+
+@api.post("/engine/identity-body-zone-mask-preview")
+async def identity_body_zone_mask_preview(req: IdentityBodyZoneMaskPreviewRequest):
+    """Devuelve máscara auto de zona para previsualización en UI."""
+    import base64
+    import identity_body_zone as ibz
+
+    base_path = Path(_abs_path_from_url(req.image_url))
+    if not base_path.is_file():
+        raise HTTPException(400, "Imagen base no encontrada.")
+    mask_name = f"mask_zone_preview_{uuid.uuid4().hex}.png"
+    mask_path = UPLOAD_DIR / mask_name
+    manual_rect = req.manual_rect if req.selection_method == "manual_assisted" else None
+    try:
+        stats = ibz.generate_zone_mask_png(
+            base_path, req.body_part, mask_path, manual_rect=manual_rect,
+        )
+    except ValueError as e:
+        raise HTTPException(400, detail={"code": "zone_mask_failed", "message": str(e)}) from e
+    raw = mask_path.read_bytes()
+    return {
+        "mask_url": f"/static/uploads/{mask_name}",
+        "mask_dataurl": "data:image/png;base64," + base64.b64encode(raw).decode(),
+        "mask_stats": stats,
+        "body_part": req.body_part,
+        "selection_method": req.selection_method,
+    }
+
+
+@api.post("/generate/identity-body-zone-replace", response_model=JobOut)
+async def generate_identity_body_zone_replace(
+    req: IdentityBodyZoneReplaceRequest,
+    background: BackgroundTasks,
+):
+    """Reemplazar zona corporal: base + fuente + parte. LOCAL ONLY."""
+    await _reload_engine_from_db()
+    print(
+        "[IDENTITY_BODY_ZONE] request",
+        {
+            "image_url": (req.image_url or "")[:80],
+            "source": bool(req.source_image_url),
+            "body_part": req.body_part,
+            "selection": req.selection_method,
+        },
+        flush=True,
+    )
+    params = await _prepare_identity_body_zone_params(req)
+    job = await _create_job("identity_body_zone_replace", params["prompt"], params)
+    background.add_task(_run_generation, job["id"], "identity_body_zone_replace", params)
+    return JobOut(**job)
+
+
+@api.get("/engine/identity-body-edit-preview")
+async def identity_body_edit_preview(mask_mode: str = "torso", checkpoint: str = ""):
+    """Preview del modo edición corporal experimental."""
+    import privado_local_routing
+
+    workflow_ok = _identity_body_edit_workflow_ready()
+    comfy_ok = await _comfyui_is_reachable()
+    ckpts, loras = await _fetch_comfyui_model_names()
+    resolution = privado_local_routing.resolve_privado_local_models(
+        installed_checkpoints=ckpts,
+        installed_loras=loras,
+        user_checkpoint=checkpoint.strip(),
+        user_lora="",
+        has_subject=False,
+        has_pose=False,
+    )
+    zone = _IDENTITY_EDIT_ZONE_DEFAULTS.get(mask_mode, _IDENTITY_EDIT_ZONE_DEFAULTS["torso"])
+    return {
+        "mode": "body_edit",
+        "local_only": True,
+        "cloud_allowed": False,
+        "comfyui_reachable": comfy_ok,
+        "workflow_ready": workflow_ok,
+        "workflow_template": "identity_body_edit.json" if workflow_ok else None,
+        "experimental": True,
+        "mask_required": True,
+        "face_ref_allowed": False,
+        "mask_mode": mask_mode,
+        "zone_label": zone["label"],
+        "default_denoise": zone["denoise"],
+        "checkpoint": resolution.get("checkpoint") or resolution.get("checkpoint_hint"),
+        "warning": "Modo experimental. Puede requerir retoques. No usa referencia facial.",
+        "recommended_mode": False,
+    }
+
+
+@api.post("/generate/identity-body-edit", response_model=JobOut)
+async def generate_identity_body_edit(req: IdentityBodyEditRequest, background: BackgroundTasks):
+    """Edición corporal experimental: máscara + ref corporal. LOCAL ONLY."""
+    await _reload_engine_from_db()
+    print(
+        "[IDENTITY_BODY_EDIT] request",
+        {"image_url": (req.image_url or "")[:80], "body_ref": bool(req.body_ref_url), "mask_mode": req.mask_mode},
+        flush=True,
+    )
+    params = await _prepare_identity_body_edit_params(req)
+    job = await _create_job("identity_body_edit", params["prompt"], params)
+    background.add_task(_run_generation, job["id"], "identity_body_edit", params)
+    return JobOut(**job)
+
+
 @api.get("/engine/identity-edit-preview")
 async def identity_edit_preview(
     mask_mode: str = "face",
@@ -4503,6 +5046,9 @@ async def identity_edit_preview(
         "workflow_ready": workflow_ok,
         "workflow_template": "identity_edit.json" if workflow_ok else None,
         "recommended_mode": False,
+        "face_ref_only": True,
+        "body_zones_allowed": False,
+        "allowed_mask_modes": ["face", "face_hair"],
         "face_auto_available": _identity_face_auto_workflow_ready() and faceid_status.get("operational"),
         "mask_mode": mask_mode,
         "zone_label": zone["label"],

@@ -193,7 +193,7 @@ def apply_privado_local_to_params(
         params["_profile_checkpoint_hint"] = resolution["checkpoint_hint"]
 
     meta["privado_local_mode"] = resolution["mode"]
-    preserve_wf = meta.get("edit_mode") == "face_auto"
+    preserve_wf = meta.get("edit_mode") in {"face_auto", "face_swap_reactor", "body_edit", "body_zone_replace"}
     if not preserve_wf:
         meta["workflow_template"] = resolution["workflow_template"]
         meta["engine_stack"] = resolution["engine_stack"]

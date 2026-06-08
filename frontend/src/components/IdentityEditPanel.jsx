@@ -13,11 +13,21 @@ import {
 } from "lucide-react";
 import "./sculptor-lovable.css";
 
-const ZONE_OPTIONS = [
+const MANUAL_ZONE_OPTIONS = [
     { id: "face", label: "Solo rostro", denoise: 0.55 },
     { id: "face_hair", label: "Rostro + pelo", denoise: 0.58 },
-    { id: "torso", label: "Torso / cuerpo visible", denoise: 0.65 },
+];
+
+const ZONE_PART_OPTIONS = [
+    { id: "face", label: "Rostro", denoise: 0.55 },
+    { id: "chest", label: "Pecho", denoise: 0.60 },
+    { id: "torso", label: "Torso", denoise: 0.65 },
     { id: "full_body", label: "Cuerpo completo", denoise: 0.72 },
+];
+
+const SELECTION_METHOD_OPTIONS = [
+    { id: "auto", label: "Automático (recomendado)" },
+    { id: "manual_assisted", label: "Manual asistido (rectángulo)" },
 ];
 
 const MASK_FILL = "rgba(255, 45, 45, 0.72)";
@@ -118,17 +128,29 @@ function UploadThumb({ url, alt }) {
     );
 }
 
+const FACE_ENGINE_OPTIONS = [
+    { id: "reactor", label: "ReActor Face Swap (recomendado)" },
+    { id: "faceid", label: "FaceID experimental" },
+];
+
 export default function IdentityEditPanel({ onError, engineStatus }) {
     const [panelMode, setPanelMode] = useState("face_auto");
+    const [faceEngine, setFaceEngine] = useState("reactor");
     const [baseImage, setBaseImage] = useState(null);
     const [subjectRef, setSubjectRef] = useState(null);
-    const [bodyRef, setBodyRef] = useState(null);
+    const [sourceImage, setSourceImage] = useState(null);
     const [uploading, setUploading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [resultUrl, setResultUrl] = useState(null);
     const [jobStatus, setJobStatus] = useState(null);
     const [preview, setPreview] = useState(null);
     const [autoPreview, setAutoPreview] = useState(null);
+    const [swapPreview, setSwapPreview] = useState(null);
+    const [zonePreview, setZonePreview] = useState(null);
+    const [bodyPart, setBodyPart] = useState("chest");
+    const [selectionMethod, setSelectionMethod] = useState("auto");
+    const [zoneMaskPreview, setZoneMaskPreview] = useState(null);
+    const [manualRect, setManualRect] = useState(null);
 
     const [maskMode, setMaskMode] = useState("face");
     const [identityStrength, setIdentityStrength] = useState(0.85);
@@ -144,9 +166,10 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
     const imgRef = useRef(null);
     const baseFileRef = useRef(null);
     const subjectFileRef = useRef(null);
-    const bodyFileRef = useRef(null);
+    const sourceFileRef = useRef(null);
     const drawing = useRef(false);
     const lastPoint = useRef(null);
+    const rectStart = useRef(null);
     const pollRef = useRef(null);
 
     const displayMaxW = 720;
@@ -157,8 +180,19 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
         api.get("/engine/identity-face-auto-preview")
             .then((r) => { if (alive) setAutoPreview(r.data); })
             .catch(() => { if (alive) setAutoPreview(null); });
+        api.get("/engine/identity-face-swap-preview")
+            .then((r) => { if (alive) setSwapPreview(r.data); })
+            .catch(() => { if (alive) setSwapPreview(null); });
         return () => { alive = false; };
     }, []);
+
+    useEffect(() => {
+        if (swapPreview?.reactor_operational) {
+            setFaceEngine("reactor");
+        } else if (autoPreview?.faceid_operational) {
+            setFaceEngine("faceid");
+        }
+    }, [swapPreview?.reactor_operational, autoPreview?.faceid_operational]);
 
     useEffect(() => {
         if (panelMode !== "manual") return undefined;
@@ -170,13 +204,33 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
     }, [maskMode, panelMode]);
 
     useEffect(() => {
+        if (panelMode !== "zone_replace") return undefined;
+        let alive = true;
+        api.get("/engine/identity-body-zone-preview", { params: { body_part: bodyPart } })
+            .then((r) => { if (alive) setZonePreview(r.data); })
+            .catch(() => { if (alive) setZonePreview(null); });
+        return () => { alive = false; };
+    }, [bodyPart, panelMode]);
+
+    useEffect(() => {
         if (panelMode === "face_auto") {
             setDenoise(0.52);
             return;
         }
-        const z = ZONE_OPTIONS.find((o) => o.id === maskMode);
+        if (panelMode === "zone_replace") {
+            const z = ZONE_PART_OPTIONS.find((o) => o.id === bodyPart);
+            if (z) setDenoise(z.denoise);
+            return;
+        }
+        const z = MANUAL_ZONE_OPTIONS.find((o) => o.id === maskMode);
         if (z) setDenoise(z.denoise);
-    }, [maskMode, panelMode]);
+    }, [maskMode, bodyPart, panelMode]);
+
+    useEffect(() => {
+        if (panelMode === "manual" && !MANUAL_ZONE_OPTIONS.some((z) => z.id === maskMode)) {
+            setMaskMode("face");
+        }
+    }, [panelMode, maskMode]);
 
     async function uploadFile(file, setter) {
         if (!file) return;
@@ -285,34 +339,91 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
         lastPoint.current = null;
     }, []);
 
+    const canvasCoords = useCallback((clientX, clientY) => {
+        const canvas = overlayRef.current;
+        if (!canvas?.width) return null;
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return null;
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        return {
+            x: (clientX - rect.left) * scaleX,
+            y: (clientY - rect.top) * scaleY,
+            w: canvas.width,
+            h: canvas.height,
+        };
+    }, []);
+
+    const drawRectPreview = useCallback((x0, y0, x1, y1) => {
+        const canvas = overlayRef.current;
+        const img = imgRef.current;
+        if (!canvas || !img) return;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const rx = Math.min(x0, x1);
+        const ry = Math.min(y0, y1);
+        const rw = Math.abs(x1 - x0);
+        const rh = Math.abs(y1 - y0);
+        ctx.strokeStyle = "rgba(80, 200, 255, 0.95)";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 6]);
+        ctx.strokeRect(rx, ry, rw, rh);
+        ctx.fillStyle = "rgba(80, 200, 255, 0.18)";
+        ctx.fillRect(rx, ry, rw, rh);
+    }, []);
+
     const onPointerDown = useCallback((e) => {
         e.preventDefault();
+        if (panelMode === "zone_replace" && selectionMethod === "manual_assisted") {
+            const c = canvasCoords(e.clientX, e.clientY);
+            if (!c) return;
+            drawing.current = true;
+            rectStart.current = { x: c.x, y: c.y };
+            try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+            drawRectPreview(c.x, c.y, c.x, c.y);
+            return;
+        }
         drawing.current = true;
         lastPoint.current = null;
-        try {
-            e.currentTarget.setPointerCapture(e.pointerId);
-        } catch {
-            /* ignore */
-        }
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
         drawOnCanvas(e.clientX, e.clientY);
-    }, [drawOnCanvas]);
+    }, [canvasCoords, drawOnCanvas, drawRectPreview, panelMode, selectionMethod]);
 
     const onPointerMove = useCallback((e) => {
         if (!drawing.current) return;
+        if (panelMode === "zone_replace" && selectionMethod === "manual_assisted") {
+            const c = canvasCoords(e.clientX, e.clientY);
+            const s = rectStart.current;
+            if (!c || !s) return;
+            drawRectPreview(s.x, s.y, c.x, c.y);
+            return;
+        }
         drawOnCanvas(e.clientX, e.clientY);
-    }, [drawOnCanvas]);
+    }, [canvasCoords, drawOnCanvas, drawRectPreview, panelMode, selectionMethod]);
 
     const onPointerUp = useCallback((e) => {
         if (!drawing.current) return;
         drawing.current = false;
-        lastPoint.current = null;
-        refreshMaskStatus();
-        try {
-            e.currentTarget.releasePointerCapture(e.pointerId);
-        } catch {
-            /* ignore */
+        if (panelMode === "zone_replace" && selectionMethod === "manual_assisted") {
+            const c = canvasCoords(e.clientX, e.clientY);
+            const s = rectStart.current;
+            rectStart.current = null;
+            if (c && s) {
+                const x0 = Math.min(s.x, c.x) / c.w;
+                const y0 = Math.min(s.y, c.y) / c.h;
+                const x1 = Math.max(s.x, c.x) / c.w;
+                const y1 = Math.max(s.y, c.y) / c.h;
+                if ((x1 - x0) * (y1 - y0) > 0.01) {
+                    setManualRect({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
+                }
+            }
+        } else {
+            lastPoint.current = null;
+            refreshMaskStatus();
         }
-    }, [refreshMaskStatus]);
+        try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+    }, [canvasCoords, panelMode, refreshMaskStatus, selectionMethod]);
 
     function clearMask() {
         const canvas = overlayRef.current;
@@ -361,11 +472,23 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
             onError?.("ComfyUI local no está activo. Este modo no se envía a cloud.");
             return;
         }
-        if (!autoPreview?.workflow_ready) {
+        if (faceEngine === "reactor") {
+            if (!swapPreview?.workflow_ready) {
+                onError?.("Falta workflow identity_face_reactor.json.");
+                return;
+            }
+            if (!swapPreview?.reactor_operational) {
+                onError?.(
+                    swapPreview?.install_hint
+                    || swapPreview?.reactor_status?.block_reason
+                    || "ReActor no está instalado. Instálalo para cambio de rostro fuerte."
+                );
+                return;
+            }
+        } else if (!autoPreview?.workflow_ready) {
             onError?.("Falta workflow identity_face_auto.json.");
             return;
-        }
-        if (!autoPreview?.faceid_operational) {
+        } else if (!autoPreview?.faceid_operational) {
             onError?.(autoPreview?.faceid_status?.block_reason || "FaceID fuerte no está operativo.");
             return;
         }
@@ -376,12 +499,89 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
         onError?.(null);
 
         try {
-            const r = await api.post("/generate/identity-face-auto", {
+            const endpoint = faceEngine === "reactor"
+                ? "/generate/identity-face-swap"
+                : "/generate/identity-face-auto";
+            const payload = faceEngine === "reactor"
+                ? {
+                    image_url: baseImage.url,
+                    face_ref_url: subjectRef.url,
+                }
+                : {
+                    image_url: baseImage.url,
+                    face_ref_url: subjectRef.url,
+                    identity_strength: identityStrength,
+                    denoise_strength: denoise,
+                };
+            const r = await api.post(endpoint, payload);
+            startJobPoll(r.data);
+        } catch (err) {
+            onError?.(formatAxiosDetail(err));
+            setSubmitting(false);
+        }
+    }
+
+    async function previewZoneMask() {
+        if (!baseImage) {
+            onError?.("Sube la imagen base para previsualizar la zona.");
+            return;
+        }
+        onError?.(null);
+        try {
+            const payload = {
                 image_url: baseImage.url,
-                face_ref_url: subjectRef.url,
-                identity_strength: identityStrength,
+                body_part: bodyPart,
+                selection_method: selectionMethod,
+            };
+            if (selectionMethod === "manual_assisted" && manualRect) {
+                payload.manual_rect = manualRect;
+            }
+            const r = await api.post("/engine/identity-body-zone-mask-preview", payload);
+            setZoneMaskPreview(r.data);
+        } catch (err) {
+            onError?.(formatAxiosDetail(err));
+        }
+    }
+
+    async function handleZoneReplace() {
+        if (!baseImage) {
+            onError?.("Sube la imagen base.");
+            return;
+        }
+        if (!sourceImage) {
+            onError?.("Sube la imagen fuente de la zona.");
+            return;
+        }
+        if (!comfyuiReachable) {
+            onError?.("ComfyUI local no está activo. Este modo no se envía a cloud.");
+            return;
+        }
+        if (!zonePreview?.body_zone_operational) {
+            onError?.(zonePreview?.body_zone_status?.block_reason || "Modo no operativo.");
+            return;
+        }
+        if (selectionMethod === "manual_assisted" && !manualRect) {
+            onError?.("Dibuja un rectángulo en la imagen base o usa selección automática.");
+            return;
+        }
+        setSubmitting(true);
+        setResultUrl(null);
+        setJobStatus(null);
+        onError?.(null);
+
+        try {
+            const payload = {
+                image_url: baseImage.url,
+                source_image_url: sourceImage.url,
+                body_part: bodyPart,
+                selection_method: selectionMethod,
+                composition_strength: identityStrength,
                 denoise_strength: denoise,
-            });
+            };
+            if (selectionMethod === "manual_assisted" && manualRect) {
+                payload.manual_rect = manualRect;
+            }
+            const r = await api.post("/generate/identity-body-zone-replace", payload);
             startJobPoll(r.data);
         } catch (err) {
             onError?.(formatAxiosDetail(err));
@@ -435,7 +635,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                 mask_mode: maskMode,
                 identity_strength: identityStrength,
                 denoise_strength: denoise,
-                edit_mode: "manual",
+                edit_mode: "manual_advanced",
                 preserve_pose: true,
                 preserve_lighting: true,
                 preserve_framing: true,
@@ -485,7 +685,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                     Cambiar rostro / cuerpo
                 </h1>
                 <p style={{ margin: "0.65rem 0 0", fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)", maxWidth: 640 }}>
-                    Primero cambiar rostro automático. La máscara manual es solo para retoques avanzados.
+                    Tres modos separados: rostro automático, cuerpo experimental y retoques manuales. Sin mezclar referencia facial con cuerpo.
                 </p>
             </header>
 
@@ -507,12 +707,14 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
             >
                 <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2, color: "var(--warn, #c9a227)" }} />
                 <span>
-                    <strong style={{ color: "var(--text)" }}>Modo experimental local.</strong>{" "}
-                    Cambio de rostro simple disponible. Consistencia de personaje multi-escena pendiente de workflow dedicado.
+                    <strong style={{ color: "var(--text)" }}>Motor local.</strong>{" "}
+                    {swapPreview?.reactor_operational
+                        ? "ReActor Face Swap recomendado para cambio de rostro fuerte."
+                        : "ReActor no está instalado. Instálalo para cambio de rostro fuerte, o usa FaceID experimental."}
                 </span>
             </div>
 
-            <div style={{ display: "grid", gap: "0.75rem", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", marginBottom: "0.5rem" }}>
+            <div style={{ display: "grid", gap: "0.75rem", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", marginBottom: "0.5rem" }}>
                 <button
                     type="button"
                     onClick={() => setPanelMode("face_auto")}
@@ -527,7 +729,24 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                 >
                     <div style={{ fontWeight: 700, color: "var(--text)", marginBottom: "0.35rem" }}>Cambiar rostro automático</div>
                     <div style={{ fontSize: "0.9rem", color: "var(--text-muted)", lineHeight: 1.5 }}>
-                        Sube imagen base y referencia de rostro. Génesis detecta la cara y adapta identidad. No hace falta pintar.
+                        Sube imagen base y referencia de rostro. No hace falta pintar.
+                    </div>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setPanelMode("zone_replace")}
+                    style={{
+                        textAlign: "left",
+                        padding: "1rem 1.1rem",
+                        borderRadius: 12,
+                        border: panelMode === "zone_replace" ? "2px solid var(--warn, #c9a227)" : "1px solid var(--border)",
+                        background: panelMode === "zone_replace" ? "color-mix(in srgb, var(--warn, #c9a227) 12%, var(--surface-2))" : "var(--surface-2)",
+                        cursor: "pointer",
+                    }}
+                >
+                    <div style={{ fontWeight: 700, color: "var(--text)", marginBottom: "0.35rem" }}>Reemplazar zona corporal</div>
+                    <div style={{ fontSize: "0.9rem", color: "var(--text-muted)", lineHeight: 1.5 }}>
+                        Transfiere una zona desde imagen fuente a la base. Selección automática por defecto.
                     </div>
                 </button>
                 <button
@@ -544,13 +763,27 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                 >
                     <div style={{ fontWeight: 700, color: "var(--text)", marginBottom: "0.35rem" }}>Manual avanzado</div>
                     <div style={{ fontSize: "0.9rem", color: "var(--text-muted)", lineHeight: 1.5 }}>
-                        Usa máscara solo para retoques concretos. No recomendado para cambiar una cara completa.
+                        Retoques con máscara. No recomendado para cambio completo de identidad.
                     </div>
                 </button>
             </div>
-            <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "0.75rem" }}>
-                Rostro + cuerpo: <span style={{ opacity: 0.7 }}>experimental · pendiente workflow real</span>
-            </div>
+
+            {panelMode === "zone_replace" && (
+                <div
+                    role="note"
+                    style={{
+                        marginBottom: "0.75rem",
+                        padding: "0.75rem 1rem",
+                        borderRadius: 10,
+                        border: "1px solid color-mix(in srgb, var(--warn, #c9a227) 40%, var(--border))",
+                        background: "color-mix(in srgb, var(--warn, #c9a227) 10%, var(--surface-2))",
+                        fontSize: "0.9rem",
+                        color: "var(--text-muted)",
+                    }}
+                >
+                    <strong style={{ color: "var(--text)" }}>Modo experimental.</strong> Puede requerir retoques. No mezcla con cambio de rostro automático.
+                </div>
+            )}
 
             <div
                 style={{
@@ -596,52 +829,220 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                     ) : null}
                 </StepShell>
 
-                <StepShell step={2} title="Referencia de rostro">
-                    <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
-                        Sube una foto tuya o consentida con la cara que quieres adaptar en la imagen base.
-                    </p>
-                    <button type="button" style={uploadBtnStyle} disabled={uploading} onClick={() => subjectFileRef.current?.click()}>
-                        <Upload size={18} />
-                        {subjectRef ? "Cambiar referencia de rostro" : "Subir referencia de rostro"}
-                    </button>
-                    <input ref={subjectFileRef} type="file" accept="image/*" hidden
-                        onChange={(e) => uploadFile(e.target.files?.[0], setSubjectRef)} />
-                    {subjectRef ? (
-                        <>
-                            <div style={statusOkStyle}><CheckCircle2 size={16} /> Referencia de rostro cargada</div>
-                            <UploadThumb url={subjectRef.url} alt="Referencia de rostro" />
-                        </>
-                    ) : null}
-                </StepShell>
+                {panelMode === "face_auto" && (
+                    <StepShell step={2} title="Referencia de rostro">
+                        <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
+                            Sube una foto con la cara que quieres aplicar en la imagen base.
+                        </p>
+                        <button type="button" style={uploadBtnStyle} disabled={uploading} onClick={() => subjectFileRef.current?.click()}>
+                            <Upload size={18} />
+                            {subjectRef ? "Cambiar referencia de rostro" : "Subir referencia de rostro"}
+                        </button>
+                        <input ref={subjectFileRef} type="file" accept="image/*" hidden
+                            onChange={(e) => uploadFile(e.target.files?.[0], setSubjectRef)} />
+                        {subjectRef ? (
+                            <>
+                                <div style={statusOkStyle}><CheckCircle2 size={16} /> Referencia de rostro cargada</div>
+                                <UploadThumb url={subjectRef.url} alt="Referencia de rostro" />
+                            </>
+                        ) : null}
+                    </StepShell>
+                )}
+
+                {panelMode === "zone_replace" && (
+                    <StepShell step={2} title="Imagen fuente (zona a tomar)">
+                        <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
+                            Foto de la que se extrae la zona (pecho, torso, etc.). No es la imagen que se modifica.
+                        </p>
+                        <button type="button" style={uploadBtnStyle} disabled={uploading} onClick={() => sourceFileRef.current?.click()}>
+                            <Upload size={18} />
+                            {sourceImage ? "Cambiar imagen fuente" : "Subir imagen fuente"}
+                        </button>
+                        <input ref={sourceFileRef} type="file" accept="image/*" hidden
+                            onChange={(e) => uploadFile(e.target.files?.[0], setSourceImage)} />
+                        {sourceImage ? (
+                            <>
+                                <div style={statusOkStyle}><CheckCircle2 size={16} /> Imagen fuente cargada</div>
+                                <UploadThumb url={sourceImage.url} alt="Imagen fuente" />
+                            </>
+                        ) : null}
+                    </StepShell>
+                )}
+
+                {panelMode === "manual" && (
+                    <StepShell step={2} title="Referencia de rostro (retoque)">
+                        <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
+                            Solo para retoques faciales en zona enmascarada. No para cuerpo completo.
+                        </p>
+                        <button type="button" style={uploadBtnStyle} disabled={uploading} onClick={() => subjectFileRef.current?.click()}>
+                            <Upload size={18} />
+                            {subjectRef ? "Cambiar referencia de rostro" : "Subir referencia de rostro"}
+                        </button>
+                        <input ref={subjectFileRef} type="file" accept="image/*" hidden
+                            onChange={(e) => uploadFile(e.target.files?.[0], setSubjectRef)} />
+                        {subjectRef ? (
+                            <>
+                                <div style={statusOkStyle}><CheckCircle2 size={16} /> Referencia de rostro cargada</div>
+                                <UploadThumb url={subjectRef.url} alt="Referencia de rostro" />
+                            </>
+                        ) : null}
+                    </StepShell>
+                )}
 
                 {panelMode === "face_auto" && (
-                    <StepShell step={3} title="Ajustes y motor">
+                    <StepShell step={3} title="Motor de rostro">
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1rem" }}>
+                            {FACE_ENGINE_OPTIONS.map((opt) => (
+                                <button
+                                    key={opt.id}
+                                    type="button"
+                                    className={`cf-sculptor-chip ${faceEngine === opt.id ? "is-active" : ""}`}
+                                    style={{ fontSize: "0.9rem", padding: "0.5rem 0.85rem" }}
+                                    onClick={() => setFaceEngine(opt.id)}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
+                        {faceEngine === "faceid" && (
+                            <div style={{ display: "grid", gap: "1rem", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", marginBottom: "1rem" }}>
+                                <label style={{ display: "flex", flexDirection: "column", gap: "0.4rem", fontSize: "0.95rem" }}>
+                                    <span>Intensidad identidad — {identityStrength.toFixed(2)}</span>
+                                    <input type="range" min={0.3} max={1.2} step={0.05} value={identityStrength}
+                                        onChange={(e) => setIdentityStrength(+e.target.value)} />
+                                </label>
+                                <label style={{ display: "flex", flexDirection: "column", gap: "0.4rem", fontSize: "0.95rem" }}>
+                                    <span>Fuerza de edición — {denoise.toFixed(2)}</span>
+                                    <input type="range" min={0.3} max={0.75} step={0.05} value={denoise}
+                                        onChange={(e) => setDenoise(+e.target.value)} />
+                                </label>
+                            </div>
+                        )}
+                        <div style={{ fontSize: "0.9rem", lineHeight: 1.6, color: "var(--text-muted)" }}>
+                            <div>
+                                <strong style={{ color: "var(--text)" }}>Motor:</strong>{" "}
+                                {faceEngine === "reactor"
+                                    ? (swapPreview?.reactor_operational ? "ReActor" : "ReActor (no instalado)")
+                                    : (autoPreview?.faceid_operational ? "FaceID" : "FaceID (no operativo)")}
+                            </div>
+                            <div>
+                                <strong style={{ color: "var(--text)" }}>ComfyUI local:</strong>{" "}
+                                {comfyuiReachable ? "OK" : "OFF"}
+                            </div>
+                            <div>
+                                <strong style={{ color: "var(--text)" }}>Workflow:</strong>{" "}
+                                {faceEngine === "reactor"
+                                    ? (swapPreview?.workflow_template || "identity_face_reactor.json")
+                                    : (autoPreview?.workflow_template || "identity_face_auto.json")}
+                            </div>
+                            <div><strong style={{ color: "var(--text)" }}>Máscara:</strong> no obligatoria</div>
+                            <div><strong style={{ color: "var(--text)" }}>Cloud:</strong> <span style={{ color: "var(--err)" }}>nunca</span></div>
+                            {faceEngine === "reactor" && !swapPreview?.reactor_operational && (
+                                <div style={{ marginTop: "0.5rem", color: "var(--warn, #c9a227)" }}>
+                                    {swapPreview?.install_hint || "ReActor no está instalado. Instálalo para cambio de rostro fuerte."}
+                                </div>
+                            )}
+                        </div>
+                    </StepShell>
+                )}
+
+                {panelMode === "zone_replace" && (
+                    <StepShell step={3} title="Parte y selección de zona">
+                        <p style={{ margin: "0 0 0.85rem", fontSize: PANEL.bodySize, color: "var(--text-muted)" }}>
+                            <strong style={{ color: "var(--text)" }}>Imagen base</strong> = la que se modifica.{" "}
+                            <strong style={{ color: "var(--text)" }}>Imagen fuente</strong> = de donde se toma la zona.
+                        </p>
+                        <div style={{ marginBottom: "0.85rem" }}>
+                            <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.4rem", color: "var(--text-muted)" }}>Parte a reemplazar</div>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+                                {ZONE_PART_OPTIONS.map((z) => (
+                                    <button
+                                        key={z.id}
+                                        type="button"
+                                        className={`cf-sculptor-chip ${bodyPart === z.id ? "is-active" : ""}`}
+                                        style={{ fontSize: "0.9rem", padding: "0.5rem 0.85rem" }}
+                                        onClick={() => { setBodyPart(z.id); setZoneMaskPreview(null); }}
+                                    >
+                                        {z.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <div style={{ marginBottom: "1rem" }}>
+                            <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.4rem", color: "var(--text-muted)" }}>Método de selección</div>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+                                {SELECTION_METHOD_OPTIONS.map((opt) => (
+                                    <button
+                                        key={opt.id}
+                                        type="button"
+                                        className={`cf-sculptor-chip ${selectionMethod === opt.id ? "is-active" : ""}`}
+                                        style={{ fontSize: "0.9rem", padding: "0.5rem 0.85rem" }}
+                                        onClick={() => { setSelectionMethod(opt.id); setManualRect(null); }}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        {baseImage && selectionMethod === "manual_assisted" && (
+                            <div className="cf-sculptor-stage" style={{ marginBottom: "1rem" }}>
+                                <div className="cf-sculptor-canvas-wrap sculptor__canvas-wrap" style={{ maxWidth: displayMaxW, margin: "0 auto" }}>
+                                    <div className="sculptor__canvas-stack" style={{ aspectRatio: canvasAspect, minHeight: 240 }}>
+                                        <img ref={imgRef} src={absUrl(baseImage.url)} alt="Base" className="sculptor__img" draggable={false} onLoad={syncCanvasToImage} />
+                                        <canvas
+                                            ref={overlayRef}
+                                            className="sculptor__overlay"
+                                            style={{ cursor: "crosshair", touchAction: "none" }}
+                                            onPointerDown={onPointerDown}
+                                            onPointerMove={onPointerMove}
+                                            onPointerUp={onPointerUp}
+                                            onPointerLeave={onPointerUp}
+                                        />
+                                    </div>
+                                    <span className="cf-sculptor-viewfinder__badge">RECTÁNGULO en imagen base</span>
+                                </div>
+                            </div>
+                        )}
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem", marginBottom: "1rem" }}>
+                            <button type="button" style={uploadBtnStyle} disabled={!baseImage} onClick={previewZoneMask}>
+                                Previsualizar máscara auto
+                            </button>
+                        </div>
+                        {zoneMaskPreview?.mask_dataurl && (
+                            <div style={{ marginBottom: "1rem" }}>
+                                <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.35rem" }}>Máscara detectada (zona en base)</div>
+                                <img src={zoneMaskPreview.mask_dataurl} alt="Máscara zona" style={{ maxWidth: 280, borderRadius: 8, border: "1px solid var(--border)" }} />
+                            </div>
+                        )}
+                        <div style={{ fontSize: "0.9rem", lineHeight: 1.6, color: "var(--text-muted)" }}>
+                            <div><strong style={{ color: "var(--text)" }}>Workflow:</strong> {zonePreview?.workflow_template || "identity_body_zone_replace.json"}</div>
+                            <div><strong style={{ color: "var(--text)" }}>Cloud:</strong> <span style={{ color: "var(--err)" }}>nunca</span></div>
+                        </div>
+                    </StepShell>
+                )}
+
+                {panelMode === "zone_replace" && (
+                    <StepShell step={4} title="Integración">
                         <div style={{ display: "grid", gap: "1rem", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
                             <label style={{ display: "flex", flexDirection: "column", gap: "0.4rem", fontSize: "0.95rem" }}>
-                                <span>Intensidad identidad — {identityStrength.toFixed(2)}</span>
-                                <input type="range" min={0.3} max={1.2} step={0.05} value={identityStrength}
+                                <span>Composición zona — {identityStrength.toFixed(2)}</span>
+                                <input type="range" min={0.3} max={1.0} step={0.05} value={identityStrength}
                                     onChange={(e) => setIdentityStrength(+e.target.value)} />
                             </label>
                             <label style={{ display: "flex", flexDirection: "column", gap: "0.4rem", fontSize: "0.95rem" }}>
-                                <span>Fuerza de edición — {denoise.toFixed(2)}</span>
-                                <input type="range" min={0.3} max={0.75} step={0.05} value={denoise}
+                                <span>Fuerza inpaint — {denoise.toFixed(2)}</span>
+                                <input type="range" min={0.4} max={0.85} step={0.05} value={denoise}
                                     onChange={(e) => setDenoise(+e.target.value)} />
                             </label>
-                        </div>
-                        <div style={{ marginTop: "0.85rem", fontSize: "0.9rem", lineHeight: 1.6, color: "var(--text-muted)" }}>
-                            <div><strong style={{ color: "var(--text)" }}>Workflow:</strong> {autoPreview?.workflow_template || "identity_face_auto.json"}</div>
-                            <div><strong style={{ color: "var(--text)" }}>FaceID:</strong> {autoPreview?.faceid_operational ? (autoPreview?.node_used || "IPAdapterFaceID") : "no operativo"}</div>
-                            <div><strong style={{ color: "var(--text)" }}>Máscara:</strong> detección automática de rostro</div>
-                            <div><strong style={{ color: "var(--text)" }}>Cloud:</strong> <span style={{ color: "var(--err)" }}>nunca</span></div>
                         </div>
                     </StepShell>
                 )}
 
                 {panelMode === "manual" && (
                 <>
-                <StepShell step={3} title="Qué zona quieres cambiar (manual)">
+                <StepShell step={3} title="Zona facial y máscara (manual)">
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.85rem" }}>
-                        {ZONE_OPTIONS.map((z) => (
+                        {MANUAL_ZONE_OPTIONS.map((z) => (
                             <button
                                 key={z.id}
                                 type="button"
@@ -855,14 +1256,35 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
             <button
                 type="button"
                 className="cf-sculptor-generate"
-                disabled={submitting || uploading || !comfyuiReachable || (panelMode === "face_auto" && !autoPreview?.faceid_operational)}
-                onClick={panelMode === "face_auto" ? handleAutoGenerate : handleManualGenerate}
+                disabled={
+                    submitting
+                    || uploading
+                    || !comfyuiReachable
+                    || (panelMode === "face_auto" && faceEngine === "reactor" && !swapPreview?.reactor_operational)
+                    || (panelMode === "face_auto" && faceEngine === "faceid" && !autoPreview?.faceid_operational)
+                    || (panelMode === "zone_replace" && !zonePreview?.body_zone_operational)
+                }
+                onClick={
+                    panelMode === "face_auto"
+                        ? handleAutoGenerate
+                        : panelMode === "zone_replace"
+                            ? handleZoneReplace
+                            : handleManualGenerate
+                }
                 style={{ fontSize: "1.05rem", padding: "0.9rem 1.5rem", marginTop: "0.5rem" }}
                 title={!comfyuiReachable ? "ComfyUI local no está activo." : undefined}
             >
                 {submitting
-                    ? <><Loader2 size={20} className="animate-spin" /> {panelMode === "face_auto" ? "Cambiando rostro…" : "Generando edición manual…"}</>
-                    : <><Sparkles size={20} /> {panelMode === "face_auto" ? "Cambiar rostro" : "Generar edición manual"}</>}
+                    ? <><Loader2 size={20} className="animate-spin" /> {
+                        panelMode === "face_auto" ? "Cambiando rostro…"
+                            : panelMode === "zone_replace" ? "Reemplazando zona…"
+                                : "Generando retoque manual…"
+                    }</>
+                    : <><Sparkles size={20} /> {
+                        panelMode === "face_auto" ? "Cambiar rostro"
+                            : panelMode === "zone_replace" ? "Reemplazar zona"
+                                : "Generar retoque manual"
+                    }</>}
             </button>
 
             {!comfyuiReachable && (
