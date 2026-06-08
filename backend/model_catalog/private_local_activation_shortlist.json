@@ -1,0 +1,118 @@
+{
+  "version": "1.0",
+  "generated_at": "2026-06-08",
+  "selection_policy": {
+    "max_checkpoints": 1,
+    "max_loras": 7,
+    "exclude_families": ["Pony", "SD1.5", "Wan/video", "FLUX", "unknown"],
+    "prefer_link_type": "symlink",
+    "fallback_link_type": "hardlink_for_small_loras"
+  },
+  "comfyui_destinations": {
+    "checkpoints": "D:/ComfyUI_Portable/ComfyUI/models/checkpoints",
+    "loras": "D:/ComfyUI_Portable/ComfyUI/models/loras"
+  },
+  "checkpoint": {
+    "filename": "Explicito_CocksXL_Tgirls_and_Males.safetensors",
+    "source_path": "D:/ARMADILLO VIDEO STUDIO/genesis-studio-de-video/backend/data/loras/library/nude/Explicito_CocksXL_Tgirls_and_Males.safetensors",
+    "dest_path": "D:/ComfyUI_Portable/ComfyUI/models/checkpoints/Explicito_CocksXL_Tgirls_and_Males.safetensors",
+    "size_mb": 6938.1,
+    "family": "SDXL",
+    "compatible_sdxl_workflow": true,
+    "recommend": true,
+    "reason": "Checkpoint NSFW SDXL dedicado; nombre coincide con keyword cocksxl del routing privado_local.",
+    "already_in_comfyui": false
+  },
+  "loras": [
+    {
+      "filename": "Explicito_POV_Squatting_Cowgirl_LoRA_1_MB.safetensors",
+      "source_path": "D:/ARMADILLO VIDEO STUDIO/genesis-studio-de-video/backend/data/loras/library/nude/Explicito_POV_Squatting_Cowgirl_LoRA_1_MB.safetensors",
+      "dest_path": "D:/ComfyUI_Portable/ComfyUI/models/loras/Explicito_POV_Squatting_Cowgirl_LoRA_1_MB.safetensors",
+      "size_mb": 0.9,
+      "family": "SDXL",
+      "compatible_sdxl_workflow": true,
+      "recommend": true,
+      "already_in_comfyui": false,
+      "reason": "Ligera; keyword pov para routing adulto."
+    },
+    {
+      "filename": "Explicito_Japanese_JAV_magazine_cover_NSFW.safetensors",
+      "source_path": "D:/ARMADILLO VIDEO STUDIO/genesis-studio-de-video/backend/data/loras/library/nude/Explicito_Japanese_JAV_magazine_cover_NSFW.safetensors",
+      "dest_path": "D:/ComfyUI_Portable/ComfyUI/models/loras/Explicito_Japanese_JAV_magazine_cover_NSFW.safetensors",
+      "size_mb": 228.5,
+      "family": "SDXL",
+      "compatible_sdxl_workflow": true,
+      "recommend": true,
+      "already_in_comfyui": false,
+      "reason": "Keyword nsfw; estilo editorial privado."
+    },
+    {
+      "filename": "Explicito_Prominent_Nipples.safetensors",
+      "source_path": "D:/ARMADILLO VIDEO STUDIO/genesis-studio-de-video/backend/data/loras/library/nude/Explicito_Prominent_Nipples.safetensors",
+      "dest_path": "D:/ComfyUI_Portable/ComfyUI/models/loras/Explicito_Prominent_Nipples.safetensors",
+      "size_mb": 228.5,
+      "family": "SDXL",
+      "compatible_sdxl_workflow": true,
+      "recommend": true,
+      "already_in_comfyui": false,
+      "reason": "Anatomía corporal SDXL general."
+    },
+    {
+      "filename": "Explicito_Airtight_Interracial_BBC_Gangbang_airtightintrrcl.safetensors",
+      "source_path": "D:/ARMADILLO VIDEO STUDIO/genesis-studio-de-video/backend/data/loras/library/nude/Explicito_Airtight_Interracial_BBC_Gangbang_airtightintrrcl.safetensors",
+      "dest_path": "D:/ComfyUI_Portable/ComfyUI/models/loras/Explicito_Airtight_Interracial_BBC_Gangbang_airtightintrrcl.safetensors",
+      "size_mb": 311.6,
+      "family": "SDXL",
+      "compatible_sdxl_workflow": true,
+      "recommend": true,
+      "already_in_comfyui": false,
+      "reason": "Escena compuesta SDXL de la biblioteca nude."
+    },
+    {
+      "filename": "Explicito_Amorous_Lesbian_Kisses.safetensors",
+      "source_path": "D:/ARMADILLO VIDEO STUDIO/genesis-studio-de-video/backend/data/loras/library/nude/Explicito_Amorous_Lesbian_Kisses.safetensors",
+      "dest_path": "D:/ComfyUI_Portable/ComfyUI/models/loras/Explicito_Amorous_Lesbian_Kisses.safetensors",
+      "size_mb": 153.5,
+      "family": "SDXL",
+      "compatible_sdxl_workflow": true,
+      "recommend": true,
+      "already_in_comfyui": false,
+      "reason": "Interacción/escena SDXL sin salir de familia actual."
+    },
+    {
+      "filename": "Explicito_BBCBlow_XL.safetensors",
+      "source_path": "D:/ARMADILLO VIDEO STUDIO/genesis-studio-de-video/backend/data/loras/library/nude/Explicito_BBCBlow_XL.safetensors",
+      "dest_path": "D:/ComfyUI_Portable/ComfyUI/models/loras/Explicito_BBCBlow_XL.safetensors",
+      "size_mb": 57.4,
+      "family": "SDXL",
+      "compatible_sdxl_workflow": true,
+      "recommend": true,
+      "already_in_comfyui": false,
+      "reason": "Sufijo XL; tamaño típico LoRA SDXL."
+    },
+    {
+      "filename": "Explicito_Realistic_Cameltoe_Vision_XL.safetensors",
+      "source_path": "D:/ARMADILLO VIDEO STUDIO/genesis-studio-de-video/backend/data/loras/library/nude/Explicito_Realistic_Cameltoe_Vision_XL.safetensors",
+      "dest_path": "D:/ComfyUI_Portable/ComfyUI/models/loras/Explicito_Realistic_Cameltoe_Vision_XL.safetensors",
+      "size_mb": 7.0,
+      "family": "SDXL",
+      "compatible_sdxl_workflow": true,
+      "recommend": true,
+      "already_in_comfyui": false,
+      "reason": "Refuerzo realista ligero; bajo coste de enlace."
+    }
+  ],
+  "already_active_in_comfyui": [
+    "xxlustifySDXLNSFW_oltINPAINTING.safetensors",
+    "XXXNsfwPovAllInOneLoraSdxl-000009.safetensors",
+    "XXXNsfwPovAllInOneLoraSdxl-000009-fooocus.safetensors",
+    "xxSDXL_Sevenof9_5th_NSFW_32.safetensors"
+  ],
+  "totals_if_applied": {
+    "new_files": 8,
+    "approx_size_mb": 7945.0,
+    "approx_size_gb": 7.76,
+    "disk_duplication_if_copy": "7.76 GB",
+    "disk_duplication_if_symlink": "0 GB (solo inodos)"
+  }
+}
