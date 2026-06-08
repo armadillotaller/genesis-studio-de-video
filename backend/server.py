@@ -892,6 +892,27 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                 (done.get("image_url") or "")[:120],
                 flush=True,
             )
+            base_path = Path(params.get("image_path") or "")
+            out_url = (done.get("image_url") or "").strip()
+            out_path = _abs_path_from_url(out_url) if out_url.startswith("/static/") else ""
+            if base_path.is_file() and out_path and Path(out_path).is_file():
+                too_similar, sim_reason = _identity_edit_images_too_similar(base_path, Path(out_path))
+                if too_similar:
+                    await _update_job(
+                        job_id,
+                        status="failed",
+                        stage="error",
+                        message=(
+                            "La edición no produjo cambio visible en la zona enmascarada "
+                            f"({sim_reason}). Revisa máscara, denoise e identidad."
+                        ),
+                        error="identity_edit_no_visible_change",
+                        progress=100,
+                        image_url=done.get("image_url"),
+                        thumbnail_url=done.get("thumbnail_url"),
+                        params={**params, "engine_meta": meta, "similarity_reason": sim_reason},
+                    )
+                    return
         await _update_job(job_id, **done)
     except Exception as e:
         logger.exception("Job %s failed", job_id)
@@ -4004,11 +4025,69 @@ async def generate_flux_image(req: GenerateFluxImageRequest, background: Backgro
 
 
 _IDENTITY_EDIT_ZONE_DEFAULTS: dict[str, dict] = {
-    "face": {"denoise": 0.45, "label": "Rostro"},
-    "face_hair": {"denoise": 0.50, "label": "Rostro + pelo"},
-    "torso": {"denoise": 0.62, "label": "Torso / cuerpo visible"},
-    "full_body": {"denoise": 0.70, "label": "Cuerpo completo"},
+    "face": {"denoise": 0.55, "label": "Rostro"},
+    "face_hair": {"denoise": 0.58, "label": "Rostro + pelo"},
+    "torso": {"denoise": 0.65, "label": "Torso / cuerpo visible"},
+    "full_body": {"denoise": 0.72, "label": "Cuerpo completo"},
 }
+_IDENTITY_EDIT_MIN_MASK_WHITE_PIXELS = 48
+
+
+def _analyze_identity_edit_mask_png(raw: bytes) -> dict[str, int]:
+    """Cuenta píxeles blancos reales en máscara RGB (blanco = zona a inpaint)."""
+    from PIL import Image
+    import io
+
+    img = Image.open(io.BytesIO(raw)).convert("RGB")
+    white = 0
+    black = 0
+    for r, g, b in img.getdata():
+        if r > 200 and g > 200 and b > 200:
+            white += 1
+        elif r < 40 and g < 40 and b < 40:
+            black += 1
+    return {
+        "width": img.width,
+        "height": img.height,
+        "white_pixels": white,
+        "black_pixels": black,
+        "total_pixels": img.width * img.height,
+    }
+
+
+def _identity_edit_images_too_similar(base_path: Path, output_path: Path) -> tuple[bool, str]:
+    """True si el output es prácticamente idéntico a la base (hash o diff extremo)."""
+    import hashlib
+    from PIL import Image
+
+    if not base_path.is_file() or not output_path.is_file():
+        return False, ""
+    if base_path.stat().st_size == output_path.stat().st_size:
+        h_base = hashlib.sha256(base_path.read_bytes()).hexdigest()
+        h_out = hashlib.sha256(output_path.read_bytes()).hexdigest()
+        if h_base == h_out:
+            return True, "hash_identical"
+
+    try:
+        base = Image.open(base_path).convert("RGB")
+        out = Image.open(output_path).convert("RGB")
+        if base.size != out.size:
+            out = out.resize(base.size, Image.Resampling.BILINEAR)
+        px_b = list(base.getdata())
+        px_o = list(out.getdata())
+        if not px_b:
+            return False, ""
+        close = sum(
+            1
+            for a, b in zip(px_b, px_o)
+            if abs(a[0] - b[0]) <= 3 and abs(a[1] - b[1]) <= 3 and abs(a[2] - b[2]) <= 3
+        )
+        ratio = close / len(px_b)
+        if ratio >= 0.985:
+            return True, f"pixel_similarity_{ratio:.4f}"
+    except Exception:
+        return False, ""
+    return False, ""
 
 
 def _identity_edit_workflow_ready() -> bool:
@@ -4079,8 +4158,26 @@ async def _prepare_identity_edit_params(req: IdentityEditRequest) -> dict:
     mask_name = f"mask_{uuid.uuid4().hex}.png"
     mask_path = UPLOAD_DIR / mask_name
     mask_path.write_bytes(raw)
+    mask_stats = _analyze_identity_edit_mask_png(raw)
+    if mask_stats["white_pixels"] < _IDENTITY_EDIT_MIN_MASK_WHITE_PIXELS:
+        try:
+            mask_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise HTTPException(
+            400,
+            detail={
+                "code": "identity_edit_empty_mask",
+                "message": (
+                    f"Máscara sin zona blanca suficiente ({mask_stats['white_pixels']} px). "
+                    "Pinta la zona a modificar: blanco = editar, negro = conservar."
+                ),
+                "mask_stats": mask_stats,
+            },
+        )
     params["mask_path"] = str(mask_path)
     params["mask_url"] = f"/static/uploads/{mask_name}"
+    params["mask_stats"] = mask_stats
 
     zone = _IDENTITY_EDIT_ZONE_DEFAULTS.get(req.mask_mode, _IDENTITY_EDIT_ZONE_DEFAULTS["face"])
     if params.get("denoise_strength") is None:
