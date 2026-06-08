@@ -38,6 +38,13 @@ const MODES = [
         desc: "General → medio → primer plano → detalle",
         color: "#10b981",
     },
+    {
+        id: "pose_gallery",
+        label: "Álbum de escenas",
+        icon: Zap,
+        desc: "Una imagen tuya por cada foto de «Escenas a imitar»",
+        color: "#ec4899",
+    },
 ];
 
 const DEFAULT_SHOT_NOTES = [
@@ -93,6 +100,7 @@ function FrameList({ frames, onChange, mode, count }) {
     const placeholder = (i) => {
         if (mode === "shot_list") return DEFAULT_SHOT_NOTES[i % DEFAULT_SHOT_NOTES.length];
         if (mode === "narrative") return `Escena ${i + 1}: describe qué pasa en este momento...`;
+        if (mode === "pose_gallery") return `Pose ref ${i + 1}: opcional — detalle de acción o encuadre`;
         return `Variación ${i + 1}: describe la pose, encuadre o detalle...`;
     };
 
@@ -195,6 +203,10 @@ function SeriesResults({ seriesId, title, totalCount, onClose, onOpenImage }) {
     const doneCount = results.done_count || 0;
     const total = results.total_count || totalCount;
     const pct = total ? Math.round((doneCount / total) * 100) : 0;
+    const failedCount = Object.values(frames).filter(
+        fr => fr?.status === "failed" || fr?.status === "error"
+    ).length;
+    const firstError = Object.values(frames).find(fr => fr?.error)?.error || "";
 
     return (
         <div className="space-y-4">
@@ -214,12 +226,31 @@ function SeriesResults({ seriesId, title, totalCount, onClose, onOpenImage }) {
             </div>
 
             {/* Barra de progreso */}
-            {!["done", "completed"].includes(results.status) && (
+            {!["done", "completed", "error"].includes(results.status) && (
                 <div className="rounded-full overflow-hidden h-1.5" style={{ background: "var(--border)" }}>
                     <div
                         className="h-full transition-all"
                         style={{ width: `${pct}%`, background: "var(--accent)" }}
                     />
+                </div>
+            )}
+            {results.status === "error" && (
+                <div
+                    className="rounded-lg px-3 py-2 text-[11px]"
+                    style={{
+                        background: "color-mix(in srgb, var(--err) 12%, var(--surface-2))",
+                        color: "var(--err)",
+                        border: "1px solid color-mix(in srgb, var(--err) 30%, transparent)",
+                    }}
+                >
+                    {failedCount === total
+                        ? "La serie no pudo generarse. Si cloud falló, arranca ComfyUI y reintenta — ahora el backend bascula a local automáticamente."
+                        : "Algunos frames fallaron."}
+                    {firstError && (
+                        <div className="mt-1 opacity-90" style={{ wordBreak: "break-word" }}>
+                            {String(firstError).slice(0, 220)}
+                        </div>
+                    )}
                 </div>
             )}
             {["done", "completed"].includes(results.status) && (
@@ -242,7 +273,7 @@ function SeriesResults({ seriesId, title, totalCount, onClose, onOpenImage }) {
                         <div
                             key={i}
                             className="relative rounded-xl overflow-hidden group"
-                            style={{ border: `1px solid ${(status === "done" || status === "completed") ? "var(--ok)" : status === "error" ? "var(--err)" : "var(--border)"}` }}
+                            style={{ border: `1px solid ${(status === "done" || status === "completed") ? "var(--ok)" : (status === "error" || status === "failed") ? "var(--err)" : "var(--border)"}` }}
                         >
                             {/* Número de frame */}
                             <div
@@ -306,9 +337,16 @@ function SeriesResults({ seriesId, title, totalCount, onClose, onOpenImage }) {
                                     className="flex flex-col items-center justify-center gap-2"
                                     style={{ aspectRatio: "1/1", background: "var(--surface-2)" }}
                                 >
-                                    {status === "error" ? (
+                                    {(status === "error" || status === "failed") ? (
                                         <>
-                                            <span className="text-[10px]" style={{ color: "var(--err)" }}>Error</span>
+                                            <span className="text-[10px] px-2 text-center" style={{ color: "var(--err)" }}>
+                                                Error
+                                            </span>
+                                            {fr.error && (
+                                                <span className="text-[9px] px-2 text-center line-clamp-3" style={{ color: "var(--text-muted)" }}>
+                                                    {String(fr.error).slice(0, 80)}
+                                                </span>
+                                            )}
                                             <button
                                                 type="button"
                                                 onClick={() => rerunFrame(i)}
@@ -357,42 +395,53 @@ export default function BatchSeriesPanel({
     qualityMode = "quality",
     checkpoint = "",
     visualProfile = "auto",
+    defaultPoseGallery = false,
     onError,
     onOpenImage,
 }) {
     const [seriesTitle, setSeriesTitle] = useState("");
     const [masterBrief, setMasterBrief] = useState("");
-    const [mode, setMode] = useState("variations");
-    const [outputCount, setOutputCount] = useState(4);
+    const [mode, setMode] = useState(defaultPoseGallery && poseRefs.length >= 2 ? "pose_gallery" : "variations");
+    const [outputCount, setOutputCount] = useState(
+        defaultPoseGallery && poseRefs.length >= 2 ? poseRefs.length : 4,
+    );
     const [continuityStrength, setContinuityStrength] = useState(0.8);
     const [variationStrength, setVariationStrength] = useState(0.5);
     const [frameNotes, setFrameNotes] = useState([]);
     const [generating, setGenerating] = useState(false);
     const [activeSeries, setActiveSeries] = useState(null); // {seriesId, title, count}
 
+    useEffect(() => {
+        if (mode === "pose_gallery" && poseRefs.length > 0) {
+            setOutputCount(poseRefs.length);
+        }
+    }, [mode, poseRefs.length]);
+
     async function handleGenerate() {
         if (!masterBrief.trim()) {
             onError?.("Escribe el brief maestro de la serie antes de generar.");
             return;
         }
-        if (visualProfile === "referencias" && totalRefs === 0) {
-            onError?.("El perfil Referencias requiere al menos una imagen de referencia.");
+        if (mode === "pose_gallery" && poseRefs.length === 0) {
+            onError?.("Álbum de escenas: sube al menos una foto en «Escenas a imitar».");
             return;
         }
+        const profileToSend =
+            visualProfile === "referencias" && totalRefs === 0 ? "auto" : visualProfile;
         if (visualProfile === "personaje_lora" && !loraName) {
             onError?.("El perfil Personaje/LoRA requiere seleccionar un LoRA.");
             return;
         }
         if (
-            (visualProfile === "privado_local" || visualProfile === "personaje_lora" || visualProfile === "referencias")
+            (profileToSend === "privado_local" || profileToSend === "personaje_lora" || profileToSend === "referencias")
             && !comfyuiReachable
         ) {
             onError?.(
-                visualProfile === "privado_local"
+                profileToSend === "privado_local"
                     ? "Privado local nunca se envía a cloud. Arranca ComfyUI desde el launcher de Génesis."
-                    : visualProfile === "personaje_lora"
+                    : profileToSend === "personaje_lora"
                         ? "Personaje/LoRA requiere ComfyUI local. No se envía a cloud."
-                        : "Las referencias visuales requieren ComfyUI local activo."
+                        : "ComfyUI no responde en :8188. Reinicia Abrir-Génesis.bat y espera «ComfyUI OK»."
             );
             return;
         }
@@ -427,7 +476,7 @@ export default function BatchSeriesPanel({
                 lora_strength: loraStrength,
                 quality_mode: qualityMode,
                 checkpoint: checkpoint || "",
-                visual_profile: visualProfile,
+                visual_profile: profileToSend,
             });
             setActiveSeries({
                 seriesId: r.data.series_id,

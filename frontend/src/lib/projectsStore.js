@@ -73,6 +73,32 @@ export function getActiveProject() {
     return loadProjects().find(p => p.id === id) || null;
 }
 
+/** Garantiza un proyecto activo (p. ej. al abrir Crear Fotografía). */
+export function ensureDefaultActiveProject() {
+    const projects = loadProjects();
+    const activeId = getActiveProjectId();
+    if (activeId) {
+        const found = projects.find(p => p.id === activeId);
+        if (found) return found;
+        try {
+            localStorage.removeItem(ACTIVE_PROJECT_KEY);
+        } catch {
+            /* private mode */
+        }
+    }
+    if (projects.length > 0) {
+        setActiveProjectId(projects[0].id);
+        return projects[0];
+    }
+    const created = createProject({
+        name: "Mi producción",
+        type: "foto",
+        note: "Proyecto por defecto",
+    });
+    if (created) setActiveProjectId(created.id);
+    return created;
+}
+
 export function setActiveProjectId(id) {
     if (!id) {
         localStorage.removeItem(ACTIVE_PROJECT_KEY);

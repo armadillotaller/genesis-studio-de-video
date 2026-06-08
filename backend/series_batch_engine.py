@@ -55,6 +55,12 @@ _VARIATION_AXES = {
         "alternative perspective",
         "cinematic composition",
     ],
+    "pose_gallery": [
+        "match reference body pose",
+        "match reference composition",
+        "same action as reference photo",
+        "consistent identity with reference framing",
+    ],
 }
 
 # Descriptores de encuadre para shot_list estándar
@@ -131,6 +137,10 @@ def build_frame_prompts(
             frame_parts.append(f"scene {i} of {n}, narrative progression, story beat {i}")
         elif mode == "variations" and not note.strip():
             frame_parts.append(f"variation {i}: {variation_str}")
+        elif mode == "pose_gallery":
+            frame_parts.append(
+                f"[POSE REF {i}: replicate body pose, framing and action from reference photo {i}]"
+            )
 
         if note.strip():
             frame_parts.append(f"[FRAME {i}: {note.strip()}]")
@@ -205,13 +215,21 @@ def make_frame_job_params(
     }
     w, h = aspect_map.get(series.get("aspect_ratio", "1:1"), (1024, 1024))
 
+    frame_pose_refs = series.get("frame_pose_refs") or []
+    per_frame_pose = ""
+    if frame_pose_refs and frame_index < len(frame_pose_refs):
+        per_frame_pose = frame_pose_refs[frame_index]
+
     has_real_refs = bool(
         series.get("subject_refs")
         or series.get("pose_refs")
         or series.get("location_refs")
         or series.get("style_refs")
+        or per_frame_pose
     )
     force_comfy = bool(series.get("_force_comfyui")) or has_real_refs
+
+    pose_for_frame = [per_frame_pose] if per_frame_pose else series.get("pose_refs", [])
 
     params = {
         "prompt": frame_prompt,
@@ -230,12 +248,13 @@ def make_frame_job_params(
         "visual_profile": series.get("visual_profile", "auto"),
         "_photo_refs": {
             "subject": series.get("subject_refs", []),
-            "pose":    series.get("pose_refs", []),
+            "pose": pose_for_frame,
             "location": series.get("location_refs", []),
-            "style":   series.get("style_refs", []),
-            "hints":   series.get("ref_hints", []),
+            "style": series.get("style_refs", []),
+            "hints": series.get("ref_hints", []),
+            **({"frame_pose": per_frame_pose} if per_frame_pose else {}),
         },
-        "_photo_meta": {"visual_profile": series.get("visual_profile", "auto")},
+        "_photo_meta": dict(series.get("_photo_meta") or {"visual_profile": series.get("visual_profile", "auto")}),
         "_series_id": series["id"],
         "_frame_index": frame_index,
     }

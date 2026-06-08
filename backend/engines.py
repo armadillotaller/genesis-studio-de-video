@@ -749,6 +749,8 @@ def _select_flux_image_workflow_path(wf_dir: Path, params: dict) -> Path:
         return wf_dir / "flux_image_ref_full.json"
     if has_subject and has_pose and (wf_dir / "flux_image_ref_pose.json").exists():
         return wf_dir / "flux_image_ref_pose.json"
+    if has_pose and not has_subject and (wf_dir / "flux_image_pose.json").exists():
+        return wf_dir / "flux_image_pose.json"
     if has_subject and (wf_dir / "flux_image_ref.json").exists():
         return wf_dir / "flux_image_ref.json"
     if has_lora and (wf_dir / "flux_image_lora.json").exists():
@@ -880,6 +882,7 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                 len(refs.get("style") or []),
                 bool(continuity_reference_url_from_params(params)),
             )
+            params.setdefault("_photo_meta", {})["workflow_template"] = template_path.name
 
         # 1. Upload media to ComfyUI input/
         if job_type in {"i2v", "sculptor"} and params.get("image_path"):
@@ -902,13 +905,26 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             refs = params.get("_photo_refs", {})
             server_base = params.get("_server_base", "http://127.0.0.1:8000")
 
-            async def _upload_first_ref(ref_list, label):
-                """Descarga y sube la primera imagen de una lista de refs. Retorna el nombre en ComfyUI."""
-                for url in ref_list:
-                    local = await _download_ref_image(url, base_url=server_base)
-                    if local and Path(local).exists():
-                        await progress_cb(stage="uploading", message=f"Subiendo referencia {label}...", progress=8)
-                        return await _comfy_upload_image(cli, base, local)
+            def _ref_index(params: dict, key: str) -> int:
+                try:
+                    return max(0, int(params.get(key, 0) or 0))
+                except (TypeError, ValueError):
+                    return 0
+
+            async def _upload_ref_at_index(ref_list, label, index=0):
+                """Descarga y sube la imagen de ref en `index`. Retorna el nombre en ComfyUI."""
+                if not ref_list:
+                    return None
+                idx = min(index, len(ref_list) - 1)
+                url = ref_list[idx]
+                local = await _download_ref_image(url, base_url=server_base)
+                if local and Path(local).exists():
+                    await progress_cb(
+                        stage="uploading",
+                        message=f"Subiendo referencia {label} ({idx + 1}/{len(ref_list)})…",
+                        progress=8,
+                    )
+                    return await _comfy_upload_image(cli, base, local)
                 return None
 
             # Sujeto / identidad
@@ -921,25 +937,42 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             subject_refs = refs.get("subject", [])
             cref = continuity_reference_url_from_params(params)
             if subject_refs:
-                up = await _upload_first_ref(subject_refs, "sujeto")
+                sub_idx = _ref_index(params, "subject_ref_index")
+                up = await _upload_ref_at_index(subject_refs, "sujeto", sub_idx)
                 if up:
                     _inject_node_image(workflow, up, title_keyword="subject")
+                    params.setdefault("_photo_meta", {})["subject_ref_used"] = {
+                        "index": sub_idx,
+                        "comfy_name": up,
+                        "total": len(subject_refs),
+                    }
                     if cref and cref in subject_refs:
                         mark_continuity_reference_applied(params)
                 elif cref and cref in subject_refs:
                     mark_continuity_reference_upload_failed(params)
 
-            # Pose / composición — si no hay pose usar location como fallback
-            pose_refs = refs.get("pose", []) or refs.get("location", [])
+            # Pose / composición — per-frame override o lista global
+            frame_pose = refs.get("frame_pose")
+            if frame_pose:
+                pose_refs = [frame_pose]
+            else:
+                pose_refs = refs.get("pose", []) or refs.get("location", [])
             if pose_refs:
-                up = await _upload_first_ref(pose_refs, "pose")
+                pose_idx = 0 if frame_pose else _ref_index(params, "pose_ref_index")
+                up = await _upload_ref_at_index(pose_refs, "pose", pose_idx)
                 if up:
                     _inject_node_image(workflow, up, title_keyword="pose")
+                    params.setdefault("_photo_meta", {})["pose_ref_used"] = {
+                        "index": pose_idx,
+                        "comfy_name": up,
+                        "total": len(pose_refs),
+                    }
 
             # Estilo
             style_refs = refs.get("style", [])
             if style_refs:
-                up = await _upload_first_ref(style_refs, "estilo")
+                style_idx = _ref_index(params, "style_ref_index")
+                up = await _upload_ref_at_index(style_refs, "estilo", style_idx)
                 if up:
                     _inject_node_image(workflow, up, title_keyword="style")
 

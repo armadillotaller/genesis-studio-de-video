@@ -24,6 +24,8 @@ export const NAV_EQUIVALENCE = [
     // ── CREAR ─────────────────────────────────────────────────────────────
     { block: "Crear",      viewId: "home",               label: "Inicio",                icon: Home,              status: "real" },
     { block: "Crear",      viewId: "foto",               label: "Crear Fotografía",      icon: Aperture,          status: "real" },
+    { block: "Crear",      viewId: "foto_refs",          label: "Tú en otra escena",     icon: ImageIcon,         status: "real",
+        requirement: "Tú + escenas a imitar · ComfyUI" },
     { block: "Crear",      viewId: "i2v",                label: "Imagen → Vídeo",        icon: Video,             status: "real",     requirement: "Requiere ComfyUI / WAN" },
     { block: "Crear",      viewId: "t2v",                label: "Texto → Vídeo",         icon: Sparkles,          status: "real",     requirement: "Requiere ComfyUI / WAN" },
     { block: "Crear",      viewId: "extend",             label: "Extender clip",         icon: Film,              status: "real",     requirement: "Requiere ComfyUI / WAN" },

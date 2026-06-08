@@ -1,25 +1,27 @@
+import { useEffect, useState } from "react";
 import { FolderOpen } from "lucide-react";
-import { getActiveProject } from "../lib/projectsStore";
+import { ensureDefaultActiveProject, getActiveProject } from "../lib/projectsStore";
 import "./active-project-banner.css";
 
 /** Contexto de proyecto activo en motores — solo UI, sin tocar backend. */
 export default function ActiveProjectBanner({ className = "" }) {
-    const active = getActiveProject();
+    const [active, setActive] = useState(() => getActiveProject() || ensureDefaultActiveProject());
+
+    useEffect(() => {
+        setActive(getActiveProject() || ensureDefaultActiveProject());
+    }, []);
+
+    if (!active) return null;
+
     return (
         <div
-            className={`cf-active-project-banner${active ? " cf-active-project-banner--ok" : " cf-active-project-banner--warn"} ${className}`.trim()}
+            className={`cf-active-project-banner cf-active-project-banner--ok ${className}`.trim()}
             data-testid="active-project-banner"
         >
             <FolderOpen size={13} aria-hidden />
-            {active ? (
-                <span>
-                    Generando para: <strong>{active.name}</strong>
-                </span>
-            ) : (
-                <span>
-                    Sin proyecto activo — el resultado quedará sin asignar (asígnalo en Cola)
-                </span>
-            )}
+            <span>
+                Generando para: <strong>{active.name}</strong>
+            </span>
         </div>
     );
 }

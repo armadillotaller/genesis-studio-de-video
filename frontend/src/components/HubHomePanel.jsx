@@ -93,6 +93,12 @@ export default function HubHomePanel({
                         <strong>Crear Fotografía</strong>
                         <span>Genera imágenes realistas con motor local</span>
                     </button>
+                    <button type="button" className="cf-hub-access-card cf-hub-access-card--foto" onClick={() => onNavigate?.("foto_refs")}>
+                        <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
+                        <div className="cf-hub-access-card__icon"><Wand2 size={22} /></div>
+                        <strong>Tú en otra escena</strong>
+                        <span>Tus fotos + escenas a imitar · te coloca en esas poses</span>
+                    </button>
                     <button type="button" className="cf-hub-access-card cf-hub-access-card--effects" onClick={() => onNavigate?.("effects")}>
                         <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
                         <div className="cf-hub-access-card__icon"><Palette size={22} /></div>

@@ -42,7 +42,7 @@ import {
     continuityLockStatus,
 } from "./lib/continuityEngine";
 import { getContinuityProfile, setSelectedContinuityProfileId } from "./lib/continuityStore";
-import { getActiveProjectId, getActiveProject } from "./lib/projectsStore";
+import { getActiveProjectId, getActiveProject, ensureDefaultActiveProject } from "./lib/projectsStore";
 import { applyDocumentTheme, readStoredTheme } from "./lib/themeBootstrap";
 import { assignJobToProject, getJobProject } from "./lib/jobProjectStore";
 import "./components/continuity-lovable.css";
@@ -226,6 +226,7 @@ const TOOLS = [
 
 const HERO_COPY = {
     foto:        { title: "Crear Fotografía",                      sub: "Texto + modelo + pose + lugar + estilo → imagen real. FLUX y ComfyUI como motores invisibles." },
+    foto_refs:   { title: "Tú en otra escena",                   sub: "Tus fotos (tu cara y cuerpo) + fotos de la escena a imitar · ComfyUI te coloca en esas poses y situaciones. Álbum: una imagen por cada escena." },
     i2v:         { title: "Crea a la velocidad del pensamiento",  sub: "Anima imágenes, escribe escenas o construye personajes — todo en un solo lugar." },
     t2v:         { title: "Convierte ideas en vídeo",              sub: "Describe la escena y deja que Génesis la genere por ti." },
     extend:      { title: "Continúa cualquier vídeo",              sub: "Sube un clip y prolonga la narrativa con coherencia visual." },
@@ -330,6 +331,7 @@ export default function App() {
     const [apiError,     setApiError]     = useState(null);
     const [promptPrefill, setPromptPrefill] = useState({ text: "", nonce: 0 });
     const [fotoPrefill, setFotoPrefill] = useState({ characterId: null, nonce: 0 });
+    const [fotoRefsPrefill, setFotoRefsPrefill] = useState({ nonce: 0 });
     /** Pestaña inicial del taller Personajes (también alias legacy: char_lib | char_create | lora_train). */
     const [charactersTab, setCharactersTab] = useState("char_lib");
     const [imageLabEffectId, setImageLabEffectId] = useState(null);
@@ -351,6 +353,10 @@ export default function App() {
     const [lightboxImageUrl, setLightboxImageUrl] = useState(null);
     const pollRef = useRef(null);
     const localVideoPathWarnedRef = useRef(null);
+
+    useEffect(() => {
+        ensureDefaultActiveProject();
+    }, []);
 
     const refreshStatus = useCallback(async () => {
         try {
@@ -702,6 +708,23 @@ export default function App() {
         setView("foto");
     }
 
+    const openFotoReferencias = useCallback(() => {
+        setFotoRefsPrefill({ nonce: Date.now() });
+        setView("foto");
+    }, []);
+
+    const handleNavigate = useCallback((id) => {
+        if (id === "characters") {
+            openCharacters("char_lib");
+            return;
+        }
+        if (id === "foto_refs") {
+            openFotoReferencias();
+            return;
+        }
+        setView(id);
+    }, [openCharacters, openFotoReferencias]);
+
     function applyNarrativeToImage(text) {
         setPromptPrefill({ text, nonce: Date.now() });
         setView("img_gen");
@@ -751,7 +774,7 @@ export default function App() {
             ? currentJob
             : null;
     const hubProps = {
-        onNavigate: id => (id === "characters" ? openCharacters("char_lib") : setView(id)),
+        onNavigate: handleNavigate,
         engineStatus,
         jobCount: historyJobCount,
         onFirstImage: () => {
@@ -827,7 +850,7 @@ export default function App() {
             <StudioSidebar>
                 <StudioNavRail
                     view={view}
-                    onNavigate={id => (id === "characters" ? openCharacters("char_lib") : setView(id))}
+                    onNavigate={handleNavigate}
                     onGroupAction={(action) => {
                         if (action === "engine_dialog") setDialogOpen(true);
                     }}
@@ -979,6 +1002,7 @@ export default function App() {
                                     submitting={submitting}
                                     engineStatus={engineStatus}
                                     onError={setApiError}
+                                    initialRefsModeNonce={fotoRefsPrefill.nonce}
                                     initialCharacterId={fotoPrefill.nonce > 0 ? fotoPrefill.characterId : null}
                                     initialCharacterNonce={fotoPrefill.nonce}
                                     initialContinuityNarrative={
@@ -1202,7 +1226,7 @@ export default function App() {
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
                                 <AcademiaHubPanel
-                                    onNavigate={id => (id === "characters" ? openCharacters("char_lib") : setView(id))}
+                                    onNavigate={handleNavigate}
                                 />
                             </section>
                         )}
@@ -1213,7 +1237,7 @@ export default function App() {
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
                                 <BooksHubPanel
-                                    onNavigate={id => (id === "characters" ? openCharacters("char_lib") : setView(id))}
+                                    onNavigate={handleNavigate}
                                 />
                             </section>
                         )}
@@ -1224,7 +1248,7 @@ export default function App() {
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
                                 <ProjectsHubPanel
-                                    onNavigate={id => (id === "characters" ? openCharacters("char_lib") : setView(id))}
+                                    onNavigate={handleNavigate}
                                 />
                             </section>
                         )}
@@ -1235,7 +1259,7 @@ export default function App() {
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
                                 <StoryBiblePanel
-                                    onNavigate={id => (id === "characters" ? openCharacters("char_lib") : setView(id))}
+                                    onNavigate={handleNavigate}
                                 />
                             </section>
                         )}
@@ -1352,11 +1376,13 @@ export default function App() {
                                     <span>Preview</span>
                                     {currentJob && (
                                         <button
-                                            className="g2-icon-btn"
+                                            type="button"
+                                            className="g2-btn g2-btn--ghost"
+                                            style={{ fontSize: "11px", padding: "0.25rem 0.5rem", gap: "0.25rem" }}
                                             onClick={() => setCurrentJob(null)}
                                             title="Cerrar preview"
                                         >
-                                            <X size={13} />
+                                            <X size={13} /> Cerrar
                                         </button>
                                     )}
                                 </header>
@@ -1464,19 +1490,22 @@ export default function App() {
                                         {jobs.slice(0, 5).map(j => {
                                             const thumb = absUrl(j.thumbnail_url);
                                             const url   = absUrl(j.video_url);
+                                            const isPhoto = j.type === "flux_image" && thumb && j.status === "completed";
                                             return (
                                                 <li key={j.id}>
                                                     <button
                                                         className={`g2-mini-row${currentJob?.id === j.id ? " g2-mini-row--active" : ""}`}
-                                                        onClick={() => setCurrentJob(j)}
+                                                        onClick={() => {
+                                                            setCurrentJob(j);
+                                                            if (isPhoto) setLightboxImageUrl(thumb);
+                                                        }}
                                                         data-testid={`mini-${j.id}`}
                                                     >
                                                         <div className="g2-mini-row__thumb">
-                                                            {j.type === "flux_image" && thumb ? (
+                                                            {isPhoto ? (
                                                                 <img
                                                                     src={thumb}
                                                                     alt=""
-                                                                    onClick={(e) => { e.stopPropagation(); setLightboxImageUrl(thumb); }}
                                                                     title="Ver en grande"
                                                                     style={{ cursor: "zoom-in" }}
                                                                 />
@@ -1486,7 +1515,10 @@ export default function App() {
                                                                 <img
                                                                     src={thumb}
                                                                     alt=""
-                                                                    onClick={(e) => { e.stopPropagation(); setLightboxImageUrl(thumb); }}
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setLightboxImageUrl(thumb);
+                                                                    }}
                                                                     title="Ver en grande"
                                                                     style={{ cursor: "zoom-in" }}
                                                                 />

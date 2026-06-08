@@ -219,6 +219,9 @@ class GeneratePhotoRequest(ContinuityMetadataFields):
     hf_model: str = ""
     composition_hint: str = ""  # libre | portrait | medium_shot | full_body | product | landscape
     visual_profile: str = "auto"  # auto | realista | rapido | retrato | referencias | personaje_lora | privado_local
+    subject_ref_index: int = Field(0, ge=0, le=23)
+    pose_ref_index: int = Field(0, ge=0, le=23)
+    style_ref_index: int = Field(0, ge=0, le=23)
 
 
 class PrepareDatasetBody(BaseModel):
@@ -682,30 +685,21 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             # Rama ComfyUI local — ruta directa a engines.generate para usar workflows.
             # _force_comfyui=True cuando hay refs visuales: el routing lo decidió generate_photo,
             # no el usuario (independiente del ENGINE_MODE global).
+            # Privado local / adulto: NUNCA cloud ni fallback HF
+            if params.get("_local_only") or (params.get("visual_profile") or "").strip().lower() == "privado_local":
+                if not await _comfyui_is_reachable():
+                    raise RuntimeError(
+                        "Privado local requiere ComfyUI activo. Abre Génesis desde Abrir-Génesis.bat "
+                        "y espera «ComfyUI OK» en el launcher (ventana ComfyUI · Génesis)."
+                    )
+                params["_force_comfyui"] = True
+                result = await engines.generate(job_type, params, progress_cb)
+                await _finalize_flux_comfy_job(job_id, params, result)
+                return
+
             if engines.config.mode == "local_comfyui" or params.get("_force_comfyui"):
                 result = await engines.generate(job_type, params, progress_cb)
-                raw_url = (result.get("image_url") or result.get("video_url") or "").strip()
-                pub = ""
-                if raw_url:
-                    try:
-                        pub = _publish_generation_asset(job_id, raw_url)
-                    except Exception as _pub_err:
-                        logger.warning("flux_image comfyui publish failed: %s", _pub_err)
-                        pub = raw_url
-                final_url = pub or raw_url
-                done: dict = {
-                    "status": "completed",
-                    "stage": "complete",
-                    "message": "Listo",
-                    "progress": 100,
-                    "image_url": final_url,
-                    "thumbnail_url": final_url,
-                    "video_url": "",
-                    "engine": (result.get("meta") or {}).get("engine", "local_comfyui"),
-                }
-                if result.get("meta"):
-                    done["params"] = {**params, "flux_meta": result["meta"]}
-                await _update_job(job_id, **done)
+                await _finalize_flux_comfy_job(job_id, params, result)
                 return
 
             if style_id and engine == "comfyui":
@@ -734,7 +728,34 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             else:
                 import flux_image_service
 
-                result = await flux_image_service.run_flux_job(params, progress_cb, UPLOAD_DIR)
+                try:
+                    result = await flux_image_service.run_flux_job(params, progress_cb, UPLOAD_DIR)
+                except Exception as hf_err:
+                    if params.get("_local_only"):
+                        raise
+                    if not _cloud_error_allows_local_fallback(hf_err, params):
+                        raise
+                    if not await _comfyui_is_reachable():
+                        raise RuntimeError(
+                            "El servicio cloud de imagen falló y ComfyUI local no está disponible. "
+                            "Arranca ComfyUI desde el launcher de Génesis e inténtalo de nuevo. "
+                            f"Detalle cloud: {hf_err}"
+                        ) from hf_err
+                    logger.warning("HF cloud falló — basculando a ComfyUI local job=%s: %s", job_id, hf_err)
+                    await progress_cb(
+                        stage="fallback",
+                        message="Cloud no disponible — generando en ComfyUI local…",
+                        progress=8,
+                    )
+                    fb_params = _comfy_fallback_params(params, hf_err)
+                    comfy_result = await engines.generate(job_type, fb_params, progress_cb)
+                    await _finalize_flux_comfy_job(
+                        job_id,
+                        fb_params,
+                        comfy_result,
+                        fallback_note="Generado en ComfyUI local (cloud no disponible)",
+                    )
+                    return
             done: dict = {
                 "status": "completed",
                 "stage": "complete",
@@ -888,7 +909,47 @@ async def engine_status():
     if doc:
         engines.config.load_from(doc)
     status = await engines.check_connection()
-    return {**status, **engines.config.to_dict()}
+    comfy_ok = await _comfyui_is_reachable()
+    return {
+        **status,
+        **engines.config.to_dict(),
+        "comfyui_reachable": comfy_ok,
+    }
+
+
+@api.get("/engine/privado-local-preview")
+async def privado_local_preview(
+    has_subject: bool = False,
+    has_pose: bool = False,
+    lora_name: str = "",
+    checkpoint: str = "",
+    prompt: str = "",
+):
+    """Resumen del motor/modelo que usaría privado_local (sin generar)."""
+    import privado_local_routing
+
+    comfy_ok = await _comfyui_is_reachable()
+    ckpts, loras = await _fetch_comfyui_model_names()
+    resolution = privado_local_routing.resolve_privado_local_models(
+        installed_checkpoints=ckpts,
+        installed_loras=loras,
+        user_checkpoint=checkpoint.strip(),
+        user_lora=lora_name.strip(),
+        has_subject=has_subject,
+        has_pose=has_pose,
+    )
+    promoted = False
+    if prompt.strip():
+        from adult_local_detection import detect_adult_local_intent
+
+        promoted = detect_adult_local_intent(prompt)
+    return {
+        **resolution,
+        "comfyui_reachable": comfy_ok,
+        "comfyui_url": (engines.config.comfyui_url or "http://127.0.0.1:8188").strip(),
+        "auto_would_promote_privado": promoted,
+        "cloud_allowed": False,
+    }
 
 
 @api.get("/engine/models")
@@ -3011,7 +3072,7 @@ class FrameNote(BaseModel):
 class PhotoSeriesRequest(BaseModel):
     title: str = "Serie sin título"
     master_brief: str
-    mode: Literal["variations", "narrative", "shot_list"] = "variations"
+    mode: Literal["variations", "narrative", "shot_list", "pose_gallery"] = "variations"
     output_count: int = Field(4, ge=1, le=24)
     continuity_strength: float = Field(0.8, ge=0.0, le=1.0)
     variation_strength: float = Field(0.5, ge=0.0, le=1.0)
@@ -3055,6 +3116,110 @@ async def _comfyui_is_reachable() -> bool:
         return False
 
 
+async def _fetch_comfyui_model_names() -> tuple[list[str], list[str]]:
+    """Lista checkpoints y LoRAs instalados en ComfyUI (sin depender de ENGINE_MODE)."""
+    import privado_local_routing  # noqa: F401 — disponible para preview
+
+    base = (engines.config.comfyui_url or "http://127.0.0.1:8188").strip().rstrip("/")
+    if not base:
+        return [], []
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as cli:
+            ck_r = await cli.get(f"{base}/object_info/CheckpointLoaderSimple")
+            lo_r = await cli.get(f"{base}/object_info/LoraLoader")
+            ck_r.raise_for_status()
+            lo_r.raise_for_status()
+            ck_data = ck_r.json()
+            lo_data = lo_r.json()
+            checkpoints = (
+                ck_data.get("CheckpointLoaderSimple", {})
+                .get("input", {})
+                .get("required", {})
+                .get("ckpt_name", [[]])[0]
+            )
+            loras = (
+                lo_data.get("LoraLoader", {})
+                .get("input", {})
+                .get("required", {})
+                .get("lora_name", [[]])[0]
+            )
+            return list(checkpoints or []), list(loras or [])
+    except Exception:
+        return [], []
+
+
+def _cloud_error_allows_local_fallback(exc: Exception, params: dict | None = None) -> bool:
+    """True cuando el fallo cloud de foto permite intentar ComfyUI local."""
+    if params:
+        if params.get("_local_only") or (params.get("visual_profile") or "").strip().lower() == "privado_local":
+            return False
+        from adult_local_detection import detect_adult_local_intent
+
+        if detect_adult_local_intent(params.get("prompt") or params.get("narrative") or ""):
+            return False
+    msg = str(exc).lower()
+    signals = (
+        "402", "403", "429", "503", "depleted", "credit", "quota",
+        "rate limit", "hugging face inference", "hf inference", "router.huggingface",
+        "timeout", "timed out", "connection", "unavailable", "payment required",
+    )
+    return any(s in msg for s in signals)
+
+
+def _comfy_fallback_params(params: dict, cloud_error: Exception) -> dict:
+    fb = dict(params)
+    fb["_force_comfyui"] = True
+    meta = dict(fb.get("_photo_meta") or {})
+    meta["engine_fallback"] = "cloud_to_comfyui"
+    meta["cloud_error"] = str(cloud_error)[:240]
+    fb["_photo_meta"] = meta
+    profile = (fb.get("visual_profile") or "auto").strip().lower()
+    if not fb.get("_profile_checkpoint_hint"):
+        hint_map = {
+            "realista": "juggernaut",
+            "rapido": "dreamshaper",
+            "retrato": "realvis",
+            "auto": "juggernaut",
+        }
+        if profile in hint_map:
+            fb["_profile_checkpoint_hint"] = hint_map[profile]
+    return fb
+
+
+async def _finalize_flux_comfy_job(
+    job_id: str,
+    params: dict,
+    result: dict,
+    *,
+    fallback_note: str = "",
+) -> None:
+    raw_url = (result.get("image_url") or result.get("video_url") or "").strip()
+    pub = ""
+    if raw_url:
+        try:
+            pub = _publish_generation_asset(job_id, raw_url)
+        except Exception as _pub_err:
+            logger.warning("flux_image comfyui publish failed: %s", _pub_err)
+            pub = raw_url
+    final_url = pub or raw_url
+    msg = fallback_note or "Listo"
+    done: dict = {
+        "status": "completed",
+        "stage": "complete",
+        "message": msg,
+        "progress": 100,
+        "image_url": final_url,
+        "thumbnail_url": final_url,
+        "video_url": "",
+        "engine": (result.get("meta") or {}).get("engine", "local_comfyui"),
+    }
+    out_params = dict(params)
+    if result.get("meta"):
+        out_params["flux_meta"] = result["meta"]
+    done["params"] = out_params
+    await _update_job(job_id, **done)
+
+
 async def _require_comfyui(error_code: str, message: str) -> None:
     if not await _comfyui_is_reachable():
         raise HTTPException(
@@ -3065,6 +3230,90 @@ async def _require_comfyui(error_code: str, message: str) -> None:
                 "comfyui_url": (engines.config.comfyui_url or "").strip() or None,
             },
         )
+
+
+def _apply_ref_engine_hints(params: dict, *, has_subject: bool, has_pose: bool) -> None:
+    """Motor recomendado para imitación identidad + escena (IP-Adapter)."""
+    meta = params.setdefault("_photo_meta", {})
+    if params.get("quality_mode") == "fast":
+        params["quality_mode"] = "quality"
+        meta["quality_bumped_for_refs"] = True
+    if not (params.get("checkpoint") or "").strip():
+        params["_profile_checkpoint_hint"] = "juggernaut"
+    if has_subject and has_pose:
+        wf = "flux_image_ref_pose.json"
+        stack = (
+            "SDXL Juggernaut XL v9 · IP-Adapter PLUS (tu identidad) · "
+            "IP-Adapter StyleComposition (escena/pose)"
+        )
+    elif has_subject:
+        wf = "flux_image_ref.json"
+        stack = "SDXL Juggernaut XL v9 · IP-Adapter PLUS (tu identidad)"
+    elif has_pose:
+        wf = "flux_image_pose.json"
+        stack = "SDXL Juggernaut XL v9 · IP-Adapter StyleComposition (solo escena/pose)"
+    else:
+        wf = "flux_image_ref.json"
+        stack = "SDXL Juggernaut XL v9 · IP-Adapter"
+    meta["engine_stack"] = stack
+    meta["workflow_template"] = wf
+
+
+async def _route_privado_local_profile(
+    params: dict,
+    *,
+    subject_refs: list,
+    pose_refs: list,
+    location_refs: list,
+    lora_name: str,
+) -> None:
+    """Enruta privado_local: ComfyUI obligatorio, modelo local, nunca cloud."""
+    await _require_comfyui(
+        "privado_local_requires_comfyui",
+        "Privado local nunca se envía a cloud. Arranca ComfyUI desde Abrir-Génesis.bat "
+        "y espera «ComfyUI OK» (ventana ComfyUI · Génesis).",
+    )
+    params["_force_comfyui"] = True
+    params["_local_only"] = True
+    params["visual_profile"] = "privado_local"
+    meta = params.setdefault("_photo_meta", {})
+    meta["visual_profile"] = "privado_local"
+    meta["cloud_allowed"] = False
+
+    import privado_local_routing
+
+    ckpts, loras = await _fetch_comfyui_model_names()
+    has_subject = bool(subject_refs)
+    has_pose = bool(pose_refs or location_refs)
+    lora = (lora_name or params.get("lora_name") or "").strip()
+    if has_subject or has_pose:
+        _apply_ref_engine_hints(params, has_subject=has_subject, has_pose=has_pose)
+
+    resolution = privado_local_routing.resolve_privado_local_models(
+        installed_checkpoints=ckpts,
+        installed_loras=loras,
+        user_checkpoint=(params.get("checkpoint") or "").strip(),
+        user_lora=lora,
+        has_subject=has_subject,
+        has_pose=has_pose,
+    )
+    if not resolution.get("checkpoint") and not ckpts:
+        raise HTTPException(
+            400,
+            detail={
+                "code": "privado_local_no_checkpoint",
+                "message": (
+                    "Privado local está protegido en local, pero no hay checkpoint SDXL "
+                    "compatible en ComfyUI. Instala EpicRealism o Juggernaut XL."
+                ),
+            },
+        )
+    privado_local_routing.apply_privado_local_to_params(
+        params,
+        resolution=resolution,
+        has_subject=has_subject,
+        has_pose=has_pose,
+    )
 
 
 async def _apply_visual_profile_routing(
@@ -3078,23 +3327,39 @@ async def _apply_visual_profile_routing(
     params: dict,
 ) -> None:
     """Aplica reglas de routing por perfil visual (Fase 1). Mutates params in-place."""
-    profile = (visual_profile or "auto").strip().lower()
+    from adult_local_detection import resolve_effective_visual_profile
+
+    has_refs = bool(subject_refs or pose_refs or location_refs or style_refs)
+    prompt_text = (params.get("prompt") or params.get("narrative") or "").strip()
+
+    effective, promoted, reason = resolve_effective_visual_profile(
+        visual_profile,
+        prompt=prompt_text,
+        narrative=(params.get("narrative") or "").strip(),
+        has_refs=has_refs,
+    )
+    profile = effective if effective in _VALID_VISUAL_PROFILES else "auto"
     if profile not in _VALID_VISUAL_PROFILES:
         profile = "auto"
+
     params["visual_profile"] = profile
     meta = params.setdefault("_photo_meta", {})
     meta["visual_profile"] = profile
+    meta["visual_profile_requested"] = (visual_profile or "auto").strip().lower()
+    if promoted:
+        meta["auto_promoted_privado_local"] = True
+        meta["privado_local_promotion_reason"] = reason
 
-    has_refs = bool(subject_refs or pose_refs or location_refs or style_refs)
     lora = (lora_name or params.get("lora_name") or "").strip()
 
     if profile == "privado_local":
-        await _require_comfyui(
-            "privado_local_requires_comfyui",
-            "Privado local nunca se envía a cloud. Arranca ComfyUI desde el launcher de Génesis.",
+        await _route_privado_local_profile(
+            params,
+            subject_refs=subject_refs,
+            pose_refs=pose_refs,
+            location_refs=location_refs,
+            lora_name=lora,
         )
-        params["_force_comfyui"] = True
-        params["_local_only"] = True
         return
 
     if profile == "personaje_lora":
@@ -3113,17 +3378,24 @@ async def _apply_visual_profile_routing(
 
     if profile == "referencias":
         if not has_refs:
-            raise HTTPException(
-                400,
-                detail="El perfil Referencias requiere al menos una imagen de referencia.",
+            # Chip Referencias sin imágenes → degradar a auto (solo prompt)
+            profile = "auto"
+            params["visual_profile"] = "auto"
+            meta["visual_profile"] = "auto"
+            meta["referencias_downgraded"] = "sin_imagenes_referencia"
+        else:
+            await _require_comfyui(
+                "reference_mode_requires_comfyui",
+                "Las referencias visuales requieren ComfyUI local activo. "
+                "Arranca ComfyUI desde el launcher de Génesis.",
             )
-        await _require_comfyui(
-            "reference_mode_requires_comfyui",
-            "Las referencias visuales requieren ComfyUI local activo. "
-            "Arranca ComfyUI desde el launcher de Génesis.",
-        )
-        params["_force_comfyui"] = True
-        return
+            params["_force_comfyui"] = True
+            _apply_ref_engine_hints(
+                params,
+                has_subject=bool(subject_refs),
+                has_pose=bool(pose_refs or location_refs),
+            )
+            return
 
     if profile == "retrato":
         if has_refs:
@@ -3175,6 +3447,20 @@ async def _apply_visual_profile_routing(
             "Arranca ComfyUI desde el launcher de Génesis o elimina las referencias.",
         )
         params["_force_comfyui"] = True
+        _apply_ref_engine_hints(
+            params,
+            has_subject=bool(subject_refs),
+            has_pose=bool(pose_refs or location_refs),
+        )
+        return
+
+    # auto sin refs: ComfyUI activo → local (HF agotado / estudio privado)
+    if await _comfyui_is_reachable():
+        params["_force_comfyui"] = True
+        if not params.get("_profile_checkpoint_hint"):
+            params["_profile_checkpoint_hint"] = "juggernaut"
+        meta["auto_engine"] = "comfyui_local"
+        return
 
 
 async def _assert_comfyui_for_visual_refs(
@@ -3207,6 +3493,7 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
     - variations:       mismo concepto, variaciones de pose/encuadre
     - narrative:        secuencia narrativa, escena a escena
     - shot_list:        lista de planos (general→detalle)
+    - pose_gallery:     una generación por cada ref de pose (IP-Adapter ComfyUI)
     """
     STYLE_PROMPT_MAP = {
         "bw": "black and white photography, monochrome, high contrast, fine art",
@@ -3239,6 +3526,8 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         "quality_mode": req.quality_mode,
         "lora_name": req.lora_name,
         "checkpoint": req.checkpoint,
+        "prompt": req.master_brief.strip(),
+        "narrative": req.master_brief.strip(),
         "_photo_meta": {},
     }
     await _apply_visual_profile_routing(
@@ -3259,13 +3548,24 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         ref_hints=ref_hints,
     )
 
+    output_count = req.output_count
+    frame_pose_refs: list[str] = []
+    if req.mode == "pose_gallery":
+        if not req.pose_refs:
+            raise HTTPException(
+                400,
+                "El modo Álbum de poses requiere al menos una imagen en Pose/Composición.",
+            )
+        frame_pose_refs = list(req.pose_refs)
+        output_count = len(frame_pose_refs)
+
     frame_notes = [f.note for f in req.frames]
     frame_prompts = _build_frame_prompts(
         master_prompt=master_prompt,
         mode=req.mode,
         frame_notes=frame_notes,
         variation_strength=req.variation_strength,
-        output_count=req.output_count,
+        output_count=output_count,
     )
 
     series_id = uuid.uuid4().hex
@@ -3273,7 +3573,8 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         "id": series_id,
         "title": req.title,
         "mode": req.mode,
-        "output_count": req.output_count,
+        "output_count": output_count,
+        "frame_pose_refs": frame_pose_refs,
         "master_brief": req.master_brief,
         "master_prompt": master_prompt,
         "frame_prompts": frame_prompts,
@@ -3289,11 +3590,12 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         "lora_name": req.lora_name,
         "lora_strength": req.lora_strength,
         "quality_mode": req.quality_mode,
-        "checkpoint": req.checkpoint,
+        "checkpoint": routing_params.get("checkpoint") or req.checkpoint,
         "visual_profile": routing_params.get("visual_profile", "auto"),
         "_force_comfyui": routing_params.get("_force_comfyui", False),
         "_local_only": routing_params.get("_local_only", False),
         "_profile_checkpoint_hint": routing_params.get("_profile_checkpoint_hint", ""),
+        "_photo_meta": routing_params.get("_photo_meta", {}),
         "subject_refs": req.subject_refs,
         "pose_refs": req.pose_refs,
         "location_refs": req.location_refs,
@@ -3318,9 +3620,8 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
             s_meta["job_ids"] = job_ids
             s_meta["frame_results"][str(i)] = {"job_id": job["id"], "status": "pending", "image_url": None}
             _sv(s_meta)
-            # Lanzar generación asíncrona por cada frame
-            import asyncio as _asyncio
-            _asyncio.create_task(_run_generation(job["id"], "flux_image", params))
+            # Un frame a la vez (8 GB VRAM): evita cola/timeout en ComfyUI
+            await _run_generation(job["id"], "flux_image", params)
 
     background.add_task(_run_series, series_id, frame_prompts, series_meta)
 
@@ -3358,14 +3659,18 @@ async def get_photo_series_results(series_id: str):
     all_done = True
     any_error = False
 
+    _TERMINAL_OK = ("done", "completed")
+    _TERMINAL_FAIL = ("error", "failed")
+    _TERMINAL = _TERMINAL_OK + _TERMINAL_FAIL
+
     for idx_str, fr in frame_results.items():
-        if fr.get("status") in ("done", "completed", "error"):
-            continue
         job_id = fr.get("job_id")
         if not job_id:
+            all_done = False
             continue
         job_doc = await db.jobs.find_one({"id": job_id})
         if not job_doc:
+            all_done = False
             continue
         st = job_doc.get("status", "pending")
         fr["status"] = st
@@ -3378,14 +3683,20 @@ async def get_photo_series_results(series_id: str):
             or ""
         )
         fr["image_url"] = img
-        if st not in ("done", "completed"):
-            all_done = False
-        if st == "error":
+        if st in _TERMINAL_FAIL:
             any_error = True
-            fr["error"] = job_doc.get("error", "")
+            fr["error"] = job_doc.get("error") or job_doc.get("message") or ""
+        elif st not in _TERMINAL:
+            all_done = False
 
     if all_done and frame_results:
-        s["status"] = "error" if any_error else "done"
+        done_count_tmp = sum(1 for fr in frame_results.values() if fr.get("status") in _TERMINAL_OK)
+        if done_count_tmp == 0 and any_error:
+            s["status"] = "error"
+        elif any_error:
+            s["status"] = "done"
+        else:
+            s["status"] = "done"
     s["frame_results"] = frame_results
     _save_series(s)
 

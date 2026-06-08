@@ -90,8 +90,8 @@ start "" "http://localhost:3000"
 echo.
 echo Listo. API http://127.0.0.1:8000  UI http://localhost:3000  ComfyUI http://127.0.0.1:8188
 echo Acceso directo del escritorio: destino = "%GENESIS_ROOT%\Abrir-Génesis.bat"
-timeout /t 6 /nobreak >nul
+echo.
+echo Abriendo resumen de servicios (lee ComfyUI OK/OFF antes de cerrar)...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\Show-GenesisServicesStatus.ps1"
-timeout /t 4 /nobreak >nul
 endlocal
 exit /b 0

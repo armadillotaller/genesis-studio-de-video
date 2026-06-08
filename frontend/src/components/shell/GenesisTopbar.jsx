@@ -58,6 +58,26 @@ export default function GenesisTopbar({
                         <span style={{ color: engineColor }}>{engineLabel}</span>
                     </button>
                 )}
+                {engineStatus && (
+                    <span
+                        className="lov-topbar__engine"
+                        style={{
+                            borderColor: engineStatus.comfyui_reachable ? "var(--local)" : "var(--err)",
+                            cursor: "default",
+                        }}
+                        data-testid="comfyui-badge"
+                        title={engineStatus.comfyui_url || "http://127.0.0.1:8188"}
+                    >
+                        <span
+                            className="lov-topbar__engine-dot"
+                            style={{ background: engineStatus.comfyui_reachable ? "var(--local)" : "var(--err)" }}
+                        />
+                        <Cpu size={12} />
+                        <span style={{ color: engineStatus.comfyui_reachable ? "var(--local)" : "var(--err)" }}>
+                            ComfyUI {engineStatus.comfyui_reachable ? "OK" : "OFF"}
+                        </span>
+                    </span>
+                )}
 
                 <button
                     type="button"

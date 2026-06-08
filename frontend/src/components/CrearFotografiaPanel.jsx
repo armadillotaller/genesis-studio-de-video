@@ -174,7 +174,19 @@ function FotoParamRow({ label, value }) {
 }
 
 /* ─── Tarjeta de referencia compacta ────────────────────────── */
-function RefCard({ icon: Icon, label, color, images, onAdd, onRemove, maxImages = 10 }) {
+function RefCard({
+    icon: Icon,
+    label,
+    hint = "",
+    color,
+    images,
+    onAdd,
+    onRemove,
+    maxImages = 10,
+    selectable = false,
+    activeIndex = 0,
+    onSelectActive,
+}) {
     const fileRef = useRef();
     const [uploading, setUploading] = useState(false);
 
@@ -216,12 +228,38 @@ function RefCard({ icon: Icon, label, color, images, onAdd, onRemove, maxImages 
                     </span>
                 )}
             </div>
+            {hint && (
+                <p className="cf-foto-refcard__hint" style={{ color: "var(--text-muted)", fontSize: 10, lineHeight: 1.4, margin: "0 0 6px" }}>
+                    {hint}
+                </p>
+            )}
 
             {hasImages && (
                 <div className="cf-foto-refcard__thumbs">
-                    {images.slice(0, 4).map((url, i) => (
-                        <div key={i} className="cf-foto-refcard__thumb-wrap">
-                            <img src={absUrl(url)} alt="" className="cf-foto-refcard__thumb" />
+                    {(selectable ? images : images.slice(0, 4)).map((url, i) => (
+                        <div
+                            key={i}
+                            className="cf-foto-refcard__thumb-wrap"
+                            style={selectable && activeIndex === i
+                                ? { outline: `2px solid ${color}`, outlineOffset: 1, borderRadius: 6 }
+                                : undefined}
+                        >
+                            <button
+                                type="button"
+                                className="cf-foto-refcard__thumb-btn"
+                                onClick={() => selectable && onSelectActive?.(i)}
+                                title={selectable ? `Usar esta imagen al generar (#${i + 1})` : undefined}
+                                style={{
+                                    padding: 0,
+                                    border: "none",
+                                    background: "none",
+                                    cursor: selectable ? "pointer" : "default",
+                                    display: "block",
+                                    width: "100%",
+                                }}
+                            >
+                                <img src={absUrl(url)} alt="" className="cf-foto-refcard__thumb" />
+                            </button>
                             <button
                                 type="button"
                                 className="cf-foto-refcard__rm"
@@ -231,10 +269,15 @@ function RefCard({ icon: Icon, label, color, images, onAdd, onRemove, maxImages 
                             </button>
                         </div>
                     ))}
-                    {images.length > 4 && (
+                    {!selectable && images.length > 4 && (
                         <span className="cf-foto-refcard__overflow">+{images.length - 4}</span>
                     )}
                 </div>
+            )}
+            {selectable && hasImages && (
+                <p className="text-[10px] mt-1" style={{ color: "var(--text-muted)" }}>
+                    Activa: imagen #{activeIndex + 1} de {images.length} · clic en miniatura para cambiar
+                </p>
             )}
 
             {canAdd && (
@@ -486,13 +529,43 @@ function PhotoEnginePanel({ engineStatus }) {
 
 /* ─── Creation mode tabs ───────────────────────────────────── */
 const CREATION_MODES = [
-    { id: "texto",       label: "Desde texto",       Icon: Wand2 },
-    { id: "referencias", label: "Desde referencias",  Icon: ImagePlus },
+    { id: "texto",       label: "Desde texto",        Icon: Wand2 },
+    { id: "referencias", label: "Tú en otra escena",  Icon: ImagePlus },
     { id: "personaje",   label: "Con personaje",      Icon: Users },
 ];
 
+const REF_SLOT_LABELS = {
+    identity: {
+        label: "Tú (cara y cuerpo)",
+        hint: "Tus fotos — la persona que debe salir en el resultado (tu identidad).",
+    },
+    scene: {
+        label: "Escenas a imitar",
+        hint: "Fotos de la otra modelo: poses, encuadre y situación que quieres repetir contigo dentro.",
+    },
+    identityGeneric: {
+        label: "Modelo / Sujeto",
+        hint: "",
+    },
+    sceneGeneric: {
+        label: "Pose / Composición",
+        hint: "",
+    },
+};
+
+const ADULT_LOCAL_SIGNALS = [
+    "adulto", "privado", "explicit", "nude", "nsfw", "desnud", "erót", "erot",
+    "porn", "sexo", "sexual", "vagina", "pene", "polla", "penetr", "xxx", "intim",
+    "genital", "pezon", "topless", "naked", "gangbang",
+];
+
+function detectAdultLocalIntent(text) {
+    const low = (text || "").toLowerCase();
+    return ADULT_LOCAL_SIGNALS.some((s) => low.includes(s));
+}
+
 const VISUAL_PROFILES = [
-    { id: "auto",           label: "Auto",            hint: "Sin refs → cloud · Con refs → ComfyUI" },
+    { id: "auto",           label: "Auto",            hint: "Sin refs → cloud · Con refs → ComfyUI · Adulto → Privado local" },
     { id: "realista",       label: "Realista",        hint: "Juggernaut XL · foto editorial" },
     { id: "rapido",         label: "Rápido",          hint: "Lightning · generación rápida" },
     { id: "retrato",        label: "Retrato",         hint: "RealVis XL · belleza/retrato" },
@@ -502,11 +575,34 @@ const VISUAL_PROFILES = [
 ];
 
 /* ─── Panel principal ───────────────────────────────────────── */
+function predictRefWorkflowName({ subjectRefs, poseRefs, styleRefs }) {
+    const hasSubject = subjectRefs.length > 0;
+    const hasPose = poseRefs.length > 0;
+    const hasStyle = styleRefs.length > 0;
+    if (hasSubject && hasPose && hasStyle) return "flux_image_ref_full.json";
+    if (hasSubject && hasPose) return "flux_image_ref_pose.json";
+    if (hasPose && !hasSubject) return "flux_image_pose.json";
+    if (hasSubject) return "flux_image_ref.json";
+    return "flux_image.json";
+}
+
+function predictRefEngineStack({ subjectRefs, poseRefs }) {
+    const hasSubject = subjectRefs.length > 0;
+    const hasPose = poseRefs.length > 0;
+    if (hasSubject && hasPose) {
+        return "Juggernaut XL v9 · IP-Adapter PLUS (tu identidad) · StyleComposition (escena/pose)";
+    }
+    if (hasSubject) return "Juggernaut XL v9 · IP-Adapter PLUS (tu identidad)";
+    if (hasPose) return "Juggernaut XL v9 · IP-Adapter StyleComposition (escena/pose)";
+    return "Juggernaut XL v9 · IP-Adapter";
+}
+
 export default function CrearFotografiaPanel({
     onSubmit,
     submitting = false,
     engineStatus,
     onError,
+    initialRefsModeNonce = 0,
     initialCharacterId = null,
     initialCharacterNonce = 0,
     initialContinuityNarrative = "",
@@ -552,7 +648,33 @@ export default function CrearFotografiaPanel({
     const [showArtisticStyles, setShowArtisticStyles] = useState(false);
     const [comfyuiReachable, setComfyuiReachable] = useState(false);
     const [lightboxUrl, setLightboxUrl] = useState(null);
+    const [activeSubjectIdx, setActiveSubjectIdx] = useState(0);
+    const [activePoseIdx, setActivePoseIdx] = useState(0);
+    const [privadoPreview, setPrivadoPreview] = useState(null);
     const narrativeRef = useRef(null);
+
+    useEffect(() => {
+        if (!initialRefsModeNonce) return;
+        setCreationMode("referencias");
+        setVisualProfile("referencias");
+        setGenMode("single");
+        setQualityMode("quality");
+        setTimeout(() => {
+            document.getElementById("cf-foto-refs")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 120);
+    }, [initialRefsModeNonce]);
+
+    useEffect(() => {
+        if (activeSubjectIdx >= subjectRefs.length) {
+            setActiveSubjectIdx(Math.max(0, subjectRefs.length - 1));
+        }
+    }, [subjectRefs.length, activeSubjectIdx]);
+
+    useEffect(() => {
+        if (activePoseIdx >= poseRefs.length) {
+            setActivePoseIdx(Math.max(0, poseRefs.length - 1));
+        }
+    }, [poseRefs.length, activePoseIdx]);
 
     useEffect(() => {
         try {
@@ -573,21 +695,32 @@ export default function CrearFotografiaPanel({
     }, []);
 
     useEffect(() => {
-        const base = (engineStatus?.comfyui_url || "http://127.0.0.1:8188").replace(/\/$/, "");
+        if (engineStatus?.comfyui_reachable === true) {
+            setComfyuiReachable(true);
+            return undefined;
+        }
+        if (engineStatus?.comfyui_reachable === false) {
+            setComfyuiReachable(false);
+            return undefined;
+        }
+
         let cancelled = false;
-        (async () => {
+        async function pingComfyViaApi() {
             try {
-                const ctrl = new AbortController();
-                const timer = setTimeout(() => ctrl.abort(), 3000);
-                const r = await fetch(`${base}/system_stats`, { signal: ctrl.signal });
-                clearTimeout(timer);
-                if (!cancelled) setComfyuiReachable(r.ok);
+                const r = await api.get("/engine/status");
+                if (!cancelled) setComfyuiReachable(r.data?.comfyui_reachable === true);
             } catch {
                 if (!cancelled) setComfyuiReachable(false);
             }
-        })();
-        return () => { cancelled = true; };
-    }, [engineStatus?.comfyui_url]);
+        }
+
+        pingComfyViaApi();
+        const interval = setInterval(pingComfyViaApi, 12000);
+        return () => {
+            cancelled = true;
+            clearInterval(interval);
+        };
+    }, [engineStatus?.comfyui_reachable, engineStatus?.comfyui_url]);
 
     // Prefill desde personaje (viene de App.js via botón "Generar con este personaje")
     useEffect(() => {
@@ -637,37 +770,52 @@ export default function CrearFotografiaPanel({
         return (idx) => setter(prev => prev.filter((_, i) => i !== idx));
     }
 
+    const totalRefs = subjectRefs.length + poseRefs.length + locationRefs.length + styleRefs.length;
+
+    function resolveProfileForSubmit(profile = visualProfile) {
+        return profile === "referencias" && totalRefs === 0 ? "auto" : profile;
+    }
+
     function validateVisualProfile() {
         const effectiveLora = loraName || characterProfile?.lora_filename || "";
+        const profileToSend = resolveProfileForSubmit();
         if (visualProfile === "referencias" && totalRefs === 0) {
-            onError?.("El perfil Referencias requiere al menos una imagen de referencia.");
-            return false;
+            setVisualProfile("auto");
         }
-        if (visualProfile === "personaje_lora" && !effectiveLora) {
+        if (profileToSend === "personaje_lora" && !effectiveLora) {
             onError?.("El perfil Personaje/LoRA requiere seleccionar un LoRA o personaje con LoRA.");
-            return false;
+            return null;
         }
-        if (visualProfile === "personaje_lora" && !comfyuiReachable) {
+        if (profileToSend === "personaje_lora" && !comfyuiReachable) {
             onError?.("Personaje/LoRA requiere ComfyUI local. No se envía a cloud.");
-            return false;
+            return null;
         }
-        if (visualProfile === "privado_local" && !comfyuiReachable) {
+        const needsPrivado = profileToSend === "privado_local"
+            || (profileToSend === "auto" && detectAdultLocalIntent(narrative))
+            || (profileToSend === "referencias" && detectAdultLocalIntent(narrative));
+        if (needsPrivado && !comfyuiReachable) {
+            onError?.(
+                "Privado local requiere ComfyUI activo. Abre Génesis desde Abrir-Génesis.bat "
+                + "y espera «ComfyUI OK» (ventana ComfyUI · Génesis). Nunca se envía a cloud."
+            );
+            return null;
+        }
+        if (profileToSend === "privado_local" && !comfyuiReachable) {
             onError?.("Privado local nunca se envía a cloud. Arranca ComfyUI desde el launcher de Génesis.");
-            return false;
+            return null;
         }
-        if (visualProfile === "referencias" && !comfyuiReachable) {
-            onError?.("Las referencias visuales requieren ComfyUI local activo.");
-            return false;
+        const comfyOffMsg =
+            "ComfyUI no responde en :8188. Cierra todo y vuelve a abrir Abrir-Génesis.bat "
+            + "(debe salir «ComfyUI OK»). Espera 1–2 min si la GPU está cargando.";
+        if (profileToSend === "referencias" && !comfyuiReachable) {
+            onError?.(comfyOffMsg);
+            return null;
         }
-        if (
-            visualProfile === "auto"
-            && totalRefs > 0
-            && !comfyuiReachable
-        ) {
-            onError?.("Las referencias visuales requieren ComfyUI local activo.");
-            return false;
+        if (profileToSend === "auto" && totalRefs > 0 && !comfyuiReachable) {
+            onError?.(comfyOffMsg);
+            return null;
         }
-        return true;
+        return profileToSend;
     }
 
     function handleGenerate() {
@@ -679,7 +827,8 @@ export default function CrearFotografiaPanel({
             onError?.("Selecciona un personaje primero.");
             return;
         }
-        if (!validateVisualProfile()) return;
+        const profileToSend = validateVisualProfile();
+        if (!profileToSend) return;
         setResultImages([]);
         setUpscaleResult(null);
 
@@ -724,7 +873,9 @@ export default function CrearFotografiaPanel({
             lora_strength: loraStrength,
             flux_mode: "hf_api",
             composition_hint: compositionHint || "",
-            visual_profile: visualProfile,
+            visual_profile: profileToSend,
+            subject_ref_index: activeSubjectIdx,
+            pose_ref_index: activePoseIdx,
         };
         onSubmit?.(payload, (urls) => {
             if (urls && urls.length) setResultImages(urls);
@@ -760,9 +911,43 @@ export default function CrearFotografiaPanel({
         }
     }
 
-    const totalRefs = subjectRefs.length + poseRefs.length + locationRefs.length + styleRefs.length;
-
     const activeVisualProfile = VISUAL_PROFILES.find(p => p.id === visualProfile) || VISUAL_PROFILES[0];
+    const autoPromotePrivado =
+        visualProfile !== "privado_local"
+        && detectAdultLocalIntent(narrative);
+    const isPrivadoActive = visualProfile === "privado_local" || autoPromotePrivado;
+    const isIdentitySwapMode =
+        creationMode === "referencias" || visualProfile === "referencias";
+    const subjectSlot = isIdentitySwapMode ? REF_SLOT_LABELS.identity : REF_SLOT_LABELS.identityGeneric;
+    const poseSlot = isIdentitySwapMode ? REF_SLOT_LABELS.scene : REF_SLOT_LABELS.sceneGeneric;
+    const usesRefEngine = isIdentitySwapMode || totalRefs > 0;
+
+    useEffect(() => {
+        if (!usesRefEngine) return;
+        if (qualityMode === "fast") setQualityMode("quality");
+    }, [usesRefEngine, qualityMode]);
+
+    useEffect(() => {
+        if (!isPrivadoActive) {
+            setPrivadoPreview(null);
+            return undefined;
+        }
+        const timer = setTimeout(() => {
+            api.get("/engine/privado-local-preview", {
+                params: {
+                    has_subject: subjectRefs.length > 0,
+                    has_pose: poseRefs.length > 0 || locationRefs.length > 0,
+                    lora_name: loraName || "",
+                    checkpoint: checkpoint || "",
+                    prompt: narrative || "",
+                },
+            }).then((r) => setPrivadoPreview(r.data)).catch(() => setPrivadoPreview(null));
+        }, 350);
+        return () => clearTimeout(timer);
+    }, [
+        isPrivadoActive, subjectRefs.length, poseRefs.length, locationRefs.length,
+        loraName, checkpoint, narrative,
+    ]);
 
     function referenceStatusNote() {
         if (visualProfile === "privado_local") {
@@ -776,8 +961,11 @@ export default function CrearFotografiaPanel({
                 : "Personaje/LoRA requiere ComfyUI activo.";
         }
         if (visualProfile === "referencias") {
+            if (totalRefs === 0) {
+                return "Sin imágenes: al generar se usará Auto (solo prompt). Sube refs o elige otro perfil.";
+            }
             return comfyuiReachable
-                ? "Perfil Referencias · ComfyUI/IP-Adapter obligatorio."
+                ? "Motor: Juggernaut XL v9 + IP-Adapter (identidad + escena). No usa Lightning."
                 : "Perfil Referencias requiere ComfyUI activo.";
         }
         if (!comfyuiReachable) {
@@ -802,7 +990,7 @@ export default function CrearFotografiaPanel({
 
     const checkpointLabel = checkpoint
         ? checkpoint.replace(/\.safetensors$/i, "").slice(0, 28)
-        : qualityMode === "fast" ? "DreamShaper Lightning" : "Juggernaut XL v9";
+        : usesRefEngine ? "Juggernaut XL v9" : qualityMode === "fast" ? "DreamShaper Lightning" : "Juggernaut XL v9";
     const loraLabel = loraName ? loraName.replace(/\.safetensors$/i, "").slice(0, 22) : "Sin LoRA";
 
     const activeCompositionLabel = COMPOSITION_OPTIONS.find(o => o.id === compositionHint)?.label || "Libre";
@@ -854,6 +1042,7 @@ export default function CrearFotografiaPanel({
                         data-active={creationMode === id || undefined}
                         onClick={() => {
                             setCreationMode(id);
+                            if (id === "texto") setVisualProfile("auto");
                             if (id === "referencias") setVisualProfile("referencias");
                             if (id === "personaje") setVisualProfile("personaje_lora");
                         }}
@@ -893,6 +1082,53 @@ export default function CrearFotografiaPanel({
                 <p className="text-[11px] mb-1" style={{ color: "var(--text-muted)" }}>
                     {activeVisualProfile.hint}
                 </p>
+            )}
+
+            {isPrivadoActive && (
+                <div
+                    className="rounded-lg px-3 py-2 text-[11px] mb-2 space-y-1"
+                    style={{
+                        background: "color-mix(in srgb, var(--err) 8%, var(--surface-2))",
+                        border: "1px solid color-mix(in srgb, var(--err) 22%, var(--border))",
+                        color: "var(--text-muted)",
+                    }}
+                >
+                    <div className="font-semibold" style={{ color: "var(--err)" }}>
+                        Privado local · Nunca se envía a cloud
+                        {autoPromotePrivado && visualProfile !== "privado_local" && (
+                            <span className="font-normal opacity-80"> · detectado automáticamente</span>
+                        )}
+                    </div>
+                    <div>Motor: <span style={{ color: "var(--text)" }}>ComfyUI local</span></div>
+                    <div>
+                        ComfyUI:{" "}
+                        <span style={{ color: comfyuiReachable ? "var(--local)" : "var(--err)" }}>
+                            {comfyuiReachable ? "OK · :8188" : "OFF — abre Abrir-Génesis.bat"}
+                        </span>
+                    </div>
+                    {privadoPreview ? (
+                        <>
+                            <div>
+                                Modelo:{" "}
+                                <span style={{ color: "var(--text)" }}>
+                                    {(privadoPreview.checkpoint || privadoPreview.checkpoint_hint || "SDXL local")
+                                        .toString().replace(/\.safetensors$/i, "")}
+                                </span>
+                            </div>
+                            <div>LoRA: <span style={{ color: "var(--text)" }}>{privadoPreview.lora_note || "ninguna segura"}</span></div>
+                            {privadoPreview.warning && (
+                                <div className="opacity-90">{privadoPreview.warning}</div>
+                            )}
+                        </>
+                    ) : (
+                        <div>Calculando modelo local compatible…</div>
+                    )}
+                    {!comfyuiReachable && (
+                        <div style={{ color: "var(--err)" }}>
+                            Generación bloqueada hasta que ComfyUI responda.
+                        </div>
+                    )}
+                </div>
             )}
 
             <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -986,11 +1222,72 @@ export default function CrearFotografiaPanel({
 
             {/* Referencias compartidas: Imagen única + Batch Series */}
             <div className="cf-foto-surface" id="cf-foto-refs">
+                {(creationMode === "referencias" || visualProfile === "referencias") && (
+                    <div
+                        className="rounded-lg px-3 py-2 text-[11px] mb-3"
+                        style={{
+                            background: "color-mix(in srgb, var(--accent) 10%, var(--surface-2))",
+                            color: "var(--text-muted)",
+                            border: "1px solid color-mix(in srgb, var(--accent) 25%, var(--border))",
+                        }}
+                    >
+                        <strong style={{ color: "var(--accent)" }}>Tú en la escena de otra modelo</strong>
+                        <div className="mt-1.5 space-y-1">
+                            <div>
+                                <strong>1 · Tú (cara y cuerpo)</strong> — tus fotos: la IA debe sacar <em>tu</em> identidad.
+                            </div>
+                            <div>
+                                <strong>2 · Escenas a imitar</strong> — fotos de la otra persona (poses, encuadre, situación, con quien esté en la escena).
+                                El resultado te coloca <em>a ti</em> en ese lugar, en esa postura.
+                            </div>
+                            <div>
+                                Varias escenas → cambia a <strong>Batch Series · Álbum de escenas</strong> (una imagen por escena).
+                                Para probar: empieza con <strong>Imagen única</strong> + 1 foto tuya + 1 escena.
+                            </div>
+                            {subjectRefs.length > 0 && poseRefs.length > 0 && (
+                                <div
+                                    className="mt-2 rounded-md px-2.5 py-2 text-[10px]"
+                                    style={{
+                                        background: "color-mix(in srgb, var(--proc) 10%, var(--surface-2))",
+                                        border: "1px solid color-mix(in srgb, var(--proc) 25%, var(--border))",
+                                    }}
+                                >
+                                    <strong style={{ color: "var(--text)" }}>¿La IA «ve» la otra foto?</strong>
+                                    <div className="mt-1 space-y-0.5" style={{ color: "var(--text-muted)" }}>
+                                        <div>· <strong>Sí, la sube a ComfyUI</strong> — no es solo texto.</div>
+                                        <div>· <strong>Tú:</strong> usa {genMode === "single" && subjectRefs.length > 1 ? `la foto ${activeSubjectIdx + 1} (la que tengas seleccionada)` : "tu foto"} para sacar tu cara/cuerpo.</div>
+                                        <div>· <strong>Escena:</strong> usa {genMode === "single" && poseRefs.length > 1 ? `la escena ${activePoseIdx + 1}` : "la escena de referencia"} para copiar postura y encuadre.</div>
+                                        <div>· <strong>No lee la escena como tú</strong> — no entiende «quién hace qué»; imita composición visual + lo que pones en el prompt.</div>
+                                        <div>· Escenas muy explícitas o con varias personas: resultado limitado sin LoRA entrenada o modelos adulto/local.</div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                        {subjectRefs.length > 0 && poseRefs.length > 0 && (
+                            <div
+                                className="mt-2 rounded-md px-2.5 py-2 font-mono text-[10px]"
+                                style={{
+                                    background: "color-mix(in srgb, var(--local) 12%, var(--surface-2))",
+                                    border: "1px solid color-mix(in srgb, var(--local) 30%, var(--border))",
+                                    color: "var(--text-muted)",
+                                }}
+                            >
+                                <div className="font-sans font-semibold text-[11px] mb-1" style={{ color: "var(--local)" }}>
+                                    Motor automático para imitación
+                                </div>
+                                <div>Checkpoint: <span style={{ color: "var(--text)" }}>Juggernaut-XL v9</span> (fotorrealismo; no DreamShaper Lightning)</div>
+                                <div>Workflow: <span style={{ color: "var(--text)" }}>{predictRefWorkflowName({ subjectRefs, poseRefs, styleRefs })}</span></div>
+                                <div>Stack: <span style={{ color: "var(--text)" }}>{predictRefEngineStack({ subjectRefs, poseRefs })}</span></div>
+                                <div className="font-sans mt-1 opacity-80">En la ventana de ComfyUI verás ese checkpoint en «Cargar punto de control».</div>
+                            </div>
+                        )}
+                    </div>
+                )}
                 <div className="cf-foto-surface__head">
                     <div className="cf-foto-eyebrow">
                         {genMode === "batch"
-                            ? "Referencias de la serie"
-                            : (creationMode === "personaje" ? "Referencias opcionales" : "Referencias visuales")}
+                            ? (isIdentitySwapMode ? "Tú + escenas de la serie" : "Referencias de la serie")
+                            : (creationMode === "personaje" ? "Referencias opcionales" : (isIdentitySwapMode ? "Tú + escenas a imitar" : "Referencias visuales"))}
                     </div>
                     {totalRefs > 0 && (
                         <button
@@ -1013,20 +1310,28 @@ export default function CrearFotografiaPanel({
                 {creationMode !== "personaje" && (
                     <RefCard
                         icon={User}
-                        label="Modelo / Sujeto"
+                        label={subjectSlot.label}
+                        hint={subjectSlot.hint}
                         color="#8b5cf6"
                         images={subjectRefs}
                         onAdd={addRef(setSubjectRefs)}
                         onRemove={removeRef(setSubjectRefs)}
+                        selectable={genMode === "single" && subjectRefs.length > 1}
+                        activeIndex={activeSubjectIdx}
+                        onSelectActive={setActiveSubjectIdx}
                     />
                 )}
                 <RefCard
                     icon={Sparkles}
-                    label="Pose / Composición"
+                    label={poseSlot.label}
+                    hint={poseSlot.hint}
                     color="#f59e0b"
                     images={poseRefs}
                     onAdd={addRef(setPoseRefs)}
                     onRemove={removeRef(setPoseRefs)}
+                    selectable={genMode === "single" && poseRefs.length > 1}
+                    activeIndex={activePoseIdx}
+                    onSelectActive={setActivePoseIdx}
                 />
                 <RefCard
                     icon={MapPin}
@@ -1068,6 +1373,7 @@ export default function CrearFotografiaPanel({
             {/* ── MODO BATCH SERIES ── */}
             {genMode === "batch" && (
                 <BatchSeriesPanel
+                    defaultPoseGallery={poseRefs.length >= 2}
                     subjectRefs={subjectRefs}
                     poseRefs={poseRefs}
                     locationRefs={locationRefs}
@@ -1504,8 +1810,11 @@ export default function CrearFotografiaPanel({
                         {/* Diagnóstico */}
                         <div className="rounded-lg p-2 text-[10px] font-mono space-y-0.5" style={{ background: "var(--surface-3)", color: "var(--text-muted)" }}>
                             <div className="font-semibold text-[9px] uppercase tracking-wider mb-1 opacity-60">Diagnóstico pipeline</div>
-                            <div>Workflow: <span style={{ color: "var(--text)" }}>flux_image{subjectRefs.length > 0 ? "_ref" : ""}{poseRefs.length > 0 ? "_pose" : ""}{styleRefs.length > 0 && subjectRefs.length > 0 && poseRefs.length > 0 ? "_full" : ""}.json</span></div>
-                            <div>Checkpoint: <span style={{ color: "var(--text)" }}>{checkpoint ? checkpoint.replace(/\.safetensors$/i,"") : qualityMode === "fast" ? "DreamShaperXL Lightning (auto)" : "Juggernaut-XL v9 (auto)"}</span></div>
+                            <div>Workflow: <span style={{ color: "var(--text)" }}>{predictRefWorkflowName({ subjectRefs, poseRefs, styleRefs })}</span></div>
+                            <div>Checkpoint: <span style={{ color: "var(--text)" }}>{checkpoint ? checkpoint.replace(/\.safetensors$/i,"") : usesRefEngine ? "Juggernaut-XL v9 (refs)" : qualityMode === "fast" ? "DreamShaperXL Lightning (auto)" : "Juggernaut-XL v9 (auto)"}</span></div>
+                            {usesRefEngine && (
+                                <div>Stack: <span style={{ color: "var(--text)" }}>{predictRefEngineStack({ subjectRefs, poseRefs })}</span></div>
+                            )}
                             <div>Modo: <span style={{ color: qualityMode === "fast" ? "#facc15" : qualityMode === "ultra" ? "#a78bfa" : "#4ade80" }}>{qualityMode === "fast" ? "Rápido · 8 steps · CFG 3.0" : qualityMode === "ultra" ? "Ultra · 45 steps · CFG 7.0" : "Calidad · 28 steps · CFG 6.5"}</span></div>
                             <div>Sampler: <span style={{ color: "var(--text)" }}>{qualityMode === "fast" ? "dpmpp_sde / karras" : qualityMode === "ultra" ? "dpmpp_2m_sde / karras" : "dpmpp_2m / karras"}</span></div>
                             <div>LoRA: <span style={{ color: loraName ? "var(--local)" : "var(--text-muted)" }}>{loraName ? loraName.replace(/\.safetensors$/i,"") : "Sin LoRA"}</span>{loraName ? <span> · fuerza {loraStrength.toFixed(2)}</span> : ""}</div>

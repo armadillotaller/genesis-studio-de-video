@@ -47,9 +47,11 @@ else {
         exit 1
     }
     $comfyDir = Split-Path -Parent $ComfyBat
-    Write-Host 'ComfyUI: arrancando en ventana separada...'
+    Write-Host 'ComfyUI: arrancando en ventana separada (titulo: ComfyUI · Genesis)...'
     Write-Host 'Bat:' $ComfyBat
-    Start-Process -FilePath $ComfyBat -WorkingDirectory $comfyDir -WindowStyle Normal | Out-Null
+    Write-Host 'URL:' $base
+    $launchCmd = "title ComfyUI · Genesis && call `"$ComfyBat`""
+    Start-Process -FilePath "cmd.exe" -ArgumentList @("/k", $launchCmd) -WorkingDirectory $comfyDir -WindowStyle Normal | Out-Null
     $started = $true
     Start-Sleep -Seconds 5
 }
