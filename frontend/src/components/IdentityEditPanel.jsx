@@ -508,8 +508,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                 <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2, color: "var(--warn, #c9a227)" }} />
                 <span>
                     <strong style={{ color: "var(--text)" }}>Modo experimental local.</strong>{" "}
-                    Puede funcionar con rostros claros y escenas simples, pero no garantiza sustitución perfecta
-                    ni consistencia de personaje en varias escenas.
+                    Cambio de rostro simple disponible. Consistencia de personaje multi-escena pendiente de workflow dedicado.
                 </span>
             </div>
 

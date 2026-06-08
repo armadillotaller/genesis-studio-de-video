@@ -1,8 +1,17 @@
 # Estado del módulo de identidad — GAUNTLET 2026-06-08
 
-**Decisión:** **B — IDENTIDAD EXPERIMENTAL · APARCADA**
+**Estado actual:** **IDENTIDAD EN DESARROLLO · MOTOR ACTUAL INSUFICIENTE**
 
-No usar como base de producción para personaje/comic multi-escena todavía.
+El módulo sigue activo. La línea de trabajo continúa. Lo validado es que el motor actual no alcanza para personaje consistente multi-escena.
+
+## Motores actuales — límite detectado
+
+| Motor / workflow | Uso actual | Veredicto gauntlet |
+|------------------|------------|-------------------|
+| `identity_face_auto.json` + `IPAdapterFaceID` | Cambio de rostro en **una** imagen | **Suficiente** en condiciones controladas (F1 PASS) |
+| `flux_image_ref.json` + IP-Adapter PLUS | Personaje en varias escenas | **Insuficiente** para consistencia (F2 FAIL: 1/4) |
+
+**Conclusión técnica:** no abandonar identidad; **cambiar de estrategia** para multi-escena.
 
 ## Qué está implementado
 
@@ -39,15 +48,15 @@ No usar como base de producción para personaje/comic multi-escena todavía.
 
 **Criterio:** ≥ 3/4 reconocibles → **1/4** → **FAIL**
 
-**Conclusión:** IP-Adapter PLUS genérico (`flux_image_ref.json`) **no mantiene identidad de personaje** de forma usable en varias escenas simples.
+**Conclusión:** IP-Adapter PLUS genérico (`flux_image_ref.json`) **no mantiene identidad de personaje** de forma usable en varias escenas simples. Pendiente workflow dedicado.
 
-## Qué funciona hoy (uso honesto)
+## Qué funciona hoy (estado experimental)
 
 - **Cambiar rostro automático** en foto base + referencia de rostro, escena simple, ComfyUI ON.
 - **Edición manual** con máscara para retoques puntuales.
 - **Crear Fotografía** texto→imagen (MVP validado aparte).
 
-## Qué no funciona / no garantizar
+## Qué el motor actual no cubre
 
 - Personaje tipo comic («Prudencio») **consistente en 3–4 escenas** con referencia única.
 - Sustitución perfecta de identidad en todos los casos reales.
@@ -60,15 +69,18 @@ No usar como base de producción para personaje/comic multi-escena todavía.
 - `test_identity_edit_ab.py` — PASS (manual + torso 422 esperado)
 - `gauntlet_identity_final.py` — F1 PASS · F2 FAIL
 
-## Futuro (si se retoma)
+## IDENTITY-NEXT — Siguiente fase: identidad consistente
 
-Evaluar, sin prometer fecha:
+Prioridad local only (sin cloud). Evaluar e integrar cuando esté disponible en ComfyUI:
 
-- ReActor / FaceDetailer
-- InstantID avanzado
-- Workflow dedicado de personaje (no `flux_image_ref.json` genérico)
-- LoRA de personaje entrenada + pipeline comic
+- **ReActor** local — face swap / face restore en pipeline dedicado
+- **FaceDetailer** / **Segment Anything** — máscara y refinado facial
+- **InstantID avanzado** — alternativa o complemento a FaceID PLUS V2
+- **Workflow personaje multi-escena** — no reutilizar `flux_image_ref.json` como si fuera comic/personaje
+- **LoRA dedicada de personaje** — si procede tras dataset mínimo
+- **Control de consistencia multi-escena** — métricas + umbral antes de marcar PASS
 
-## Referencia de commit FaceID
+## Referencia de commits
 
-`bd7b354` — feat(photo): add automatic FaceID identity edit mode
+- `bd7b354` — feat(photo): add automatic FaceID identity edit mode
+- `18ea0a0` — docs(photo): mark identity tools as experimental (supersedido por este doc)
