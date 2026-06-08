@@ -16,6 +16,7 @@ const VIEW_MAP = {
     img_gen:          { screen: "img_gen",   label: "Generar imagen",           outputTarget: "prompt",     chips: ["Prompt", "LoRA", "Ratio"] },
     foto:             { screen: "foto",      label: "Crear Fotografía",         outputTarget: "prompt",     chips: ["Prompt", "LoRA", "LUT"] },
     sculptor:         { screen: "sculptor",  label: "Escultor",                 outputTarget: "prompt",     chips: ["Máscara", "Inpaint", "LoRA"] },
+    identity_edit:    { screen: "identity_edit", label: "Cambiar rostro/cuerpo", outputTarget: "prompt", chips: ["Inpaint", "Identidad", "Local"] },
     characters:       { screen: "characters", label: "Personajes",               outputTarget: "brief",      chips: ["Personaje", "LoRA", "Referencia"] },
     char_lib:         { screen: "char_lib",  label: "Biblioteca personajes",    outputTarget: "brief",      chips: ["Personaje", "Pack", "LoRA"] },
     char_create:      { screen: "char_create", label: "Crear personaje",        outputTarget: "brief",      chips: ["Nombre", "Rasgos", "LoRA"] },

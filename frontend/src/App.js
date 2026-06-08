@@ -7,6 +7,7 @@ import { Img2VidPanel, Text2VidPanel, ExtendPanel } from "./components/Panels";
 import CameraAnglePanel from "./components/CameraAnglePanel";
 import PersonalizadorPanel from "./components/PersonalizadorPanel";
 import SculptorPanel from "./components/SculptorPanel";
+import IdentityEditPanel from "./components/IdentityEditPanel";
 import Gallery from "./components/Gallery";
 import ImageLabPanel from "./components/ImageLabPanel";
 import CrearFotografiaPanel from "./components/CrearFotografiaPanel";
@@ -1108,6 +1109,15 @@ export default function App() {
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
                                 <SculptorPanel onError={setApiError} engineStatus={engineStatus} />
+                            </section>
+                        )}
+
+                        {view === "identity_edit" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-identity-edit">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <IdentityEditPanel onError={setApiError} engineStatus={engineStatus} />
                             </section>
                         )}
 

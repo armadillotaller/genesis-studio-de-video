@@ -245,6 +245,25 @@ class SculptorRequest(BaseModel):
     loras: list[dict] = Field(default_factory=list)
 
 
+class IdentityEditRequest(BaseModel):
+    """Edición controlada: imagen base + máscara + referencia propia/consentida. LOCAL ONLY."""
+    image_url: str
+    mask_dataurl: str = ""
+    subject_ref_url: str = ""
+    body_ref_url: str = ""
+    mask_mode: str = Field("face", pattern="^(face|face_hair|torso|full_body)$")
+    identity_strength: float = Field(0.85, ge=0.1, le=1.5)
+    composition_strength: float = Field(0.25, ge=0.0, le=1.0)
+    denoise_strength: float | None = Field(None, ge=0.0, le=1.0)
+    prompt: str = ""
+    negative_prompt: str = "low quality, blurry, distorted, watermark, different person, wrong face"
+    preserve_pose: bool = True
+    preserve_lighting: bool = True
+    preserve_framing: bool = True
+    lora_name: str = ""
+    checkpoint: str = ""
+
+
 class KohyaLaunchBody(BaseModel):
     train_data_subpath: str = "entrenamiento"
     output_name: str = "genesis_lora"
@@ -676,6 +695,8 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
         print("[I2V] run_generation start", job_id, "engine=", engines.config.mode, flush=True)
     if job_type == "sculptor":
         print("[SCULPTOR] run_generation start", job_id, "engine=", engines.config.mode, flush=True)
+    if job_type == "identity_edit":
+        print("[IDENTITY_EDIT] run_generation start", job_id, "engine=", engines.config.mode, flush=True)
     try:
         await _update_job(job_id, status="running", stage="starting", message="Iniciando", progress=2)
         if job_type == "flux_image":
@@ -685,8 +706,16 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             # Rama ComfyUI local — ruta directa a engines.generate para usar workflows.
             # _force_comfyui=True cuando hay refs visuales: el routing lo decidió generate_photo,
             # no el usuario (independiente del ENGINE_MODE global).
-            # Privado local / adulto: NUNCA cloud ni fallback HF
-            if params.get("_local_only") or (params.get("visual_profile") or "").strip().lower() == "privado_local":
+            # Privado local / refs / adulto: NUNCA cloud ni fallback HF
+            _photo_meta = params.get("_photo_meta") or {}
+            _must_stay_local = (
+                params.get("_local_only")
+                or (params.get("visual_profile") or "").strip().lower() == "privado_local"
+                or _photo_meta.get("auto_promoted_privado_local")
+                or _photo_meta.get("local_refs_mode")
+                or _has_visual_refs_in_params(params)
+            )
+            if _must_stay_local:
                 if not await _comfyui_is_reachable():
                     raise RuntimeError(
                         "Privado local requiere ComfyUI activo. Abre Génesis desde Abrir-Génesis.bat "
@@ -793,7 +822,7 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                 )
                 return
         pub_image = ""
-        if raw_image or job_type in {"upscale", "sculptor"}:
+        if raw_image or job_type in {"upscale", "sculptor", "identity_edit"}:
             img_src = raw_image or (raw_video if job_type == "upscale" else "")
             if img_src:
                 try:
@@ -819,13 +848,14 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             if meta.get("extend_method"):
                 merged_params["extend_method"] = meta["extend_method"]
             done["params"] = merged_params
-        if job_type == "sculptor" and not (done.get("video_url") or "").strip():
+        if job_type in {"sculptor", "identity_edit"} and not (done.get("image_url") or done.get("video_url") or "").strip():
+            label = "Edición de identidad" if job_type == "identity_edit" else "Escultor"
             await _update_job(
                 job_id,
                 status="failed",
                 stage="error",
-                message="Escultor: el motor no devolvió imagen ni vídeo (revisa ComfyUI, máscara y workflow).",
-                error="empty_sculptor_output",
+                message=f"{label}: el motor no devolvió imagen (revisa ComfyUI, máscara y workflow).",
+                error=f"empty_{job_type}_output",
                 progress=100,
             )
             return
@@ -853,6 +883,15 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                 (done.get("video_url") or "")[:120],
                 flush=True,
             )
+        if job_type == "identity_edit":
+            print(
+                "[IDENTITY_EDIT] result summary",
+                job_id,
+                "status=completed",
+                "image_url=",
+                (done.get("image_url") or "")[:120],
+                flush=True,
+            )
         await _update_job(job_id, **done)
     except Exception as e:
         logger.exception("Job %s failed", job_id)
@@ -860,6 +899,8 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             print("[I2V] result exception job=", job_id, "err=", str(e)[:300], flush=True)
         if job_type == "sculptor":
             print("[SCULPTOR] result exception", job_id, str(e)[:400], flush=True)
+        if job_type == "identity_edit":
+            print("[IDENTITY_EDIT] result exception", job_id, str(e)[:400], flush=True)
         await _update_job(job_id, status="failed", stage="error", message=str(e), error=str(e))
 
 
@@ -924,6 +965,10 @@ async def privado_local_preview(
     lora_name: str = "",
     checkpoint: str = "",
     prompt: str = "",
+    subject_strength: float = 0.92,
+    pose_strength: float = 0.88,
+    subject_ref_index: int = 0,
+    pose_ref_index: int = 0,
 ):
     """Resumen del motor/modelo que usaría privado_local (sin generar)."""
     import privado_local_routing
@@ -949,6 +994,15 @@ async def privado_local_preview(
         "comfyui_url": (engines.config.comfyui_url or "http://127.0.0.1:8188").strip(),
         "auto_would_promote_privado": promoted,
         "cloud_allowed": False,
+        "subject_strength": subject_strength,
+        "pose_strength": pose_strength,
+        "subject_ref_index": subject_ref_index,
+        "pose_ref_index": pose_ref_index,
+        "multi_person_limitation": (
+            "IP-Adapter StyleComposition copia encuadre/postura visual, no acciones "
+            "multi-persona complejas. Escenas explícitas con varias personas requieren "
+            "workflow especializado (ControlNet pose + inpaint) — pendiente en Génesis."
+        ),
     }
 
 
@@ -3151,7 +3205,14 @@ async def _fetch_comfyui_model_names() -> tuple[list[str], list[str]]:
 def _cloud_error_allows_local_fallback(exc: Exception, params: dict | None = None) -> bool:
     """True cuando el fallo cloud de foto permite intentar ComfyUI local."""
     if params:
-        if params.get("_local_only") or (params.get("visual_profile") or "").strip().lower() == "privado_local":
+        meta = params.get("_photo_meta") or {}
+        if (
+            params.get("_local_only")
+            or (params.get("visual_profile") or "").strip().lower() == "privado_local"
+            or meta.get("auto_promoted_privado_local")
+            or meta.get("local_refs_mode")
+            or _has_visual_refs_in_params(params)
+        ):
             return False
         from adult_local_detection import detect_adult_local_intent
 
@@ -3203,6 +3264,13 @@ async def _finalize_flux_comfy_job(
             pub = raw_url
     final_url = pub or raw_url
     msg = fallback_note or "Listo"
+    photo_meta = params.get("_photo_meta") or {}
+    warn = (photo_meta.get("privado_local_warning") or "").strip()
+    if not warn:
+        summary = photo_meta.get("pipeline_summary") or {}
+        warn = (summary.get("warning") or "").strip()
+    if warn and "AVISO" not in msg:
+        msg = f"{msg} · AVISO: {warn}"
     done: dict = {
         "status": "completed",
         "stage": "complete",
@@ -3232,6 +3300,14 @@ async def _require_comfyui(error_code: str, message: str) -> None:
         )
 
 
+def _clean_generation_prompt(text: str) -> str:
+    """Quita placeholders [entre corchetes] que confunden al modelo."""
+    import re
+
+    t = re.sub(r"\[[^\]]*\]", " ", text or "")
+    return re.sub(r"\s+", " ", t).strip()
+
+
 def _apply_ref_engine_hints(params: dict, *, has_subject: bool, has_pose: bool) -> None:
     """Motor recomendado para imitación identidad + escena (IP-Adapter)."""
     meta = params.setdefault("_photo_meta", {})
@@ -3259,7 +3335,14 @@ def _apply_ref_engine_hints(params: dict, *, has_subject: bool, has_pose: bool) 
     meta["workflow_template"] = wf
 
 
-async def _route_privado_local_profile(
+def _has_visual_refs_in_params(params: dict) -> bool:
+    refs = params.get("_photo_refs") or {}
+    return bool(
+        refs.get("subject") or refs.get("pose") or refs.get("location") or refs.get("style")
+    )
+
+
+async def _apply_local_model_selection(
     params: dict,
     *,
     subject_refs: list,
@@ -3267,20 +3350,18 @@ async def _route_privado_local_profile(
     location_refs: list,
     lora_name: str,
 ) -> None:
-    """Enruta privado_local: ComfyUI obligatorio, modelo local, nunca cloud."""
+    """ComfyUI + modelo local compatible. Nunca cloud. Avisa si no hay checkpoint adulto."""
+    import privado_local_routing
+
     await _require_comfyui(
-        "privado_local_requires_comfyui",
-        "Privado local nunca se envía a cloud. Arranca ComfyUI desde Abrir-Génesis.bat "
-        "y espera «ComfyUI OK» (ventana ComfyUI · Génesis).",
+        "local_refs_requires_comfyui",
+        "Referencias y contenido privado requieren ComfyUI activo. "
+        "Abre Abrir-Génesis.bat y espera «ComfyUI OK» (ventana ComfyUI · Génesis).",
     )
     params["_force_comfyui"] = True
     params["_local_only"] = True
-    params["visual_profile"] = "privado_local"
     meta = params.setdefault("_photo_meta", {})
-    meta["visual_profile"] = "privado_local"
     meta["cloud_allowed"] = False
-
-    import privado_local_routing
 
     ckpts, loras = await _fetch_comfyui_model_names()
     has_subject = bool(subject_refs)
@@ -3301,10 +3382,10 @@ async def _route_privado_local_profile(
         raise HTTPException(
             400,
             detail={
-                "code": "privado_local_no_checkpoint",
+                "code": "local_no_checkpoint",
                 "message": (
-                    "Privado local está protegido en local, pero no hay checkpoint SDXL "
-                    "compatible en ComfyUI. Instala EpicRealism o Juggernaut XL."
+                    "No hay checkpoint SDXL compatible en ComfyUI. "
+                    "Instala EpicRealism o Juggernaut XL. No se generará en cloud."
                 ),
             },
         )
@@ -3313,6 +3394,27 @@ async def _route_privado_local_profile(
         resolution=resolution,
         has_subject=has_subject,
         has_pose=has_pose,
+    )
+
+
+async def _route_privado_local_profile(
+    params: dict,
+    *,
+    subject_refs: list,
+    pose_refs: list,
+    location_refs: list,
+    lora_name: str,
+) -> None:
+    """Enruta privado_local: ComfyUI obligatorio, modelo local, nunca cloud."""
+    params["visual_profile"] = "privado_local"
+    meta = params.setdefault("_photo_meta", {})
+    meta["visual_profile"] = "privado_local"
+    await _apply_local_model_selection(
+        params,
+        subject_refs=subject_refs,
+        pose_refs=pose_refs,
+        location_refs=location_refs,
+        lora_name=lora_name,
     )
 
 
@@ -3384,16 +3486,13 @@ async def _apply_visual_profile_routing(
             meta["visual_profile"] = "auto"
             meta["referencias_downgraded"] = "sin_imagenes_referencia"
         else:
-            await _require_comfyui(
-                "reference_mode_requires_comfyui",
-                "Las referencias visuales requieren ComfyUI local activo. "
-                "Arranca ComfyUI desde el launcher de Génesis.",
-            )
-            params["_force_comfyui"] = True
-            _apply_ref_engine_hints(
+            meta["local_refs_mode"] = True
+            await _apply_local_model_selection(
                 params,
-                has_subject=bool(subject_refs),
-                has_pose=bool(pose_refs or location_refs),
+                subject_refs=subject_refs,
+                pose_refs=pose_refs,
+                location_refs=location_refs,
+                lora_name=lora,
             )
             return
 
@@ -3439,18 +3538,15 @@ async def _apply_visual_profile_routing(
             params["_profile_checkpoint_hint"] = "dreamshaper"
         return
 
-    # auto — refs visuales → ComfyUI obligatorio
+    # auto — refs visuales → local obligatorio (nunca cloud)
     if has_refs:
-        await _require_comfyui(
-            "reference_mode_requires_comfyui",
-            "Las referencias visuales reales requieren ComfyUI local activo. "
-            "Arranca ComfyUI desde el launcher de Génesis o elimina las referencias.",
-        )
-        params["_force_comfyui"] = True
-        _apply_ref_engine_hints(
+        meta["local_refs_mode"] = True
+        await _apply_local_model_selection(
             params,
-            has_subject=bool(subject_refs),
-            has_pose=bool(pose_refs or location_refs),
+            subject_refs=subject_refs,
+            pose_refs=pose_refs,
+            location_refs=location_refs,
+            lora_name=lora,
         )
         return
 
@@ -3751,7 +3847,7 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
     params = req.model_dump()
 
     # Construir prompt final fusionando narrative + prompt + refs + preset
-    base = (req.narrative.strip() or req.prompt.strip())
+    base = _clean_generation_prompt(req.narrative.strip() or req.prompt.strip())
     if not base:
         raise HTTPException(400, "Escribe un prompt o relato antes de generar.")
 
@@ -3893,6 +3989,213 @@ async def generate_flux_image(req: GenerateFluxImageRequest, background: Backgro
         }
     job = await _create_job("flux_image", req.prompt.strip(), params)
     background.add_task(_run_generation, job["id"], "flux_image", params)
+    return JobOut(**job)
+
+
+_IDENTITY_EDIT_ZONE_DEFAULTS: dict[str, dict] = {
+    "face": {"denoise": 0.45, "label": "Rostro"},
+    "face_hair": {"denoise": 0.50, "label": "Rostro + pelo"},
+    "torso": {"denoise": 0.62, "label": "Torso / cuerpo visible"},
+    "full_body": {"denoise": 0.70, "label": "Cuerpo completo"},
+}
+
+
+def _identity_edit_workflow_ready() -> bool:
+    return (Path(__file__).parent / "workflows" / "identity_edit.json").is_file()
+
+
+def _build_identity_edit_prompt(req: IdentityEditRequest) -> str:
+    if (req.prompt or "").strip():
+        return req.prompt.strip()
+    parts: list[str] = []
+    mode = (req.mask_mode or "face").strip().lower()
+    if mode in {"face", "face_hair"}:
+        parts.append("same person, same face")
+    else:
+        parts.append("same person, same body proportions")
+    if req.preserve_pose:
+        parts.append("same pose")
+    if req.preserve_lighting:
+        parts.append("same lighting")
+    if req.preserve_framing:
+        parts.append("same framing")
+    parts.extend(["high quality", "detailed", "photorealistic"])
+    return ", ".join(parts)
+
+
+async def _prepare_identity_edit_params(req: IdentityEditRequest) -> dict:
+    """Routing LOCAL ONLY para edición controlada de identidad."""
+    if not _identity_edit_workflow_ready():
+        raise HTTPException(
+            422,
+            detail={
+                "code": "identity_edit_workflow_missing",
+                "message": (
+                    "Este modo requiere workflow local identity_edit.json (inpaint + IP-Adapter). "
+                    "No se enviará a cloud."
+                ),
+            },
+        )
+    if not (req.subject_ref_url or "").strip() and not (req.body_ref_url or "").strip():
+        raise HTTPException(400, "Se requiere referencia de identidad o corporal (propia/consentida).")
+
+    await _require_comfyui(
+        "identity_edit_requires_comfyui",
+        "Edición de identidad requiere ComfyUI activo. Abre Abrir-Génesis.bat y espera «ComfyUI OK».",
+    )
+
+    import base64
+
+    params = req.model_dump()
+    params["image_path"] = _abs_path_from_url(req.image_url)
+    if not Path(params["image_path"]).is_file():
+        raise HTTPException(400, "Imagen base no encontrada. Sube la foto de nuevo.")
+
+    mask_data = (req.mask_dataurl or "").strip()
+    if not mask_data:
+        raise HTTPException(400, "Se requiere una máscara sobre la zona a sustituir.")
+    if "," in mask_data:
+        mask_data = mask_data.split(",", 1)[1]
+    try:
+        raw = base64.b64decode(mask_data, validate=True)
+    except Exception as e:
+        raise HTTPException(400, f"Máscara inválida (base64): {e}") from e
+    if len(raw) < 256:
+        raise HTTPException(
+            400,
+            f"Máscara demasiado pequeña ({len(raw)} bytes). Pinta la zona a modificar (mín. 256 bytes).",
+        )
+    mask_name = f"mask_{uuid.uuid4().hex}.png"
+    mask_path = UPLOAD_DIR / mask_name
+    mask_path.write_bytes(raw)
+    params["mask_path"] = str(mask_path)
+    params["mask_url"] = f"/static/uploads/{mask_name}"
+
+    zone = _IDENTITY_EDIT_ZONE_DEFAULTS.get(req.mask_mode, _IDENTITY_EDIT_ZONE_DEFAULTS["face"])
+    if params.get("denoise_strength") is None:
+        params["denoise_strength"] = zone["denoise"]
+
+    params["prompt"] = _build_identity_edit_prompt(req)
+    params["subject_strength"] = float(req.identity_strength)
+    params["visual_profile"] = "privado_local"
+    params["_force_comfyui"] = True
+    params["_local_only"] = True
+    params["quality_mode"] = "quality"
+
+    meta = params.setdefault("_photo_meta", {})
+    meta.update({
+        "edit_mode": "identity_controlled",
+        "cloud_allowed": False,
+        "workflow_template": "identity_edit.json",
+        "mask_mode": req.mask_mode,
+        "base_image": req.image_url,
+        "subject_ref": (req.subject_ref_url or "").strip() or None,
+        "body_ref": (req.body_ref_url or "").strip() or None,
+        "identity_strength": req.identity_strength,
+        "composition_strength": req.composition_strength,
+        "preserve_pose": req.preserve_pose,
+        "preserve_lighting": req.preserve_lighting,
+        "preserve_framing": req.preserve_framing,
+        "consent_notice": "Solo imágenes propias o consentidas. Uso local privado.",
+    })
+
+    ckpts, loras = await _fetch_comfyui_model_names()
+    import privado_local_routing
+
+    resolution = privado_local_routing.resolve_privado_local_models(
+        installed_checkpoints=ckpts,
+        installed_loras=loras,
+        user_checkpoint=(req.checkpoint or "").strip(),
+        user_lora=(req.lora_name or "").strip(),
+        has_subject=True,
+        has_pose=False,
+    )
+    if not resolution.get("checkpoint") and not ckpts:
+        raise HTTPException(
+            400,
+            detail={
+                "code": "local_no_checkpoint",
+                "message": "No hay checkpoint SDXL en ComfyUI. No se generará en cloud.",
+            },
+        )
+    privado_local_routing.apply_privado_local_to_params(
+        params,
+        resolution=resolution,
+        has_subject=True,
+        has_pose=False,
+    )
+    meta["workflow_template"] = "identity_edit.json"
+    meta["engine_stack"] = (
+        f"LOCAL · {(resolution.get('checkpoint') or 'SDXL').replace('.safetensors', '')} "
+        "· inpaint + IP-Adapter PLUS · imagen base preservada"
+    )
+    return params
+
+
+@api.get("/engine/identity-edit-preview")
+async def identity_edit_preview(
+    mask_mode: str = "face",
+    lora_name: str = "",
+    checkpoint: str = "",
+):
+    """Auditoría/preview del modo edición controlada (sin generar)."""
+    import privado_local_routing
+
+    workflow_ok = _identity_edit_workflow_ready()
+    comfy_ok = await _comfyui_is_reachable()
+    ckpts, loras = await _fetch_comfyui_model_names()
+    resolution = privado_local_routing.resolve_privado_local_models(
+        installed_checkpoints=ckpts,
+        installed_loras=loras,
+        user_checkpoint=checkpoint.strip(),
+        user_lora=lora_name.strip(),
+        has_subject=True,
+        has_pose=False,
+    )
+    zone = _IDENTITY_EDIT_ZONE_DEFAULTS.get(mask_mode, _IDENTITY_EDIT_ZONE_DEFAULTS["face"])
+    faceid_loras = [n for n in loras if "faceid" in n.lower()]
+    return {
+        "mode": "identity_controlled",
+        "local_only": True,
+        "cloud_allowed": False,
+        "comfyui_reachable": comfy_ok,
+        "workflow_ready": workflow_ok,
+        "workflow_template": "identity_edit.json" if workflow_ok else None,
+        "mask_mode": mask_mode,
+        "zone_label": zone["label"],
+        "default_denoise": zone["denoise"],
+        "checkpoint": resolution.get("checkpoint") or resolution.get("checkpoint_hint"),
+        "lora": resolution.get("lora"),
+        "lora_note": resolution.get("lora_note"),
+        "warning": resolution.get("warning"),
+        "faceid_lora_available": bool(faceid_loras),
+        "faceid_loras": faceid_loras[:5],
+        "inpaint_workflow": "sculptor.json (sin identidad)" if workflow_ok else None,
+        "identity_workflow": "identity_edit.json (inpaint + IP-Adapter)" if workflow_ok else None,
+        "missing": [] if workflow_ok else ["identity_edit.json"],
+        "consent_notice": "Solo imágenes propias o consentidas. No usar con personas reales sin permiso.",
+    }
+
+
+@api.post("/generate/identity-edit", response_model=JobOut)
+async def generate_identity_edit(req: IdentityEditRequest, background: BackgroundTasks):
+    """Cambiar rostro/cuerpo: imagen base + máscara + referencia propia. LOCAL ONLY."""
+    await _reload_engine_from_db()
+    print(
+        "[IDENTITY_EDIT] request",
+        {
+            "image_url": (req.image_url or "")[:80],
+            "mask_mode": req.mask_mode,
+            "subject_ref": bool(req.subject_ref_url),
+            "body_ref": bool(req.body_ref_url),
+            "engine_mode": engines.config.mode,
+        },
+        flush=True,
+    )
+    params = await _prepare_identity_edit_params(req)
+    job = await _create_job("identity_edit", params["prompt"], params)
+    print("[IDENTITY_EDIT] job created", job["id"], flush=True)
+    background.add_task(_run_generation, job["id"], "identity_edit", params)
     return JobOut(**job)
 
 

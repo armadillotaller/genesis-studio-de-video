@@ -36,6 +36,7 @@ export const NAV_EQUIVALENCE = [
     { block: "Editar",     viewId: "narrative_prompt",   label: "Director Visual",       icon: PenLine,           status: "real" },
     { block: "Editar",     viewId: "upscale",            label: "Upscale",               icon: Layers,            status: "real",     requirement: "Requiere ComfyUI" },
     { block: "Editar",     viewId: "sculptor",           label: "Escultor / Inpaint",    icon: Wand2,             status: "real",     requirement: "Requiere ComfyUI" },
+    { block: "Editar",     viewId: "identity_edit",      label: "Cambiar rostro / cuerpo", icon: Users,           status: "real",     requirement: "Solo local · ComfyUI" },
     { block: "Editar",     viewId: "personalizador",     label: "Personalizador",        icon: SlidersHorizontal, status: "beta",     tier: "secondary" },
     { block: "Editar",     viewId: "stub_focus_stacking",label: "Focus Stacking",        icon: Camera,            status: "upcoming", mock: true, stub: true, tier: "secondary" },
 
