@@ -489,6 +489,30 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                 </p>
             </header>
 
+            <div
+                role="note"
+                style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: "0.65rem",
+                    marginBottom: "1rem",
+                    padding: "0.85rem 1rem",
+                    borderRadius: 12,
+                    border: "1px solid color-mix(in srgb, var(--warn, #c9a227) 45%, var(--border))",
+                    background: "color-mix(in srgb, var(--warn, #c9a227) 12%, var(--surface-2))",
+                    fontSize: "0.92rem",
+                    lineHeight: 1.55,
+                    color: "var(--text-muted)",
+                }}
+            >
+                <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2, color: "var(--warn, #c9a227)" }} />
+                <span>
+                    <strong style={{ color: "var(--text)" }}>Modo experimental local.</strong>{" "}
+                    Puede funcionar con rostros claros y escenas simples, pero no garantiza sustitución perfecta
+                    ni consistencia de personaje en varias escenas.
+                </span>
+            </div>
+
             <div style={{ display: "grid", gap: "0.75rem", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", marginBottom: "0.5rem" }}>
                 <button
                     type="button"
