@@ -348,8 +348,19 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                     <div>Workflow: <span style={{ color: "var(--text)" }}>{preview.workflow_template || "—"}</span></div>
                     <div>Checkpoint: <span style={{ color: "var(--text)" }}>{(preview.checkpoint || "auto").replace(/\.safetensors$/i, "")}</span></div>
                     <div>LoRA: <span style={{ color: "var(--text)" }}>{preview.lora_note || preview.lora || "ninguna"}</span></div>
-                    {preview.faceid_lora_available && (
+                    {preview.faceid_lora_available ? (
                         <div>FaceID LoRA: <span style={{ color: "var(--text)" }}>{preview.faceid_loras?.[0] || "disponible"}</span></div>
+                    ) : (
+                        <div
+                            className="rounded-md px-2 py-1.5 mt-1"
+                            style={{
+                                background: "color-mix(in srgb, var(--proc) 10%, var(--surface-2))",
+                                color: "var(--text-muted)",
+                                border: "1px solid var(--border)",
+                            }}
+                        >
+                            Identidad por IP-Adapter general. FaceID fuerte pendiente.
+                        </div>
                     )}
                     {preview.warning && <div className="opacity-90">AVISO: {preview.warning}</div>}
                 </div>
