@@ -3,23 +3,120 @@ import { api, absUrl, formatAxiosDetail } from "../lib/api";
 import {
     AlertTriangle,
     Brush,
+    CheckCircle2,
     Eraser,
-    Image as ImageIcon,
     Loader2,
     RotateCcw,
     Shield,
     Sparkles,
     Upload,
-    User,
 } from "lucide-react";
 import "./sculptor-lovable.css";
 
 const ZONE_OPTIONS = [
-    { id: "face", label: "Rostro", denoise: 0.45 },
-    { id: "face_hair", label: "Rostro + pelo", denoise: 0.5 },
-    { id: "torso", label: "Torso / cuerpo visible", denoise: 0.62 },
-    { id: "full_body", label: "Cuerpo completo", denoise: 0.7 },
+    { id: "face", label: "Solo rostro", denoise: 0.55 },
+    { id: "face_hair", label: "Rostro + pelo", denoise: 0.58 },
+    { id: "torso", label: "Torso / cuerpo visible", denoise: 0.65 },
+    { id: "full_body", label: "Cuerpo completo", denoise: 0.72 },
 ];
+
+const MASK_FILL = "rgba(255, 45, 45, 0.72)";
+const MASK_STROKE = "rgba(255, 220, 80, 0.95)";
+const MIN_MASK_PAINTED_PIXELS = 48;
+const MIN_MASK_WHITE_PIXELS = 48;
+
+function exportMaskFromOverlay(overlayCanvas) {
+    if (!overlayCanvas?.width || !overlayCanvas?.height) {
+        return { dataUrl: "", whitePixels: 0 };
+    }
+    const tmp = document.createElement("canvas");
+    tmp.width = overlayCanvas.width;
+    tmp.height = overlayCanvas.height;
+    const ctx = tmp.getContext("2d");
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, tmp.width, tmp.height);
+    const out = ctx.getImageData(0, 0, tmp.width, tmp.height);
+    const overlay = overlayCanvas.getContext("2d")?.getImageData(0, 0, overlayCanvas.width, overlayCanvas.height);
+    if (!overlay) return { dataUrl: "", whitePixels: 0 };
+    let whitePixels = 0;
+    for (let i = 0; i < overlay.data.length; i += 4) {
+        const a = overlay.data[i + 3];
+        if (a < 12) continue;
+        if (overlay.data[i] > 80 || overlay.data[i + 1] < 120) {
+            out.data[i] = 255;
+            out.data[i + 1] = 255;
+            out.data[i + 2] = 255;
+            out.data[i + 3] = 255;
+            whitePixels += 1;
+        }
+    }
+    ctx.putImageData(out, 0, 0);
+    return { dataUrl: tmp.toDataURL("image/png"), whitePixels };
+}
+
+const PANEL = {
+    maxWidth: 920,
+    stepGap: "1.25rem",
+    cardPad: "1.25rem 1.35rem",
+    titleSize: "1.05rem",
+    bodySize: "0.95rem",
+    stepNumSize: "0.8rem",
+};
+
+function StepShell({ step, title, children }) {
+    return (
+        <section
+            className="cf-identity-step"
+            style={{
+                border: "1px solid var(--border)",
+                borderRadius: 14,
+                background: "var(--surface-2)",
+                padding: PANEL.cardPad,
+            }}
+        >
+            <div style={{ display: "flex", alignItems: "flex-start", gap: "0.75rem", marginBottom: "0.85rem" }}>
+                <span
+                    style={{
+                        flexShrink: 0,
+                        fontSize: PANEL.stepNumSize,
+                        fontWeight: 700,
+                        letterSpacing: "0.06em",
+                        textTransform: "uppercase",
+                        color: "var(--local)",
+                        background: "color-mix(in srgb, var(--local) 14%, var(--surface))",
+                        border: "1px solid color-mix(in srgb, var(--local) 35%, var(--border))",
+                        borderRadius: 8,
+                        padding: "0.35rem 0.55rem",
+                    }}
+                >
+                    Paso {step}
+                </span>
+                <h2 style={{ margin: 0, fontSize: PANEL.titleSize, fontWeight: 600, color: "var(--text)", lineHeight: 1.35 }}>
+                    {title}
+                </h2>
+            </div>
+            {children}
+        </section>
+    );
+}
+
+function UploadThumb({ url, alt }) {
+    if (!url) return null;
+    return (
+        <img
+            src={absUrl(url)}
+            alt={alt}
+            style={{
+                width: "100%",
+                maxHeight: 140,
+                objectFit: "cover",
+                borderRadius: 10,
+                border: "1px solid var(--border)",
+                marginTop: "0.75rem",
+            }}
+        />
+    );
+}
 
 export default function IdentityEditPanel({ onError, engineStatus }) {
     const [baseImage, setBaseImage] = useState(null);
@@ -34,8 +131,12 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
     const [maskMode, setMaskMode] = useState("face");
     const [identityStrength, setIdentityStrength] = useState(0.85);
     const [denoise, setDenoise] = useState(0.45);
-    const [brushSize, setBrushSize] = useState(28);
+    const [brushSize, setBrushSize] = useState(36);
     const [brushMode, setBrushMode] = useState("paint");
+    const [maskPainted, setMaskPainted] = useState(false);
+    const [maskExportPreview, setMaskExportPreview] = useState(null);
+    const [maskWhitePixels, setMaskWhitePixels] = useState(0);
+    const [canvasAspect, setCanvasAspect] = useState("4/3");
 
     const overlayRef = useRef(null);
     const imgRef = useRef(null);
@@ -43,10 +144,10 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
     const subjectFileRef = useRef(null);
     const bodyFileRef = useRef(null);
     const drawing = useRef(false);
+    const lastPoint = useRef(null);
     const pollRef = useRef(null);
 
-    const canvasW = 640;
-    const canvasH = 480;
+    const displayMaxW = 720;
     const comfyuiReachable = engineStatus?.comfyui_reachable === true;
 
     useEffect(() => {
@@ -78,79 +179,148 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
         }
     }
 
-    const drawOnCanvas = useCallback((clientX, clientY) => {
-        const canvas = overlayRef.current;
-        if (!canvas) return;
-        const rect = canvas.getBoundingClientRect();
-        const scaleX = canvas.width / rect.width;
-        const scaleY = canvas.height / rect.height;
-        const x = (clientX - rect.left) * scaleX;
-        const y = (clientY - rect.top) * scaleY;
-        const ctx = canvas.getContext("2d");
-        ctx.globalCompositeOperation = brushMode === "erase" ? "destination-out" : "source-over";
-        ctx.beginPath();
-        ctx.arc(x, y, brushSize * scaleX, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(255, 50, 50, 0.55)";
-        ctx.fill();
-    }, [brushSize, brushMode]);
-
-    function clearMask() {
-        const canvas = overlayRef.current;
-        if (!canvas) return;
-        canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
-    }
-
     function maskHasPaintedArea() {
         const src = overlayRef.current;
-        if (!src?.width) return false;
-        const id = src.getContext("2d").getImageData(0, 0, src.width, src.height);
+        if (!src?.width || !src?.height) return false;
+        const ctx = src.getContext("2d");
+        if (!ctx) return false;
+        const id = ctx.getImageData(0, 0, src.width, src.height);
         let painted = 0;
         for (let i = 0; i < id.data.length; i += 4) {
-            if (id.data[i + 3] < 12) continue;
+            const a = id.data[i + 3];
+            if (a < 12) continue;
             if (id.data[i] > 80 || id.data[i + 1] < 120) {
                 painted += 1;
-                if (painted >= 48) return true;
+                if (painted >= MIN_MASK_PAINTED_PIXELS) return true;
             }
         }
         return false;
     }
 
-    function getMaskDataUrl() {
-        const src = overlayRef.current;
-        if (!src) return "";
-        const tmp = document.createElement("canvas");
-        tmp.width = src.width;
-        tmp.height = src.height;
-        const ctx = tmp.getContext("2d");
-        ctx.fillStyle = "#000000";
-        ctx.fillRect(0, 0, tmp.width, tmp.height);
-        ctx.globalCompositeOperation = "destination-out";
-        ctx.drawImage(src, 0, 0);
-        ctx.globalCompositeOperation = "source-over";
-        const id = ctx.getImageData(0, 0, tmp.width, tmp.height);
-        for (let i = 0; i < id.data.length; i += 4) {
-            const isBlack = id.data[i] === 0 && id.data[i + 1] === 0 && id.data[i + 2] === 0;
-            if (isBlack) {
-                id.data[i] = 0; id.data[i + 1] = 0; id.data[i + 2] = 0; id.data[i + 3] = 255;
-            } else {
-                id.data[i] = 255; id.data[i + 1] = 255; id.data[i + 2] = 255; id.data[i + 3] = 255;
-            }
+    const refreshMaskStatus = useCallback(() => {
+        const painted = maskHasPaintedArea();
+        setMaskPainted(painted);
+        if (!painted) {
+            setMaskExportPreview(null);
+            setMaskWhitePixels(0);
+            return;
         }
-        ctx.putImageData(id, 0, 0);
-        return tmp.toDataURL("image/png");
+        const exported = exportMaskFromOverlay(overlayRef.current);
+        if (exported.dataUrl) {
+            setMaskExportPreview(exported.dataUrl);
+            setMaskWhitePixels(exported.whitePixels || 0);
+        }
+    }, []);
+
+    const paintDot = useCallback((ctx, x, y, radius, mode) => {
+        ctx.globalCompositeOperation = mode === "erase" ? "destination-out" : "source-over";
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        if (mode === "erase") {
+            ctx.fill();
+            return;
+        }
+        ctx.fillStyle = MASK_FILL;
+        ctx.fill();
+        ctx.strokeStyle = MASK_STROKE;
+        ctx.lineWidth = Math.max(1.5, radius * 0.12);
+        ctx.stroke();
+    }, []);
+
+    const drawOnCanvas = useCallback((clientX, clientY) => {
+        const canvas = overlayRef.current;
+        if (!canvas?.width || !canvas?.height) return;
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        const x = (clientX - rect.left) * scaleX;
+        const y = (clientY - rect.top) * scaleY;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        const radius = brushSize * scaleX;
+        const lp = lastPoint.current;
+        if (lp) {
+            const dist = Math.hypot(x - lp.x, y - lp.y);
+            const steps = Math.max(1, Math.ceil(dist / Math.max(2, radius * 0.45)));
+            for (let i = 0; i <= steps; i += 1) {
+                const t = i / steps;
+                paintDot(ctx, lp.x + (x - lp.x) * t, lp.y + (y - lp.y) * t, radius, brushMode);
+            }
+        } else {
+            paintDot(ctx, x, y, radius, brushMode);
+        }
+        lastPoint.current = { x, y };
+    }, [brushSize, brushMode, paintDot]);
+
+    const syncCanvasToImage = useCallback(() => {
+        const img = imgRef.current;
+        const canvas = overlayRef.current;
+        if (!img || !canvas) return;
+        const w = img.naturalWidth || 640;
+        const h = img.naturalHeight || 480;
+        canvas.width = w;
+        canvas.height = h;
+        setCanvasAspect(`${w} / ${h}`);
+        const ctx = canvas.getContext("2d");
+        ctx?.clearRect(0, 0, w, h);
+        setMaskPainted(false);
+        setMaskExportPreview(null);
+        setMaskWhitePixels(0);
+        lastPoint.current = null;
+    }, []);
+
+    const onPointerDown = useCallback((e) => {
+        e.preventDefault();
+        drawing.current = true;
+        lastPoint.current = null;
+        try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+            /* ignore */
+        }
+        drawOnCanvas(e.clientX, e.clientY);
+    }, [drawOnCanvas]);
+
+    const onPointerMove = useCallback((e) => {
+        if (!drawing.current) return;
+        drawOnCanvas(e.clientX, e.clientY);
+    }, [drawOnCanvas]);
+
+    const onPointerUp = useCallback((e) => {
+        if (!drawing.current) return;
+        drawing.current = false;
+        lastPoint.current = null;
+        refreshMaskStatus();
+        try {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+        } catch {
+            /* ignore */
+        }
+    }, [refreshMaskStatus]);
+
+    function clearMask() {
+        const canvas = overlayRef.current;
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        ctx?.clearRect(0, 0, canvas.width, canvas.height);
+        setMaskPainted(false);
+        setMaskExportPreview(null);
+        setMaskWhitePixels(0);
+        lastPoint.current = null;
     }
 
     async function handleGenerate() {
         if (!baseImage) {
-            onError?.("Sube la imagen base (escena a conservar).");
+            onError?.("Sube la imagen base (Paso 1) antes de generar.");
             return;
         }
         if (!subjectRef && !bodyRef) {
-            onError?.("Sube referencia de identidad o corporal (propia/consentida).");
+            onError?.("Sube al menos una referencia de rostro (Paso 2) o corporal (Paso 3).");
             return;
         }
         if (!comfyuiReachable) {
-            onError?.("ComfyUI no está activo. Abre Génesis y espera «ComfyUI OK».");
+            onError?.("ComfyUI local no está activo. Este modo no se envía a cloud.");
             return;
         }
         if (!preview?.workflow_ready) {
@@ -158,9 +328,20 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
             return;
         }
         if (!maskHasPaintedArea()) {
-            onError?.("Pinta la máscara sobre la zona a sustituir (rostro, torso, etc.).");
+            onError?.("Pinta primero la zona que quieres modificar.");
             return;
         }
+        const exportedMask = exportMaskFromOverlay(overlayRef.current);
+        if (!exportedMask.dataUrl || exportedMask.dataUrl.length < 400) {
+            onError?.("La máscara es demasiado pequeña. Pinta un poco más sobre la zona a modificar.");
+            return;
+        }
+        if ((exportedMask.whitePixels || 0) < MIN_MASK_WHITE_PIXELS) {
+            onError?.("La máscara exportada no tiene zona blanca suficiente. Pinta más sobre la zona a modificar.");
+            return;
+        }
+        setMaskExportPreview(exportedMask.dataUrl);
+        setMaskWhitePixels(exportedMask.whitePixels || 0);
 
         setSubmitting(true);
         setResultUrl(null);
@@ -169,7 +350,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
 
         const payload = {
             image_url: baseImage.url,
-            mask_dataurl: getMaskDataUrl(),
+            mask_dataurl: exportedMask.dataUrl,
             subject_ref_url: subjectRef?.url || "",
             body_ref_url: bodyRef?.url || "",
             mask_mode: maskMode,
@@ -211,180 +392,414 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
 
     useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
 
+    const uploadBtnStyle = {
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "0.5rem",
+        marginTop: "0.75rem",
+        padding: "0.65rem 1.1rem",
+        fontSize: "0.95rem",
+        fontWeight: 600,
+        borderRadius: 10,
+        border: "1px solid color-mix(in srgb, var(--local) 40%, var(--border))",
+        background: "color-mix(in srgb, var(--local) 10%, var(--surface))",
+        color: "var(--text)",
+        cursor: uploading ? "wait" : "pointer",
+    };
+
+    const statusOkStyle = {
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "0.4rem",
+        marginTop: "0.65rem",
+        fontSize: "0.9rem",
+        fontWeight: 600,
+        color: "var(--local)",
+    };
+
     return (
-        <div className="cf-sculptor-lov sculptor" data-testid="identity-edit-panel">
-            <header className="cf-sculptor-hero">
-                <div>
-                    <h1 className="cf-sculptor-hero__title">Cambiar rostro / cuerpo</h1>
-                    <p className="cf-sculptor-hero__sub">
-                        Edición controlada: conserva la imagen base y sustituye solo la zona enmascarada
-                        con tu referencia. <strong>Solo local · ComfyUI</strong> — nunca cloud.
-                    </p>
-                </div>
+        <div
+            className="cf-sculptor-lov sculptor"
+            data-testid="identity-edit-panel"
+            style={{ maxWidth: PANEL.maxWidth, margin: "0 auto", width: "100%" }}
+        >
+            <header style={{ marginBottom: "0.5rem" }}>
+                <h1 style={{ margin: 0, fontSize: "clamp(1.6rem, 3vw, 2rem)", fontWeight: 600, color: "var(--text)" }}>
+                    Cambiar rostro / cuerpo
+                </h1>
+                <p style={{ margin: "0.65rem 0 0", fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)", maxWidth: 640 }}>
+                    Edita una imagen base usando referencias propias o consentidas. Todo se procesa en local con ComfyUI.
+                </p>
             </header>
 
             <div
-                className="rounded-lg px-3 py-2 text-[11px] mb-4 flex gap-2 items-start"
-                style={{ background: "color-mix(in srgb, var(--local) 12%, var(--surface-2))", border: "1px solid var(--border)" }}
+                style={{
+                    display: "flex",
+                    gap: "0.65rem",
+                    alignItems: "flex-start",
+                    padding: "0.85rem 1rem",
+                    fontSize: "0.9rem",
+                    lineHeight: 1.5,
+                    borderRadius: 12,
+                    background: "color-mix(in srgb, var(--local) 10%, var(--surface-2))",
+                    border: "1px solid var(--border)",
+                    color: "var(--text-muted)",
+                }}
             >
-                <Shield size={14} className="shrink-0 mt-0.5" style={{ color: "var(--local)" }} />
-                <span>
-                    Solo imágenes <strong>propias o consentidas</strong>. No usar con personas reales de internet
-                    sin permiso. Uso privado local.
-                </span>
+                <Shield size={18} style={{ color: "var(--local)", flexShrink: 0, marginTop: 2 }} />
+                <span>Solo imágenes propias o con consentimiento. <strong style={{ color: "var(--text)" }}>No se envía nada a cloud.</strong></span>
             </div>
 
             {!comfyuiReachable && (
-                <div className="cf-sculptor-alert mb-4" role="alert">
-                    <AlertTriangle size={14} />
-                    ComfyUI local no está activo. Privado local y LoRAs no disponibles. No se enviará a cloud.
+                <div className="cf-sculptor-alert" role="alert" style={{ fontSize: "0.95rem" }}>
+                    <AlertTriangle size={18} />
+                    ComfyUI local no está activo. Este modo no se envía a cloud.
                 </div>
             )}
 
-            <div className="grid gap-4 md:grid-cols-3 mb-4">
-                <div className="cf-sculptor-card">
-                    <div className="cf-sculptor-card__label"><ImageIcon size={14} /> Imagen base</div>
-                    <button type="button" className="cf-sculptor-upload" onClick={() => baseFileRef.current?.click()}>
-                        <Upload size={14} /> {baseImage ? "Cambiar base" : "Subir base"}
+            <div style={{ display: "flex", flexDirection: "column", gap: PANEL.stepGap }}>
+                {/* PASO 1 */}
+                <StepShell step={1} title="Imagen que quieres modificar">
+                    <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
+                        Sube aquí la foto original. Esta imagen se conserva como base: pose, luz, encuadre y fondo.
+                    </p>
+                    <button type="button" style={uploadBtnStyle} disabled={uploading} onClick={() => baseFileRef.current?.click()}>
+                        <Upload size={18} />
+                        {baseImage ? "Cambiar imagen base" : "Subir imagen base"}
                     </button>
                     <input ref={baseFileRef} type="file" accept="image/*" hidden
                         onChange={(e) => uploadFile(e.target.files?.[0], setBaseImage)} />
-                    {baseImage && <div className="text-[10px] opacity-70 truncate">{baseImage.name}</div>}
-                </div>
-                <div className="cf-sculptor-card">
-                    <div className="cf-sculptor-card__label"><User size={14} /> Referencia identidad</div>
-                    <button type="button" className="cf-sculptor-upload" onClick={() => subjectFileRef.current?.click()}>
-                        <Upload size={14} /> {subjectRef ? "Cambiar ref" : "Subir rostro/identidad"}
-                    </button>
-                    <input ref={subjectFileRef} type="file" accept="image/*" hidden
-                        onChange={(e) => uploadFile(e.target.files?.[0], setSubjectRef)} />
-                </div>
-                <div className="cf-sculptor-card">
-                    <div className="cf-sculptor-card__label">Referencia corporal (opcional)</div>
-                    <button type="button" className="cf-sculptor-upload" onClick={() => bodyFileRef.current?.click()}>
-                        <Upload size={14} /> {bodyRef ? "Cambiar cuerpo" : "Subir cuerpo"}
-                    </button>
-                    <input ref={bodyFileRef} type="file" accept="image/*" hidden
-                        onChange={(e) => uploadFile(e.target.files?.[0], setBodyRef)} />
-                </div>
-            </div>
+                    {baseImage ? (
+                        <>
+                            <div style={statusOkStyle}><CheckCircle2 size={16} /> Imagen base cargada</div>
+                            <UploadThumb url={baseImage.url} alt="Imagen base" />
+                        </>
+                    ) : null}
+                </StepShell>
 
-            <div className="cf-sculptor-toolbar mb-3">
-                <span className="text-[11px] opacity-80">Zona a cambiar:</span>
-                {ZONE_OPTIONS.map((z) => (
-                    <button
-                        key={z.id}
-                        type="button"
-                        className={`cf-sculptor-chip ${maskMode === z.id ? "is-active" : ""}`}
-                        onClick={() => setMaskMode(z.id)}
-                    >
-                        {z.label}
-                    </button>
-                ))}
-            </div>
+                {/* PASOS 2 y 3 — dos columnas en desktop */}
+                <div style={{ display: "grid", gap: PANEL.stepGap, gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
+                    <StepShell step={2} title="Tu cara / identidad">
+                        <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
+                            Sube una foto tuya o consentida. Génesis usará esta referencia para acercar rostro e identidad.
+                        </p>
+                        <button type="button" style={uploadBtnStyle} disabled={uploading} onClick={() => subjectFileRef.current?.click()}>
+                            <Upload size={18} />
+                            {subjectRef ? "Cambiar referencia de rostro" : "Subir referencia de rostro"}
+                        </button>
+                        <input ref={subjectFileRef} type="file" accept="image/*" hidden
+                            onChange={(e) => uploadFile(e.target.files?.[0], setSubjectRef)} />
+                        {subjectRef ? (
+                            <>
+                                <div style={statusOkStyle}><CheckCircle2 size={16} /> Referencia de identidad cargada</div>
+                                <UploadThumb url={subjectRef.url} alt="Referencia de rostro" />
+                            </>
+                        ) : null}
+                    </StepShell>
 
-            <div className="cf-sculptor-stage mb-4">
-                {baseImage ? (
-                    <div className="cf-sculptor-canvas-wrap" style={{ width: canvasW, maxWidth: "100%" }}>
-                        <img
-                            ref={imgRef}
-                            src={absUrl(baseImage.url)}
-                            alt="Base"
-                            className="cf-sculptor-canvas__img"
-                            onLoad={() => {
-                                const img = imgRef.current;
-                                const canvas = overlayRef.current;
-                                if (!img || !canvas) return;
-                                canvas.width = img.naturalWidth || canvasW;
-                                canvas.height = img.naturalHeight || canvasH;
-                            }}
-                        />
-                        <canvas
-                            ref={overlayRef}
-                            className="cf-sculptor-canvas__overlay"
-                            width={canvasW}
-                            height={canvasH}
-                            onPointerDown={(e) => { drawing.current = true; drawOnCanvas(e.clientX, e.clientY); }}
-                            onPointerMove={(e) => { if (drawing.current) drawOnCanvas(e.clientX, e.clientY); }}
-                            onPointerUp={() => { drawing.current = false; }}
-                            onPointerLeave={() => { drawing.current = false; }}
-                        />
+                    <StepShell step={3} title="Cuerpo o torso (opcional)">
+                        <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
+                            Opcional. Úsala si quieres guiar rasgos corporales visibles como torso, complexión o proporciones.
+                        </p>
+                        <button type="button" style={uploadBtnStyle} disabled={uploading} onClick={() => bodyFileRef.current?.click()}>
+                            <Upload size={18} />
+                            {bodyRef ? "Cambiar referencia corporal" : "Subir referencia corporal"}
+                        </button>
+                        <input ref={bodyFileRef} type="file" accept="image/*" hidden
+                            onChange={(e) => uploadFile(e.target.files?.[0], setBodyRef)} />
+                        {bodyRef ? (
+                            <>
+                                <div style={statusOkStyle}><CheckCircle2 size={16} /> Referencia corporal cargada</div>
+                                <UploadThumb url={bodyRef.url} alt="Referencia corporal" />
+                            </>
+                        ) : (
+                            <div style={{ marginTop: "0.75rem", fontSize: "0.9rem", color: "var(--text-muted)" }}>
+                                Sin referencia corporal
+                            </div>
+                        )}
+                    </StepShell>
+                </div>
+
+                {/* PASO 4 */}
+                <StepShell step={4} title="Qué zona quieres cambiar">
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.85rem" }}>
+                        {ZONE_OPTIONS.map((z) => (
+                            <button
+                                key={z.id}
+                                type="button"
+                                className={`cf-sculptor-chip ${maskMode === z.id ? "is-active" : ""}`}
+                                style={{ fontSize: "0.9rem", padding: "0.5rem 0.85rem" }}
+                                onClick={() => setMaskMode(z.id)}
+                            >
+                                {z.label}
+                            </button>
+                        ))}
                     </div>
-                ) : (
-                    <div className="cf-sculptor-empty">Sube imagen base y pinta la máscara roja sobre la zona a sustituir.</div>
-                )}
-            </div>
+                    <p style={{ margin: "0 0 1rem", fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
+                        Pinta la máscara sobre la zona que quieres modificar. Lo que no pintes se intentará conservar.
+                    </p>
 
-            <div className="cf-sculptor-toolbar mb-4">
-                <button type="button" className={`cf-sculptor-chip ${brushMode === "paint" ? "is-active" : ""}`} onClick={() => setBrushMode("paint")}>
-                    <Brush size={12} /> Pintar
-                </button>
-                <button type="button" className={`cf-sculptor-chip ${brushMode === "erase" ? "is-active" : ""}`} onClick={() => setBrushMode("erase")}>
-                    <Eraser size={12} /> Borrar
-                </button>
-                <button type="button" className="cf-sculptor-chip" onClick={clearMask}><RotateCcw size={12} /> Limpiar máscara</button>
-                <label className="text-[10px] flex items-center gap-2">
-                    Pincel {brushSize}px
-                    <input type="range" min={8} max={80} value={brushSize} onChange={(e) => setBrushSize(+e.target.value)} />
-                </label>
-            </div>
+                    <div className="cf-sculptor-stage">
+                        {baseImage ? (
+                            <div
+                                className="cf-sculptor-canvas-wrap sculptor__canvas-wrap"
+                                style={{ width: "100%", maxWidth: displayMaxW, margin: "0 auto" }}
+                                data-testid="identity-edit-canvas-wrap"
+                            >
+                                <div
+                                    className="sculptor__canvas-stack"
+                                    style={{ aspectRatio: canvasAspect, minHeight: 280 }}
+                                >
+                                    <img
+                                        ref={imgRef}
+                                        src={absUrl(baseImage.url)}
+                                        alt="Imagen base para editar"
+                                        className="sculptor__img"
+                                        draggable={false}
+                                        onLoad={syncCanvasToImage}
+                                    />
+                                    <canvas
+                                        ref={overlayRef}
+                                        className="sculptor__overlay"
+                                        data-testid="identity-edit-mask-canvas"
+                                        style={{
+                                            cursor: brushMode === "erase" ? "cell" : "crosshair",
+                                            touchAction: "none",
+                                        }}
+                                        onPointerDown={onPointerDown}
+                                        onPointerMove={onPointerMove}
+                                        onPointerUp={onPointerUp}
+                                        onPointerLeave={onPointerUp}
+                                        onPointerCancel={onPointerUp}
+                                    />
+                                </div>
+                                <span className="cf-sculptor-viewfinder__badge">
+                                    MÁSCARA · {brushSize}px · {brushMode === "paint" ? "Pintando" : "Borrando"}
+                                </span>
+                            </div>
+                        ) : (
+                            <div className="cf-sculptor-empty" style={{ fontSize: "0.95rem", padding: "2rem 1rem" }}>
+                                Primero sube la imagen base (Paso 1). Después podrás pintar aquí la zona a modificar.
+                            </div>
+                        )}
+                    </div>
 
-            <div className="grid gap-3 md:grid-cols-2 mb-4 text-[11px]">
-                <label className="flex flex-col gap-1">
-                    Intensidad identidad ({identityStrength.toFixed(2)})
-                    <input type="range" min={0.3} max={1.2} step={0.05} value={identityStrength}
-                        onChange={(e) => setIdentityStrength(+e.target.value)} />
-                </label>
-                <label className="flex flex-col gap-1">
-                    Denoise inpaint ({denoise.toFixed(2)})
-                    <input type="range" min={0.25} max={0.9} step={0.05} value={denoise}
-                        onChange={(e) => setDenoise(+e.target.value)} />
-                </label>
-            </div>
-
-            {preview && (
-                <div className="cf-sculptor-meta mb-4 text-[11px] space-y-1" style={{ color: "var(--text-muted)" }}>
-                    <div>Motor: <span style={{ color: "var(--local)" }}>ComfyUI local · sin cloud</span></div>
-                    <div>Workflow: <span style={{ color: "var(--text)" }}>{preview.workflow_template || "—"}</span></div>
-                    <div>Checkpoint: <span style={{ color: "var(--text)" }}>{(preview.checkpoint || "auto").replace(/\.safetensors$/i, "")}</span></div>
-                    <div>LoRA: <span style={{ color: "var(--text)" }}>{preview.lora_note || preview.lora || "ninguna"}</span></div>
-                    {preview.faceid_lora_available ? (
-                        <div>FaceID LoRA: <span style={{ color: "var(--text)" }}>{preview.faceid_loras?.[0] || "disponible"}</span></div>
-                    ) : (
+                    {baseImage && (
                         <div
-                            className="rounded-md px-2 py-1.5 mt-1"
                             style={{
-                                background: "color-mix(in srgb, var(--proc) 10%, var(--surface-2))",
-                                color: "var(--text-muted)",
+                                marginTop: "1rem",
+                                padding: "1rem",
+                                borderRadius: 12,
                                 border: "1px solid var(--border)",
+                                background: "var(--surface-3)",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "0.85rem",
                             }}
                         >
-                            Identidad por IP-Adapter general. FaceID fuerte pendiente.
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem" }}>
+                                {[
+                                    { id: "paint", label: "Pintar", Icon: Brush },
+                                    { id: "erase", label: "Borrar", Icon: Eraser },
+                                ].map(({ id, label, Icon }) => {
+                                    const active = brushMode === id;
+                                    return (
+                                        <button
+                                            key={id}
+                                            type="button"
+                                            data-testid={`identity-edit-tool-${id}`}
+                                            onClick={() => setBrushMode(id)}
+                                            style={{
+                                                display: "inline-flex",
+                                                alignItems: "center",
+                                                gap: "0.45rem",
+                                                padding: "0.65rem 1.15rem",
+                                                fontSize: "0.95rem",
+                                                fontWeight: 700,
+                                                borderRadius: 10,
+                                                border: active
+                                                    ? "2px solid var(--local)"
+                                                    : "1px solid var(--border)",
+                                                background: active
+                                                    ? "color-mix(in srgb, var(--local) 20%, var(--surface))"
+                                                    : "var(--surface)",
+                                                color: "var(--text)",
+                                                cursor: "pointer",
+                                            }}
+                                        >
+                                            <Icon size={18} />
+                                            {label}
+                                        </button>
+                                    );
+                                })}
+                                <button
+                                    type="button"
+                                    data-testid="identity-edit-clear-mask"
+                                    onClick={clearMask}
+                                    style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: "0.45rem",
+                                        padding: "0.65rem 1.15rem",
+                                        fontSize: "0.95rem",
+                                        fontWeight: 700,
+                                        borderRadius: 10,
+                                        border: "1px solid var(--border)",
+                                        background: "var(--surface)",
+                                        color: "var(--text)",
+                                        cursor: "pointer",
+                                    }}
+                                >
+                                    <RotateCcw size={18} />
+                                    Limpiar máscara
+                                </button>
+                            </div>
+
+                            <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem", fontSize: "0.95rem", color: "var(--text)" }}>
+                                <span>Tamaño pincel: <strong>{brushSize}px</strong></span>
+                                <input
+                                    type="range"
+                                    min={8}
+                                    max={100}
+                                    value={brushSize}
+                                    onChange={(e) => setBrushSize(+e.target.value)}
+                                    data-testid="identity-edit-brush-size"
+                                    style={{ width: "100%", maxWidth: 420, height: 8 }}
+                                />
+                            </label>
+
+                            <div style={{ fontSize: "0.92rem", color: "var(--text-muted)", lineHeight: 1.5 }}>
+                                <div>
+                                    Modo actual:{" "}
+                                    <strong style={{ color: "var(--text)" }}>
+                                        {brushMode === "paint" ? "Pintando" : "Borrando"}
+                                    </strong>
+                                </div>
+                                <div>
+                                    Estado máscara:{" "}
+                                    <strong style={{ color: maskPainted ? "var(--local)" : "var(--err)" }}>
+                                        {maskPainted ? "Máscara pintada" : "Sin máscara"}
+                                    </strong>
+                                </div>
+                                <div>
+                                    Zona a editar (blanco):{" "}
+                                    <strong style={{ color: maskWhitePixels >= MIN_MASK_WHITE_PIXELS ? "var(--local)" : "var(--err)" }}>
+                                        {maskWhitePixels >= MIN_MASK_WHITE_PIXELS
+                                            ? `${maskWhitePixels} px detectados`
+                                            : "Zona vacía o demasiado pequeña"}
+                                    </strong>
+                                </div>
+                                {maskExportPreview && (
+                                    <div>
+                                        <div style={{ marginBottom: "0.35rem", fontWeight: 600, color: "var(--text)" }}>
+                                            Vista máscara enviada (blanco = editar)
+                                        </div>
+                                        <img
+                                            src={maskExportPreview}
+                                            alt="Máscara exportada"
+                                            style={{
+                                                maxWidth: 280,
+                                                width: "100%",
+                                                borderRadius: 8,
+                                                border: "1px solid var(--border)",
+                                                background: "#111",
+                                            }}
+                                        />
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     )}
-                    {preview.warning && <div className="opacity-90">AVISO: {preview.warning}</div>}
-                </div>
-            )}
+                </StepShell>
+
+                {/* PASO 5 */}
+                <StepShell step={5} title="Ajustes">
+                    <div style={{ display: "grid", gap: "1rem", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", marginBottom: "1rem" }}>
+                        <label style={{ display: "flex", flexDirection: "column", gap: "0.4rem", fontSize: "0.95rem", color: "var(--text)" }}>
+                            <span>Intensidad identidad — {identityStrength.toFixed(2)}</span>
+                            <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>Cuánto se parece el resultado a tu referencia de rostro.</span>
+                            <input type="range" min={0.3} max={1.2} step={0.05} value={identityStrength}
+                                onChange={(e) => setIdentityStrength(+e.target.value)} />
+                        </label>
+                        <label style={{ display: "flex", flexDirection: "column", gap: "0.4rem", fontSize: "0.95rem", color: "var(--text)" }}>
+                            <span>Fuerza de edición (denoise) — {denoise.toFixed(2)}</span>
+                            <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>Más bajo = más conservador. Más alto = cambia más la zona pintada.</span>
+                            <input type="range" min={0.25} max={0.9} step={0.05} value={denoise}
+                                onChange={(e) => setDenoise(+e.target.value)} />
+                        </label>
+                    </div>
+
+                    <div
+                        style={{
+                            fontSize: "0.9rem",
+                            lineHeight: 1.65,
+                            color: "var(--text-muted)",
+                            padding: "0.85rem 1rem",
+                            borderRadius: 10,
+                            background: "var(--surface-3)",
+                            border: "1px solid var(--border)",
+                        }}
+                    >
+                        <div><strong style={{ color: "var(--text)" }}>Motor:</strong> <span style={{ color: "var(--local)" }}>ComfyUI local</span></div>
+                        <div><strong style={{ color: "var(--text)" }}>Workflow:</strong> {preview?.workflow_template || "identity_edit.json"}</div>
+                        <div><strong style={{ color: "var(--text)" }}>Checkpoint:</strong> {(preview?.checkpoint || "auto").replace(/\.safetensors$/i, "")}</div>
+                        <div><strong style={{ color: "var(--text)" }}>FaceID fuerte:</strong> {preview?.faceid_lora_available ? "activo" : "pendiente (IP-Adapter general)"}</div>
+                        <div><strong style={{ color: "var(--text)" }}>Cloud:</strong> <span style={{ color: "var(--err)" }}>nunca</span></div>
+                        {preview?.warning && (
+                            <div style={{ marginTop: "0.5rem", color: "var(--err)" }}>Aviso: {preview.warning}</div>
+                        )}
+                    </div>
+                </StepShell>
+            </div>
 
             <button
                 type="button"
                 className="cf-sculptor-generate"
                 disabled={submitting || uploading || !comfyuiReachable}
                 onClick={handleGenerate}
+                style={{ fontSize: "1.05rem", padding: "0.9rem 1.5rem", marginTop: "0.5rem" }}
+                title={!comfyuiReachable ? "ComfyUI local no está activo. Este modo no se envía a cloud." : undefined}
             >
-                {submitting ? <><Loader2 size={16} className="animate-spin" /> Generando…</> : <><Sparkles size={16} /> Sustituir zona (1 imagen)</>}
+                {submitting
+                    ? <><Loader2 size={20} className="animate-spin" /> Generando edición local…</>
+                    : <><Sparkles size={20} /> Generar edición local</>}
             </button>
 
+            {!comfyuiReachable && (
+                <p style={{ margin: "0.5rem 0 0", fontSize: "0.9rem", color: "var(--err)", textAlign: "center" }}>
+                    ComfyUI local no está activo. Este modo no se envía a cloud.
+                </p>
+            )}
+
             {jobStatus && (
-                <div className="mt-3 text-[11px] opacity-80">
-                    Job {jobStatus.id?.slice(0, 8)}… — {jobStatus.status} — {jobStatus.message || ""}
+                <div style={{ marginTop: "0.75rem", fontSize: "0.9rem", color: "var(--text-muted)" }}>
+                    Estado: {jobStatus.status} — {jobStatus.message || ""}
                 </div>
             )}
-            {resultUrl && (
-                <div className="mt-4">
-                    <div className="text-[11px] mb-2 font-medium">Resultado</div>
-                    <img src={resultUrl} alt="Resultado edición identidad" className="max-w-full rounded-lg border" style={{ borderColor: "var(--border)" }} />
-                </div>
+            {(baseImage || resultUrl) && (
+                <section style={{ marginTop: "1.25rem" }}>
+                    <h3 style={{ margin: "0 0 0.75rem", fontSize: "1.1rem", color: "var(--text)" }}>Comparación</h3>
+                    <div style={{ display: "grid", gap: "1rem", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+                        {baseImage && (
+                            <div>
+                                <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.4rem", color: "var(--text-muted)" }}>Imagen base</div>
+                                <img src={absUrl(baseImage.url)} alt="Imagen base" style={{ width: "100%", borderRadius: 10, border: "1px solid var(--border)" }} />
+                            </div>
+                        )}
+                        {maskExportPreview && (
+                            <div>
+                                <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.4rem", color: "var(--text-muted)" }}>Máscara aplicada</div>
+                                <img src={maskExportPreview} alt="Máscara" style={{ width: "100%", borderRadius: 10, border: "1px solid var(--border)", background: "#111" }} />
+                            </div>
+                        )}
+                        {resultUrl && (
+                            <div>
+                                <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.4rem", color: "var(--local)" }}>Resultado generado</div>
+                                <img src={resultUrl} alt="Resultado edición identidad" style={{ width: "100%", borderRadius: 10, border: "2px solid var(--local)" }} />
+                            </div>
+                        )}
+                    </div>
+                </section>
             )}
         </div>
     );
