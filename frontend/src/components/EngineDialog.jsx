@@ -189,9 +189,14 @@ export default function EngineDialog({ open, onClose, onSaved }) {
                         />
                         <StatusPill label="Director: Ollama / Gemma" state="ok" />
                         <StatusPill
-                            label={status?.connected ? "Motor conectado" : "Sin conexión"}
-                            state={status?.connected ? "ok" : "warn"}
-                            detail={status?.detail}
+                            label={status?.comfyui_reachable ? "ComfyUI local OK" : "ComfyUI local OFF"}
+                            state={status?.comfyui_reachable ? "ok" : "warn"}
+                            detail={status?.comfyui_reachable ? (status?.detail || ":8188") : "Privado local y LoRAs requieren ComfyUI"}
+                        />
+                        <StatusPill
+                            label={status?.cloud_available ? "Cloud disponible" : "Cloud no disponible"}
+                            state={status?.cloud_available ? "ok" : "warn"}
+                            detail={status?.cloud_available ? "HF Space / FLUX — solo Auto sin refs" : "Sin HF o sin conexión"}
                         />
                     </div>
 

@@ -951,10 +951,21 @@ async def engine_status():
         engines.config.load_from(doc)
     status = await engines.check_connection()
     comfy_ok = await _comfyui_is_reachable()
+    loras: list[str] = []
+    checkpoints: list[str] = []
+    if comfy_ok:
+        checkpoints, loras = await _fetch_comfyui_model_names()
+    mode = (status.get("mode") or engines.config.mode or "mock").strip()
+    cloud_available = mode == "hf_space" and bool(status.get("connected"))
     return {
         **status,
         **engines.config.to_dict(),
         "comfyui_reachable": comfy_ok,
+        "cloud_available": cloud_available,
+        "privado_local_available": comfy_ok,
+        "loras_available": comfy_ok and len(loras) > 0,
+        "lora_count": len(loras) if comfy_ok else 0,
+        "checkpoint_count": len(checkpoints) if comfy_ok else 0,
     }
 
 

@@ -310,64 +310,71 @@ function RefCard({
 /* ─── Panel de estado técnico ───────────────────────────────── */
 function StatusPanel({ engineStatus }) {
     const mode = engineStatus?.mode || "mock";
-    const isComfyUI  = mode === "local_comfyui";
-    const isHfSpace  = mode === "hf_space";
-    const isConnected = engineStatus?.connected === true;
-    // comfyOk: solo cuando ComfyUI está REALMENTE activo
-    const comfyOk = isComfyUI && isConnected;
-    // fluxApiOk: HF Inference API disponible cuando hay token y no es ComfyUI
-    const fluxApiOk = (isHfSpace || mode === "mock") && isConnected;
-    const loraOk = (engineStatus?.lora_count ?? 0) > 0;
+    const isComfyUIMode = mode === "local_comfyui";
+    const isHfSpace = mode === "hf_space";
+    const comfyReachable = engineStatus?.comfyui_reachable === true;
+    const cloudAvailable = engineStatus?.cloud_available === true;
+    const privadoAvailable = engineStatus?.privado_local_available === true;
+    const loraCount = engineStatus?.lora_count ?? 0;
+    const lorasAvailable = engineStatus?.loras_available === true;
 
     const rows = [
         {
-            label: "Motor de generación",
+            label: "Motor configurado",
             ok: mode !== "mock",
-            detail: isComfyUI ? "ComfyUI local — workflows SDXL/FLUX" :
-                    isHfSpace ? "HF Inference API — FLUX.1-schnell (cloud)" :
-                    "Demo mock — sin generación real",
+            detail: isComfyUIMode
+                ? "ComfyUI local — workflows SDXL/FLUX"
+                : isHfSpace
+                    ? "HF Space / FLUX API (cloud para foto en Auto)"
+                    : "Demo mock — sin generación real",
         },
-        // Fila HF FLUX API — solo relevante si no es ComfyUI
-        ...(isHfSpace ? [{
-            label: "HF Inference API / FLUX",
-            ok: isConnected,
-            detail: isConnected
-                ? "FLUX.1-schnell via router.huggingface.co — activo"
-                : "No disponible (falta HF_TOKEN o conexión)",
-        }] : []),
+        {
+            label: "Cloud disponible",
+            ok: cloudAvailable,
+            detail: cloudAvailable
+                ? "HF Space / FLUX API responde — válido solo para Auto sin refs"
+                : "Cloud no disponible (sin token HF o sin conexión)",
+        },
         {
             label: "ComfyUI local",
-            ok: comfyOk,
-            detail: comfyOk
-                ? engineStatus?.detail || "Conectado"
-                : isHfSpace
-                    ? "No activo — usando HF Inference API para foto"
-                    : "Desconectado — abre D:\\ComfyUI_Portable\\run_nvidia_gpu.bat",
+            ok: comfyReachable,
+            detail: comfyReachable
+                ? (engineStatus?.detail || "OK · :8188")
+                : "No activo — privado local, referencias, LoRA e identity_edit bloqueados",
+        },
+        {
+            label: "Privado local disponible",
+            ok: privadoAvailable,
+            detail: privadoAvailable
+                ? "ComfyUI OK — nunca se envía a cloud"
+                : "Requiere ComfyUI local activo",
         },
         {
             label: "LoRAs detectadas",
-            ok: loraOk,
-            detail: loraOk
-                ? `${engineStatus.lora_count} LoRAs disponibles`
-                : isComfyUI
-                    ? "Define GENESIS_LORA_SCAN_DIRS en backend/.env apuntando a tu carpeta de LoRAs"
-                    : "Solo disponible en modo ComfyUI local",
+            ok: lorasAvailable,
+            detail: lorasAvailable
+                ? `${loraCount} LoRAs en ComfyUI (loras/)`
+                : comfyReachable
+                    ? "ComfyUI activo — 0 LoRAs listadas en loras/"
+                    : "Solo disponibles si ComfyUI local responde",
         },
         {
-            label: "Generación imagen",
-            ok: isConnected,
-            detail: isComfyUI
-                ? "ComfyUI local — workflows flux_image.json (SDXL)"
-                : isHfSpace
-                    ? "HF FLUX API — FLUX.1-schnell — siempre disponible con token"
-                    : "Demo — sin generación real",
+            label: "Generación imagen (Auto)",
+            ok: cloudAvailable || comfyReachable,
+            detail: cloudAvailable && !comfyReachable
+                ? "HF FLUX API cloud — solo Auto sin referencias"
+                : comfyReachable && cloudAvailable
+                    ? "Cloud o ComfyUI según perfil/refs"
+                    : comfyReachable
+                        ? "Solo ComfyUI local"
+                        : "Sin motor de imagen disponible",
         },
         {
             label: "Upscale IA",
-            ok: comfyOk,
-            detail: comfyOk
+            ok: comfyReachable,
+            detail: comfyReachable
                 ? "Real-ESRGAN vía ComfyUI"
-                : "Requiere ComfyUI local — no disponible en modo HF Space o demo",
+                : "Requiere ComfyUI local activo",
         },
     ];
 
@@ -377,7 +384,9 @@ function StatusPanel({ engineStatus }) {
             style={{ background: "var(--surface-2)", borderColor: "var(--border)" }}
         >
             <div className="flex items-center gap-2 mb-1">
-                {comfyOk ? <Wifi size={14} style={{ color: "var(--ok)" }} /> : <WifiOff size={14} style={{ color: "var(--err)" }} />}
+                {comfyReachable
+                    ? <Wifi size={14} style={{ color: "var(--local)" }} />
+                    : <WifiOff size={14} style={{ color: "var(--err)" }} />}
                 <span className="text-xs font-semibold" style={{ color: "var(--text)" }}>Estado del sistema</span>
             </div>
             {rows.map(({ label, ok, detail }) => (
@@ -921,6 +930,18 @@ export default function CrearFotografiaPanel({
     const subjectSlot = isIdentitySwapMode ? REF_SLOT_LABELS.identity : REF_SLOT_LABELS.identityGeneric;
     const poseSlot = isIdentitySwapMode ? REF_SLOT_LABELS.scene : REF_SLOT_LABELS.sceneGeneric;
     const usesRefEngine = isIdentitySwapMode || totalRefs > 0;
+    const requiresComfyUILocal =
+        isPrivadoActive
+        || visualProfile === "privado_local"
+        || visualProfile === "referencias"
+        || visualProfile === "personaje_lora"
+        || creationMode === "personaje"
+        || (isIdentitySwapMode && totalRefs > 0)
+        || (visualProfile === "auto" && totalRefs > 0);
+    const cloudAvailable = engineStatus?.cloud_available === true;
+    const headerReady = requiresComfyUILocal
+        ? comfyuiReachable
+        : (cloudAvailable || comfyuiReachable);
 
     useEffect(() => {
         if (!usesRefEngine) return;
@@ -1025,10 +1046,12 @@ export default function CrearFotografiaPanel({
                         Motor local · <strong>{checkpointLabel}</strong> · fotografía realista con IA
                     </p>
                 </div>
-                <div className={`cf-foto-studio-hdr__engine ${engineStatus?.connected ? "cf-foto-studio-hdr__engine--ok" : "cf-foto-studio-hdr__engine--off"}`}>
-                    {engineStatus?.connected
-                        ? <><Wifi size={11} /> Listo para generar</>
-                        : <><WifiOff size={11} /> Motor desconectado</>
+                <div className={`cf-foto-studio-hdr__engine ${headerReady ? "cf-foto-studio-hdr__engine--ok" : "cf-foto-studio-hdr__engine--off"}`}>
+                    {requiresComfyUILocal && !comfyuiReachable
+                        ? <><WifiOff size={11} /> ComfyUI local requerido</>
+                        : headerReady
+                            ? <><Wifi size={11} /> {requiresComfyUILocal ? "ComfyUI local OK" : "Listo para generar"}</>
+                            : <><WifiOff size={11} /> Sin motor disponible</>
                     }
                 </div>
             </div>
@@ -1132,20 +1155,37 @@ export default function CrearFotografiaPanel({
             )}
 
             <div className="flex items-center justify-between gap-2 flex-wrap">
-                {!engineStatus?.connected && (
+                {requiresComfyUILocal && !comfyuiReachable && (
                     <div
                         className="flex items-center gap-2 px-3 py-2 rounded-lg text-[12px]"
                         style={{ background: "color-mix(in srgb, var(--err) 12%, var(--surface-2))", color: "var(--err)", border: "1px solid color-mix(in srgb, var(--err) 30%, transparent)" }}
                     >
-                        <WifiOff size={13} /> Motor no conectado — activa ComfyUI o FLUX para generar
+                        <WifiOff size={13} />
+                        ComfyUI local no está activo. Privado local y LoRAs no disponibles. No se enviará a cloud.
                     </div>
                 )}
-                {engineStatus?.connected && (
+                {requiresComfyUILocal && comfyuiReachable && (
                     <div
                         className="flex items-center gap-2 px-3 py-2 rounded-lg text-[12px]"
-                        style={{ background: "color-mix(in srgb, var(--ok) 10%, var(--surface-2))", color: "var(--ok)" }}
+                        style={{ background: "color-mix(in srgb, var(--local) 10%, var(--surface-2))", color: "var(--local)" }}
                     >
-                        <Wifi size={13} /> Motor conectado
+                        <Wifi size={13} /> ComfyUI local OK · sin cloud
+                    </div>
+                )}
+                {!requiresComfyUILocal && cloudAvailable && (
+                    <div
+                        className="flex items-center gap-2 px-3 py-2 rounded-lg text-[12px]"
+                        style={{ background: "color-mix(in srgb, var(--hf) 10%, var(--surface-2))", color: "var(--hf)" }}
+                    >
+                        <Wifi size={13} /> Cloud disponible (HF){comfyuiReachable ? " · ComfyUI también OK" : ""}
+                    </div>
+                )}
+                {!requiresComfyUILocal && !cloudAvailable && !comfyuiReachable && (
+                    <div
+                        className="flex items-center gap-2 px-3 py-2 rounded-lg text-[12px]"
+                        style={{ background: "color-mix(in srgb, var(--err) 12%, var(--surface-2))", color: "var(--err)", border: "1px solid color-mix(in srgb, var(--err) 30%, transparent)" }}
+                    >
+                        <WifiOff size={13} /> Sin motor de imagen — activa HF token o ComfyUI
                     </div>
                 )}
                 <div className="flex items-center gap-1 ml-auto">

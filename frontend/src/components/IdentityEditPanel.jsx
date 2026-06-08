@@ -237,7 +237,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
             {!comfyuiReachable && (
                 <div className="cf-sculptor-alert mb-4" role="alert">
                     <AlertTriangle size={14} />
-                    ComfyUI OFF — este modo está bloqueado hasta que arranque el motor local.
+                    ComfyUI local no está activo. Privado local y LoRAs no disponibles. No se enviará a cloud.
                 </div>
             )}
 
