@@ -305,6 +305,22 @@ class IdentityBodyEditRequest(BaseModel):
     checkpoint: str = ""
 
 
+class CharacterEvolutionRequest(BaseModel):
+    """Evolución de personaje adulto: img2img local SDXL. LOCAL ONLY."""
+    image_url: str
+    reference_image_url: str = ""
+    evolution_stage: str = "mature"
+    intensity: int = Field(50, ge=0, le=100)
+    preserve_identity: bool = True
+    preserve_pose: bool = True
+    preserve_clothing: bool = True
+    prompt: str = ""
+    negative_prompt: str = ""
+    lora_name: str = ""
+    lora_strength: float | None = Field(None, ge=-3.0, le=3.0)
+    checkpoint: str = ""
+
+
 class IdentityEditRequest(BaseModel):
     """Edición manual avanzada: imagen base + máscara + referencia facial. LOCAL ONLY."""
     image_url: str
@@ -756,7 +772,7 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
         print("[I2V] run_generation start", job_id, "engine=", engines.config.mode, flush=True)
     if job_type == "sculptor":
         print("[SCULPTOR] run_generation start", job_id, "engine=", engines.config.mode, flush=True)
-    if job_type in {"identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace"}:
+    if job_type in {"identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution"}:
         print(f"[{job_type.upper()}] run_generation start", job_id, "engine=", engines.config.mode, flush=True)
     try:
         await _update_job(job_id, status="running", stage="starting", message="Iniciando", progress=2)
@@ -883,7 +899,7 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                 )
                 return
         pub_image = ""
-        if raw_image or job_type in {"upscale", "sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace"}:
+        if raw_image or job_type in {"upscale", "sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution"}:
             img_src = raw_image or (raw_video if job_type == "upscale" else "")
             if img_src:
                 try:
@@ -909,11 +925,12 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             if meta.get("extend_method"):
                 merged_params["extend_method"] = meta["extend_method"]
             done["params"] = merged_params
-        if job_type in {"sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit"} and not (done.get("image_url") or done.get("video_url") or "").strip():
+        if job_type in {"sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "character_evolution"} and not (done.get("image_url") or done.get("video_url") or "").strip():
             label = (
                 "Cambio de rostro ReActor" if job_type == "identity_face_reactor"
                 else "Cambio de rostro automático" if job_type == "identity_face_auto"
                 else "Edición corporal" if job_type == "identity_body_edit"
+                else "Evolución de personaje" if job_type == "character_evolution"
                 else "Edición de identidad" if job_type == "identity_edit"
                 else "Escultor"
             )
@@ -950,12 +967,13 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                 (done.get("video_url") or "")[:120],
                 flush=True,
             )
-        if job_type in {"identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace"}:
+        if job_type in {"identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution"}:
             tag = (
                 "IDENTITY_FACE_REACTOR" if job_type == "identity_face_reactor"
                 else "IDENTITY_FACE_AUTO" if job_type == "identity_face_auto"
                 else "IDENTITY_BODY_ZONE" if job_type == "identity_body_zone_replace"
                 else "IDENTITY_BODY_EDIT" if job_type == "identity_body_edit"
+                else "CHARACTER_EVOLUTION" if job_type == "character_evolution"
                 else "IDENTITY_EDIT"
             )
             print(
@@ -1022,7 +1040,7 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             print("[I2V] result exception job=", job_id, "err=", str(e)[:300], flush=True)
         if job_type == "sculptor":
             print("[SCULPTOR] result exception", job_id, str(e)[:400], flush=True)
-        if job_type in {"identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace"}:
+        if job_type in {"identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution"}:
             print(f"[{job_type.upper()}] result exception", job_id, str(e)[:400], flush=True)
         await _update_job(job_id, status="failed", stage="error", message=str(e), error=str(e))
 
@@ -4212,6 +4230,10 @@ def _identity_body_zone_workflow_ready() -> bool:
     return (Path(__file__).parent / "workflows" / "identity_body_zone_replace.json").is_file()
 
 
+def _character_evolution_workflow_ready() -> bool:
+    return (Path(__file__).parent / "workflows" / "character_evolution.json").is_file()
+
+
 def _build_identity_edit_prompt(req: IdentityEditRequest) -> str:
     if (req.prompt or "").strip():
         return req.prompt.strip()
@@ -5010,6 +5032,201 @@ async def generate_identity_body_edit(req: IdentityBodyEditRequest, background: 
     params = await _prepare_identity_body_edit_params(req)
     job = await _create_job("identity_body_edit", params["prompt"], params)
     background.add_task(_run_generation, job["id"], "identity_body_edit", params)
+    return JobOut(**job)
+
+
+async def _prepare_character_evolution_params(req: CharacterEvolutionRequest) -> dict:
+    """Evolución de personaje adulto — img2img local. LOCAL ONLY."""
+    import character_evolution as cev
+
+    if not _character_evolution_workflow_ready():
+        raise HTTPException(
+            422,
+            detail={
+                "code": "character_evolution_workflow_missing",
+                "message": "Falta workflow character_evolution.json. No se enviará a cloud.",
+            },
+        )
+
+    await _require_comfyui(
+        "character_evolution_requires_comfyui",
+        "Evolución de personaje requiere ComfyUI activo.",
+    )
+
+    status = await cev.check_operational(engines.config.comfyui_url or "")
+    if not status.get("operational"):
+        raise HTTPException(
+            422,
+            detail={
+                "code": "character_evolution_not_operational",
+                "message": status.get("block_reason") or "Motor de evolución no operativo.",
+                "evolution_status": status,
+            },
+        )
+
+    stage_err = cev.validate_evolution_stage(req.evolution_stage)
+    if stage_err:
+        code = (
+            "blocked_age_stage"
+            if (req.evolution_stage or "").strip().lower() in cev.BLOCKED_UNDERAGE_STAGES
+            else "invalid_evolution_stage"
+        )
+        raise HTTPException(422, detail={"code": code, "message": stage_err})
+
+    safety_err = cev.validate_adult_only(
+        req.prompt,
+        req.negative_prompt,
+        cev.EVOLUTION_STAGES.get(req.evolution_stage, {}).get("prompt", ""),
+    )
+    if safety_err:
+        raise HTTPException(
+            422,
+            detail={"code": "adult_only_blocked", "message": safety_err},
+        )
+
+    params = req.model_dump()
+    params["image_path"] = _abs_path_from_url(req.image_url)
+    if not Path(params["image_path"]).is_file():
+        raise HTTPException(400, "Imagen base no encontrada.")
+
+    ref_url = (req.reference_image_url or "").strip()
+    if ref_url:
+        ref_path = _abs_path_from_url(ref_url)
+        if not Path(ref_path).is_file():
+            raise HTTPException(400, "Referencia opcional no encontrada.")
+        params["reference_image_url"] = ref_url
+
+    denoise = cev.intensity_to_denoise(req.intensity, req.evolution_stage)
+    params["denoise_strength"] = denoise
+    params["prompt"] = cev.build_prompt(
+        req.evolution_stage,
+        preserve_pose=req.preserve_pose,
+        preserve_clothing=req.preserve_clothing,
+        extra_prompt=req.prompt,
+    )
+    params["negative_prompt"] = (req.negative_prompt or "").strip() or cev.DEFAULT_NEGATIVE
+    params["subject_strength"] = (
+        max(0.45, min(0.95, 0.45 + (req.intensity / 200.0)))
+        if req.preserve_identity
+        else 0.18
+    )
+
+    if req.lora_name and req.lora_strength is not None and req.lora_strength != 0.0:
+        params["loras"] = [{"name": req.lora_name.strip(), "strength": float(req.lora_strength)}]
+
+    params["visual_profile"] = "privado_local"
+    params["_force_comfyui"] = True
+    params["_local_only"] = True
+    params["quality_mode"] = "quality"
+
+    import privado_local_routing
+
+    ckpts, loras = await _fetch_comfyui_model_names()
+    resolution = privado_local_routing.resolve_privado_local_models(
+        installed_checkpoints=ckpts,
+        installed_loras=loras,
+        user_checkpoint=(req.checkpoint or "").strip(),
+        user_lora=(req.lora_name or "").strip(),
+        has_subject=bool(ref_url or req.preserve_identity),
+        has_pose=False,
+    )
+    if resolution.get("checkpoint"):
+        params["checkpoint"] = resolution["checkpoint"]
+
+    stage_meta = cev.EVOLUTION_STAGES.get(req.evolution_stage, {})
+    age_lora_used = False
+    for item in params.get("loras") or []:
+        name = (item.get("name") or "").lower()
+        if any(k in name for k in ("age", "slider", "young", "old", "elder")):
+            age_lora_used = True
+            break
+    meta = params.setdefault("_photo_meta", {})
+    meta.update({
+        "edit_mode": "character_evolution",
+        "base_image": req.image_url,
+        "reference_image": ref_url or None,
+        "evolution_stage": req.evolution_stage,
+        "evolution_label": stage_meta.get("label"),
+        "intensity": req.intensity,
+        "preserve_identity": req.preserve_identity,
+        "preserve_pose": req.preserve_pose,
+        "preserve_clothing": req.preserve_clothing,
+        "workflow": "character_evolution.json",
+        "workflow_template": "character_evolution.json",
+        "checkpoint": params.get("checkpoint"),
+        "lora": req.lora_name or None,
+        "local_only": True,
+        "cloud_allowed": False,
+        "age_lora_used": age_lora_used,
+        "experimental": True,
+        "motor_note": "img2img SDXL + IP-Adapter · prompt por etapa · LoRA edad opcional",
+    })
+    params["engine_stack"] = "LOCAL · evolución experimental (solo adultos)"
+    return params
+
+
+@api.get("/engine/character-evolution-preview")
+async def character_evolution_preview(checkpoint: str = ""):
+    """Preview del módulo Evolución de personaje."""
+    import character_evolution as cev
+    import privado_local_routing
+
+    comfy_ok = await _comfyui_is_reachable()
+    status = await cev.check_operational(engines.config.comfyui_url or "")
+    ckpts, loras = await _fetch_comfyui_model_names()
+    resolution = privado_local_routing.resolve_privado_local_models(
+        installed_checkpoints=ckpts,
+        installed_loras=loras,
+        user_checkpoint=checkpoint.strip(),
+        user_lora="",
+        has_subject=True,
+        has_pose=False,
+    )
+    age_loras = [
+        n for n in loras
+        if any(k in n.lower() for k in ("age", "slider", "young", "old", "elder"))
+    ]
+    return {
+        "mode": "character_evolution",
+        "local_only": True,
+        "cloud_allowed": False,
+        "comfyui_reachable": comfy_ok,
+        "workflow_ready": _character_evolution_workflow_ready(),
+        "workflow_template": "character_evolution.json",
+        "operational": status.get("operational"),
+        "evolution_status": status,
+        "stages": [
+            {"id": sid, "label": cfg["label"]}
+            for sid, cfg in cev.EVOLUTION_STAGES.items()
+        ],
+        "checkpoint": resolution.get("checkpoint") or resolution.get("checkpoint_hint"),
+        "age_lora_available": bool(age_loras),
+        "age_loras": age_loras[:8],
+        "adult_only": True,
+        "warning": (
+            "Experimental · evolución local del personaje. Solo adultos. "
+            "Puede requerir ajuste de prompt o LoRA de edad."
+        ),
+    }
+
+
+@api.post("/generate/character-evolution", response_model=JobOut)
+async def generate_character_evolution(req: CharacterEvolutionRequest, background: BackgroundTasks):
+    """Evolución de personaje adulto. LOCAL ONLY."""
+    await _reload_engine_from_db()
+    print(
+        "[CHARACTER_EVOLUTION] request",
+        {
+            "image_url": (req.image_url or "")[:80],
+            "stage": req.evolution_stage,
+            "intensity": req.intensity,
+            "preserve_identity": req.preserve_identity,
+        },
+        flush=True,
+    )
+    params = await _prepare_character_evolution_params(req)
+    job = await _create_job("character_evolution", params["prompt"], params)
+    background.add_task(_run_generation, job["id"], "character_evolution", params)
     return JobOut(**job)
 
 

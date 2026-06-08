@@ -13,7 +13,7 @@
  */
 import {
     Aperture, Beaker, BookOpen, Camera, Clapperboard, Film, FolderOpen,
-    GraduationCap, History, Home, Image as ImageIcon, Landmark, Layers,
+    Clock, GraduationCap, History, Home, Image as ImageIcon, Landmark, Layers,
     Palette, PenLine, Search, Settings2, SlidersHorizontal, Sparkles,
     Star, Users, Video, Wand2,
 } from "lucide-react";
@@ -47,6 +47,7 @@ export const NAV_EQUIVALENCE = [
 
     // ── PERSONAJES ────────────────────────────────────────────────────────
     { block: "Personajes", viewId: "characters",         label: "Biblioteca",            icon: Users,             status: "real" },
+    { block: "Personajes", viewId: "char_evolution",    label: "Evolución de personaje", icon: Clock,          status: "beta",     requirement: "Solo local · ComfyUI · adultos" },
     { block: "Personajes", viewId: "training",           label: "Entrenar LoRA",         icon: GraduationCap,     status: "real",     requirement: "Requiere Kohya" },
     { block: "Personajes", viewId: "continuity",         label: "Continuidad",           icon: Clapperboard,      status: "real",     requirement: "Requiere personaje" },
     { block: "Personajes", viewId: "marketplace",        label: "LoRAs / Marketplace",   icon: Sparkles,          status: "real",     requirement: "Biblioteca · local", tier: "secondary" },

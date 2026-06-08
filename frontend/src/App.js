@@ -8,6 +8,7 @@ import CameraAnglePanel from "./components/CameraAnglePanel";
 import PersonalizadorPanel from "./components/PersonalizadorPanel";
 import SculptorPanel from "./components/SculptorPanel";
 import IdentityEditPanel from "./components/IdentityEditPanel";
+import CharacterEvolutionPanel from "./components/CharacterEvolutionPanel";
 import Gallery from "./components/Gallery";
 import ImageLabPanel from "./components/ImageLabPanel";
 import CrearFotografiaPanel from "./components/CrearFotografiaPanel";
@@ -241,6 +242,7 @@ const HERO_COPY = {
     personalizador: { title: "Personalizador de prompts",          sub: "Arma prompts para imagen/vídeo, revisa la carpeta local de referencias y envía al generador." },
     sculptor:      { title: "Escultor de Cuerpo",                  sub: "Pinta la zona, ajusta los sliders y genera: inpaint + LoRA sliders aplicados solo a la máscara." },
     training:      { title: "Entrenamiento LoRA (Kohya)",          sub: "Prepara el dataset, lanza Kohya sd-scripts y ajusta los sliders de LoRA de identidad y edad." },
+    char_evolution: { title: "Evolución de personaje",           sub: "Variantes por etapa desde una foto base. Experimental · solo adultos · ComfyUI local." },
     artist_styles: { title: "Colecciones de Artista",              sub: "Genera imágenes en el estilo de artistas seleccionados, convierte fotos a ese estilo o crea series completas." },
 };
 
@@ -1118,6 +1120,15 @@ export default function App() {
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
                                 <IdentityEditPanel onError={setApiError} engineStatus={engineStatus} />
+                            </section>
+                        )}
+
+                        {view === "char_evolution" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-character-evolution">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <CharacterEvolutionPanel onError={setApiError} engineStatus={engineStatus} />
                             </section>
                         )}
 

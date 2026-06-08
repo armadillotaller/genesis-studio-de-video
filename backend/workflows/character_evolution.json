@@ -1,0 +1,108 @@
+{
+  "_comment": "Genesis Character Evolution — SDXL img2img + IP-Adapter PLUS opcional. Sin LoRA por defecto (engines inyecta LoraLoader si hay loras en params). LOCAL ONLY · solo adultos.",
+
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "_meta": { "title": "SDXL Checkpoint" },
+    "inputs": {
+      "ckpt_name": "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors"
+    }
+  },
+
+  "2": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Positive Prompt" },
+    "inputs": {
+      "text": "adult person, same identity, photorealistic portrait, natural skin",
+      "clip": ["1", 1]
+    }
+  },
+
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Negative Prompt" },
+    "inputs": {
+      "text": "child, teenager, minor, underage, low quality, blurry, distorted, watermark, wrong person",
+      "clip": ["1", 1]
+    }
+  },
+
+  "4": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Source Image" },
+    "inputs": {
+      "image": "input.png"
+    }
+  },
+
+  "7": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Reference Subject" },
+    "inputs": {
+      "image": "reference.png",
+      "upload": "image"
+    }
+  },
+
+  "8": {
+    "class_type": "easy ipadapterApply",
+    "_meta": { "title": "IPAdapter Subject Identity" },
+    "inputs": {
+      "model": ["1", 0],
+      "image": ["7", 0],
+      "preset": "PLUS (high strength)",
+      "lora_strength": 0.5,
+      "provider": "CUDA",
+      "weight": 0.72,
+      "weight_faceidv2": 0.0,
+      "start_at": 0.0,
+      "end_at": 1.0,
+      "cache_mode": "all",
+      "use_tiled": false
+    }
+  },
+
+  "9": {
+    "class_type": "VAEEncode",
+    "_meta": { "title": "VAE Encode Source" },
+    "inputs": {
+      "pixels": ["4", 0],
+      "vae": ["1", 2]
+    }
+  },
+
+  "11": {
+    "class_type": "KSampler",
+    "_meta": { "title": "KSampler Evolution" },
+    "inputs": {
+      "model": ["8", 0],
+      "positive": ["2", 0],
+      "negative": ["3", 0],
+      "latent_image": ["9", 0],
+      "seed": 0,
+      "steps": 28,
+      "cfg": 6.5,
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "denoise": 0.48
+    }
+  },
+
+  "12": {
+    "class_type": "VAEDecode",
+    "_meta": { "title": "VAE Decode" },
+    "inputs": {
+      "samples": ["11", 0],
+      "vae": ["1", 2]
+    }
+  },
+
+  "13": {
+    "class_type": "SaveImage",
+    "_meta": { "title": "Save Result" },
+    "inputs": {
+      "images": ["12", 0],
+      "filename_prefix": "genesis_character_evolution"
+    }
+  }
+}

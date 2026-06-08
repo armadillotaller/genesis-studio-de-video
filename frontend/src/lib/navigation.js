@@ -16,6 +16,8 @@ export const VIEW_PARENT = {
     camera_ia: HOME_VIEW,
     narrative_prompt: HOME_VIEW,
     characters: HOME_VIEW,
+    char_evolution: "characters",
+    identity_edit: HOME_VIEW,
     training: "characters",
     char_lib: "characters",
     char_create: "characters",

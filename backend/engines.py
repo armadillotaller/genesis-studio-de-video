@@ -220,9 +220,9 @@ async def generate(job_type: str, params: dict, progress_cb) -> dict:
         return await _generate_comfyui(job_type, params, progress_cb)
 
     if mode == "hf_space":
-        if job_type in {"sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace"}:
+        if job_type in {"sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution"}:
             raise RuntimeError(
-                f"{'Edición de identidad' if job_type in {'identity_edit', 'identity_face_auto', 'identity_face_reactor', 'identity_body_edit', 'identity_body_zone_replace'} else 'Escultor'} requiere motor "
+                f"{'Edición de identidad' if job_type in {'identity_edit', 'identity_face_auto', 'identity_face_reactor', 'identity_body_edit', 'identity_body_zone_replace', 'character_evolution'} else 'Escultor'} requiere motor "
                 "local_comfyui (ComfyUI + workflow local). "
                 "HF Space solo sirve para Imagen→Vídeo / Texto→Vídeo. Cambia el motor en Ajustes."
             )
@@ -886,7 +886,7 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             params.setdefault("_photo_meta", {})["workflow_template"] = template_path.name
 
         # 1. Upload media to ComfyUI input/
-        if job_type in {"i2v", "sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace"} and params.get("image_path"):
+        if job_type in {"i2v", "sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution"} and params.get("image_path"):
             await progress_cb(stage="uploading", message="Subiendo imagen a ComfyUI...", progress=8)
             uploaded = await _comfy_upload_image(cli, base, params["image_path"])
             _inject_source_image(workflow, uploaded)
@@ -1055,6 +1055,28 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             meta_be = params.setdefault("_photo_meta", {})
             meta_be["body_ref_used"] = {"comfy_name": ref_uploaded, "source_url": body_url}
 
+        if job_type == "character_evolution":
+            server_base = params.get("_server_base", "http://127.0.0.1:8000")
+            ref_url = (params.get("reference_image_url") or "").strip()
+            if params.get("preserve_identity") and not ref_url:
+                ref_url = (params.get("image_url") or "").strip()
+            if params.get("preserve_identity") and ref_url:
+                local_ref = await _download_ref_image(ref_url, base_url=server_base)
+                if not local_ref or not Path(local_ref).exists():
+                    raise RuntimeError("No se pudo cargar la referencia de identidad.")
+                await progress_cb(
+                    stage="uploading",
+                    message="Subiendo referencia de identidad…",
+                    progress=10,
+                )
+                ref_uploaded = await _comfy_upload_image(cli, base, local_ref)
+                _inject_node_image(workflow, ref_uploaded, title_keyword="subject")
+                meta_ce = params.setdefault("_photo_meta", {})
+                meta_ce["reference_image_used"] = {
+                    "comfy_name": ref_uploaded,
+                    "source_url": ref_url,
+                }
+
         if job_type == "identity_body_zone_replace":
             server_base = params.get("_server_base", "http://127.0.0.1:8000")
             src_url = (params.get("source_image_url") or "").strip()
@@ -1086,7 +1108,7 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
         _inject_loras(workflow, params)
         _adapt_unet_loaders(workflow, models, params)
         # Para flux_image: inyectar checkpoint, steps, CFG dinámicamente
-        if job_type in {"flux_image", "identity_edit", "identity_body_edit", "identity_body_zone_replace"}:
+        if job_type in {"flux_image", "identity_edit", "identity_body_edit", "identity_body_zone_replace", "character_evolution"}:
             _inject_ipadapter_strengths(workflow, params)
             _inject_checkpoint(workflow, params, models)
             if job_type == "flux_image":
@@ -1127,7 +1149,7 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                 media_url = _extract_comfy_output_url(base, outputs, job_type)
                 if media_url:
                     await progress_cb(stage="complete", message="ComfyUI completó", progress=100)
-                    is_image_job = job_type in {"flux_image", "upscale", "sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace"}
+                    is_image_job = job_type in {"flux_image", "upscale", "sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution"}
                     result_key = "image_url" if is_image_job else "video_url"
                     meta_out: dict = {
                         "engine": "local_comfyui",
@@ -1313,7 +1335,7 @@ def _extract_video_url(base: str, outputs: dict) -> str:
 
 def _extract_comfy_output_url(base: str, outputs: dict, job_type: str) -> str:
     """Extrae URL view de ComfyUI (vídeo o imagen según job)."""
-    prefer_image = job_type in {"sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "flux_image", "upscale"}
+    prefer_image = job_type in {"sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution", "flux_image", "upscale"}
     image_ext = (".png", ".jpg", ".jpeg", ".webp")
     video_ext = (".mp4", ".webm", ".mov", ".gif", ".avi", ".m4v")
     found_image = ""
