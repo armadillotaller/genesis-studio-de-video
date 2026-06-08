@@ -1,0 +1,147 @@
+{
+  "_comment": "Genesis Auto Face — SDXL inpaint rostro automático + IPAdapterFaceID PLUS V2. Params: subject_strength→weight/weight_faceidv2, denoise_strength→KSampler. Máscara auto en backend. LOCAL ONLY.",
+
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "_meta": { "title": "SDXL Checkpoint" },
+    "inputs": {
+      "ckpt_name": "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors"
+    }
+  },
+
+  "2": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Positive Prompt" },
+    "inputs": {
+      "text": "same person, same pose, same lighting, same framing, photorealistic face, detailed skin, natural eyes",
+      "clip": ["1", 1]
+    }
+  },
+
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Negative Prompt" },
+    "inputs": {
+      "text": "low quality, blurry, distorted, watermark, ugly, deformed, extra eyes, wrong face, different person, melted face, bad anatomy",
+      "clip": ["1", 1]
+    }
+  },
+
+  "4": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Source Image" },
+    "inputs": {
+      "image": "input.png"
+    }
+  },
+
+  "5": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Face Reference" },
+    "inputs": {
+      "image": "face_ref.png"
+    }
+  },
+
+  "6": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Mask Image" },
+    "inputs": {
+      "image": "mask.png"
+    }
+  },
+
+  "7": {
+    "class_type": "ImageToMask",
+    "_meta": { "title": "Face Mask" },
+    "inputs": {
+      "image": ["6", 0],
+      "channel": "red"
+    }
+  },
+
+  "8": {
+    "class_type": "IPAdapterUnifiedLoaderFaceID",
+    "_meta": { "title": "FaceID Loader PLUS V2" },
+    "inputs": {
+      "model": ["1", 0],
+      "preset": "FACEID PLUS V2",
+      "lora_strength": 0.75,
+      "provider": "CUDA"
+    }
+  },
+
+  "9": {
+    "class_type": "IPAdapterInsightFaceLoader",
+    "_meta": { "title": "InsightFace Loader" },
+    "inputs": {
+      "provider": "CUDA",
+      "model_name": "buffalo_l"
+    }
+  },
+
+  "10": {
+    "class_type": "IPAdapterFaceID",
+    "_meta": { "title": "IPAdapter FaceID Apply" },
+    "inputs": {
+      "model": ["8", 0],
+      "ipadapter": ["8", 1],
+      "image": ["5", 0],
+      "weight": 0.85,
+      "weight_faceidv2": 1.0,
+      "weight_type": "linear",
+      "combine_embeds": "concat",
+      "start_at": 0.0,
+      "end_at": 1.0,
+      "embeds_scaling": "V only",
+      "insightface": ["9", 0],
+      "attn_mask": ["7", 0]
+    }
+  },
+
+  "11": {
+    "class_type": "VAEEncodeForInpaint",
+    "_meta": { "title": "VAE Encode Inpaint Face" },
+    "inputs": {
+      "pixels": ["4", 0],
+      "vae": ["1", 2],
+      "mask": ["7", 0],
+      "grow_mask_by": 18
+    }
+  },
+
+  "12": {
+    "class_type": "KSampler",
+    "_meta": { "title": "KSampler Face Inpaint" },
+    "inputs": {
+      "model": ["10", 0],
+      "positive": ["2", 0],
+      "negative": ["3", 0],
+      "latent_image": ["11", 0],
+      "seed": 0,
+      "steps": 28,
+      "cfg": 6.5,
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "denoise": 0.52
+    }
+  },
+
+  "13": {
+    "class_type": "VAEDecode",
+    "_meta": { "title": "VAE Decode" },
+    "inputs": {
+      "samples": ["12", 0],
+      "vae": ["1", 2]
+    }
+  },
+
+  "14": {
+    "class_type": "SaveImage",
+    "_meta": { "title": "Save Result" },
+    "inputs": {
+      "images": ["13", 0],
+      "filename_prefix": "genesis_identity_face_auto"
+    }
+  }
+}

@@ -220,9 +220,9 @@ async def generate(job_type: str, params: dict, progress_cb) -> dict:
         return await _generate_comfyui(job_type, params, progress_cb)
 
     if mode == "hf_space":
-        if job_type in {"sculptor", "identity_edit"}:
+        if job_type in {"sculptor", "identity_edit", "identity_face_auto"}:
             raise RuntimeError(
-                f"{'Edición de identidad' if job_type == 'identity_edit' else 'Escultor'} requiere motor "
+                f"{'Edición de identidad' if job_type in {'identity_edit', 'identity_face_auto'} else 'Escultor'} requiere motor "
                 "local_comfyui (ComfyUI + workflow local). "
                 "HF Space solo sirve para Imagen→Vídeo / Texto→Vídeo. Cambia el motor en Ajustes."
             )
@@ -886,7 +886,7 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             params.setdefault("_photo_meta", {})["workflow_template"] = template_path.name
 
         # 1. Upload media to ComfyUI input/
-        if job_type in {"i2v", "sculptor", "identity_edit"} and params.get("image_path"):
+        if job_type in {"i2v", "sculptor", "identity_edit", "identity_face_auto"} and params.get("image_path"):
             await progress_cb(stage="uploading", message="Subiendo imagen a ComfyUI...", progress=8)
             uploaded = await _comfy_upload_image(cli, base, params["image_path"])
             _inject_source_image(workflow, uploaded)
@@ -984,12 +984,31 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             _inject_source_image(workflow, uploaded)
 
         # 2a. Upload mask for sculptor / identity edit
-        if job_type in {"sculptor", "identity_edit"} and params.get("mask_path"):
+        if job_type in {"sculptor", "identity_edit", "identity_face_auto"} and params.get("mask_path"):
             await progress_cb(stage="uploading", message="Subiendo máscara a ComfyUI...", progress=12)
             mask_uploaded = await _comfy_upload_image(cli, base, params["mask_path"])
             _inject_mask(workflow, mask_uploaded)
 
-        # 2a-b. Referencia de identidad (identity edit)
+        # 2a-b. Referencia facial (auto face)
+        if job_type == "identity_face_auto":
+            server_base = params.get("_server_base", "http://127.0.0.1:8000")
+            face_url = (params.get("face_ref_url") or params.get("subject_ref_url") or "").strip()
+            if not face_url:
+                raise RuntimeError("Cambio de rostro automático requiere referencia de rostro.")
+            local_ref = await _download_ref_image(face_url, base_url=server_base)
+            if not local_ref or not Path(local_ref).exists():
+                raise RuntimeError("No se pudo cargar la referencia de rostro.")
+            await progress_cb(
+                stage="uploading",
+                message="Subiendo referencia de rostro…",
+                progress=10,
+            )
+            ref_uploaded = await _comfy_upload_image(cli, base, local_ref)
+            _inject_node_image(workflow, ref_uploaded, title_keyword="face")
+            meta_af = params.setdefault("_photo_meta", {})
+            meta_af["face_ref_used"] = {"comfy_name": ref_uploaded, "source_url": face_url}
+
+        # 2a-c. Referencia de identidad (identity edit manual)
         if job_type == "identity_edit":
             server_base = params.get("_server_base", "http://127.0.0.1:8000")
             subject_url = (params.get("subject_ref_url") or "").strip()
@@ -1035,6 +1054,9 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             _inject_checkpoint(workflow, params, models)
             if job_type == "flux_image":
                 _inject_steps_cfg(workflow, params)
+        if job_type == "identity_face_auto":
+            _inject_faceid_strengths(workflow, params)
+            _inject_checkpoint(workflow, params, models)
         if params.get("denoise_strength") is not None:
             _inject_denoise(workflow, float(params["denoise_strength"]))
         _inject_continuity_seed(workflow, params)
@@ -1066,7 +1088,7 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                 media_url = _extract_comfy_output_url(base, outputs, job_type)
                 if media_url:
                     await progress_cb(stage="complete", message="ComfyUI completó", progress=100)
-                    is_image_job = job_type in {"flux_image", "upscale", "sculptor", "identity_edit"}
+                    is_image_job = job_type in {"flux_image", "upscale", "sculptor", "identity_edit", "identity_face_auto"}
                     result_key = "image_url" if is_image_job else "video_url"
                     meta_out: dict = {
                         "engine": "local_comfyui",
@@ -1252,7 +1274,7 @@ def _extract_video_url(base: str, outputs: dict) -> str:
 
 def _extract_comfy_output_url(base: str, outputs: dict, job_type: str) -> str:
     """Extrae URL view de ComfyUI (vídeo o imagen según job)."""
-    prefer_image = job_type in {"sculptor", "identity_edit", "flux_image", "upscale"}
+    prefer_image = job_type in {"sculptor", "identity_edit", "identity_face_auto", "flux_image", "upscale"}
     image_ext = (".png", ".jpg", ".jpeg", ".webp")
     video_ext = (".mp4", ".webm", ".mov", ".gif", ".avi", ".m4v")
     found_image = ""
@@ -1844,6 +1866,28 @@ def _inject_ipadapter_strengths(workflow: dict, params: dict) -> None:
         meta = params.setdefault("_photo_meta", {})
         meta["ipadapter_strengths_applied"] = applied
         logger.info("flux_image ipadapter strengths %s", applied)
+
+
+def _inject_faceid_strengths(workflow: dict, params: dict) -> None:
+    """Inyecta subject_strength en IPAdapterFaceID (weight + weight_faceidv2)."""
+    sub = params.get("subject_strength")
+    if sub is None:
+        return
+    w = max(0.2, min(1.2, float(sub)))
+    w_fid = max(0.4, min(1.5, float(sub) * 1.1))
+    applied = False
+    for node in workflow.values():
+        if not isinstance(node, dict) or node.get("class_type") != "IPAdapterFaceID":
+            continue
+        inp = node.setdefault("inputs", {})
+        inp["weight"] = w
+        inp["weight_faceidv2"] = w_fid
+        applied = True
+    if applied:
+        meta = params.setdefault("_photo_meta", {})
+        meta["faceid_strengths_applied"] = {"weight": w, "weight_faceidv2": w_fid}
+        meta["node_used"] = "IPAdapterFaceID"
+        logger.info("identity_face_auto faceid strengths weight=%s faceidv2=%s", w, w_fid)
 
 
 def _inject_checkpoint(workflow: dict, params: dict, models: dict) -> None:

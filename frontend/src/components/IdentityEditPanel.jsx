@@ -119,6 +119,7 @@ function UploadThumb({ url, alt }) {
 }
 
 export default function IdentityEditPanel({ onError, engineStatus }) {
+    const [panelMode, setPanelMode] = useState("face_auto");
     const [baseImage, setBaseImage] = useState(null);
     const [subjectRef, setSubjectRef] = useState(null);
     const [bodyRef, setBodyRef] = useState(null);
@@ -127,6 +128,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
     const [resultUrl, setResultUrl] = useState(null);
     const [jobStatus, setJobStatus] = useState(null);
     const [preview, setPreview] = useState(null);
+    const [autoPreview, setAutoPreview] = useState(null);
 
     const [maskMode, setMaskMode] = useState("face");
     const [identityStrength, setIdentityStrength] = useState(0.85);
@@ -152,16 +154,29 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
 
     useEffect(() => {
         let alive = true;
+        api.get("/engine/identity-face-auto-preview")
+            .then((r) => { if (alive) setAutoPreview(r.data); })
+            .catch(() => { if (alive) setAutoPreview(null); });
+        return () => { alive = false; };
+    }, []);
+
+    useEffect(() => {
+        if (panelMode !== "manual") return undefined;
+        let alive = true;
         api.get("/engine/identity-edit-preview", { params: { mask_mode: maskMode } })
             .then((r) => { if (alive) setPreview(r.data); })
             .catch(() => { if (alive) setPreview(null); });
         return () => { alive = false; };
-    }, [maskMode]);
+    }, [maskMode, panelMode]);
 
     useEffect(() => {
+        if (panelMode === "face_auto") {
+            setDenoise(0.52);
+            return;
+        }
         const z = ZONE_OPTIONS.find((o) => o.id === maskMode);
         if (z) setDenoise(z.denoise);
-    }, [maskMode]);
+    }, [maskMode, panelMode]);
 
     async function uploadFile(file, setter) {
         if (!file) return;
@@ -310,13 +325,77 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
         lastPoint.current = null;
     }
 
-    async function handleGenerate() {
+    function startJobPoll(job) {
+        setJobStatus(job);
+        pollRef.current = setInterval(async () => {
+            try {
+                const pr = await api.get(`/jobs/${job.id}`);
+                setJobStatus(pr.data);
+                if (["completed", "failed"].includes(pr.data.status)) {
+                    clearInterval(pollRef.current);
+                    pollRef.current = null;
+                    setSubmitting(false);
+                    const outUrl = pr.data.image_url || pr.data.thumbnail_url || pr.data.video_url;
+                    if (pr.data.status === "completed" && outUrl) {
+                        setResultUrl(absUrl(outUrl));
+                    } else if (pr.data.status === "failed") {
+                        onError?.(pr.data.message || pr.data.error || "Generación fallida.");
+                    }
+                }
+            } catch (pollErr) {
+                console.error("[IDENTITY_EDIT] poll", pollErr);
+            }
+        }, 1500);
+    }
+
+    async function handleAutoGenerate() {
         if (!baseImage) {
-            onError?.("Sube la imagen base (Paso 1) antes de generar.");
+            onError?.("Sube la imagen base antes de cambiar el rostro.");
             return;
         }
-        if (!subjectRef && !bodyRef) {
-            onError?.("Sube al menos una referencia de rostro (Paso 2) o corporal (Paso 3).");
+        if (!subjectRef) {
+            onError?.("Sube una referencia de rostro.");
+            return;
+        }
+        if (!comfyuiReachable) {
+            onError?.("ComfyUI local no está activo. Este modo no se envía a cloud.");
+            return;
+        }
+        if (!autoPreview?.workflow_ready) {
+            onError?.("Falta workflow identity_face_auto.json.");
+            return;
+        }
+        if (!autoPreview?.faceid_operational) {
+            onError?.(autoPreview?.faceid_status?.block_reason || "FaceID fuerte no está operativo.");
+            return;
+        }
+
+        setSubmitting(true);
+        setResultUrl(null);
+        setJobStatus(null);
+        onError?.(null);
+
+        try {
+            const r = await api.post("/generate/identity-face-auto", {
+                image_url: baseImage.url,
+                face_ref_url: subjectRef.url,
+                identity_strength: identityStrength,
+                denoise_strength: denoise,
+            });
+            startJobPoll(r.data);
+        } catch (err) {
+            onError?.(formatAxiosDetail(err));
+            setSubmitting(false);
+        }
+    }
+
+    async function handleManualGenerate() {
+        if (!baseImage) {
+            onError?.("Sube la imagen base antes de generar.");
+            return;
+        }
+        if (!subjectRef) {
+            onError?.("Sube una referencia de rostro para el modo manual.");
             return;
         }
         if (!comfyuiReachable) {
@@ -324,7 +403,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
             return;
         }
         if (!preview?.workflow_ready) {
-            onError?.("Falta workflow local identity_edit.json. No se enviará a cloud.");
+            onError?.("Falta workflow local identity_edit.json.");
             return;
         }
         if (!maskHasPaintedArea()) {
@@ -333,57 +412,35 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
         }
         const exportedMask = exportMaskFromOverlay(overlayRef.current);
         if (!exportedMask.dataUrl || exportedMask.dataUrl.length < 400) {
-            onError?.("La máscara es demasiado pequeña. Pinta un poco más sobre la zona a modificar.");
+            onError?.("La máscara es demasiado pequeña. Pinta un poco más.");
             return;
         }
         if ((exportedMask.whitePixels || 0) < MIN_MASK_WHITE_PIXELS) {
-            onError?.("La máscara exportada no tiene zona blanca suficiente. Pinta más sobre la zona a modificar.");
+            onError?.("La máscara exportada no tiene zona blanca suficiente.");
             return;
         }
         setMaskExportPreview(exportedMask.dataUrl);
         setMaskWhitePixels(exportedMask.whitePixels || 0);
-
         setSubmitting(true);
         setResultUrl(null);
         setJobStatus(null);
         onError?.(null);
 
-        const payload = {
-            image_url: baseImage.url,
-            mask_dataurl: exportedMask.dataUrl,
-            subject_ref_url: subjectRef?.url || "",
-            body_ref_url: bodyRef?.url || "",
-            mask_mode: maskMode,
-            identity_strength: identityStrength,
-            denoise_strength: denoise,
-            preserve_pose: true,
-            preserve_lighting: true,
-            preserve_framing: true,
-        };
-
         try {
-            const r = await api.post("/generate/identity-edit", payload);
-            const job = r.data;
-            setJobStatus(job);
-            pollRef.current = setInterval(async () => {
-                try {
-                    const pr = await api.get(`/jobs/${job.id}`);
-                    setJobStatus(pr.data);
-                    if (["completed", "failed"].includes(pr.data.status)) {
-                        clearInterval(pollRef.current);
-                        pollRef.current = null;
-                        setSubmitting(false);
-                        const outUrl = pr.data.image_url || pr.data.thumbnail_url || pr.data.video_url;
-                        if (pr.data.status === "completed" && outUrl) {
-                            setResultUrl(absUrl(outUrl));
-                        } else if (pr.data.status === "failed") {
-                            onError?.(pr.data.message || pr.data.error || "Generación fallida.");
-                        }
-                    }
-                } catch (pollErr) {
-                    console.error("[IDENTITY_EDIT] poll", pollErr);
-                }
-            }, 1500);
+            const r = await api.post("/generate/identity-edit", {
+                image_url: baseImage.url,
+                mask_dataurl: exportedMask.dataUrl,
+                subject_ref_url: subjectRef?.url || "",
+                body_ref_url: "",
+                mask_mode: maskMode,
+                identity_strength: identityStrength,
+                denoise_strength: denoise,
+                edit_mode: "manual",
+                preserve_pose: true,
+                preserve_lighting: true,
+                preserve_framing: true,
+            });
+            startJobPoll(r.data);
         } catch (err) {
             onError?.(formatAxiosDetail(err));
             setSubmitting(false);
@@ -428,9 +485,49 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                     Cambiar rostro / cuerpo
                 </h1>
                 <p style={{ margin: "0.65rem 0 0", fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)", maxWidth: 640 }}>
-                    Edita una imagen base usando referencias propias o consentidas. Todo se procesa en local con ComfyUI.
+                    Primero cambiar rostro automático. La máscara manual es solo para retoques avanzados.
                 </p>
             </header>
+
+            <div style={{ display: "grid", gap: "0.75rem", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", marginBottom: "0.5rem" }}>
+                <button
+                    type="button"
+                    onClick={() => setPanelMode("face_auto")}
+                    style={{
+                        textAlign: "left",
+                        padding: "1rem 1.1rem",
+                        borderRadius: 12,
+                        border: panelMode === "face_auto" ? "2px solid var(--local)" : "1px solid var(--border)",
+                        background: panelMode === "face_auto" ? "color-mix(in srgb, var(--local) 14%, var(--surface-2))" : "var(--surface-2)",
+                        cursor: "pointer",
+                    }}
+                >
+                    <div style={{ fontWeight: 700, color: "var(--text)", marginBottom: "0.35rem" }}>Cambiar rostro automático</div>
+                    <div style={{ fontSize: "0.9rem", color: "var(--text-muted)", lineHeight: 1.5 }}>
+                        Sube imagen base y referencia de rostro. Génesis detecta la cara y adapta identidad. No hace falta pintar.
+                    </div>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setPanelMode("manual")}
+                    style={{
+                        textAlign: "left",
+                        padding: "1rem 1.1rem",
+                        borderRadius: 12,
+                        border: panelMode === "manual" ? "2px solid var(--local)" : "1px solid var(--border)",
+                        background: panelMode === "manual" ? "color-mix(in srgb, var(--local) 14%, var(--surface-2))" : "var(--surface-2)",
+                        cursor: "pointer",
+                    }}
+                >
+                    <div style={{ fontWeight: 700, color: "var(--text)", marginBottom: "0.35rem" }}>Manual avanzado</div>
+                    <div style={{ fontSize: "0.9rem", color: "var(--text-muted)", lineHeight: 1.5 }}>
+                        Usa máscara solo para retoques concretos. No recomendado para cambiar una cara completa.
+                    </div>
+                </button>
+            </div>
+            <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "0.75rem" }}>
+                Rostro + cuerpo: <span style={{ opacity: 0.7 }}>experimental · pendiente workflow real</span>
+            </div>
 
             <div
                 style={{
@@ -458,7 +555,6 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
             )}
 
             <div style={{ display: "flex", flexDirection: "column", gap: PANEL.stepGap }}>
-                {/* PASO 1 */}
                 <StepShell step={1} title="Imagen que quieres modificar">
                     <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
                         Sube aquí la foto original. Esta imagen se conserva como base: pose, luz, encuadre y fondo.
@@ -477,51 +573,50 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                     ) : null}
                 </StepShell>
 
-                {/* PASOS 2 y 3 — dos columnas en desktop */}
-                <div style={{ display: "grid", gap: PANEL.stepGap, gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
-                    <StepShell step={2} title="Tu cara / identidad">
-                        <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
-                            Sube una foto tuya o consentida. Génesis usará esta referencia para acercar rostro e identidad.
-                        </p>
-                        <button type="button" style={uploadBtnStyle} disabled={uploading} onClick={() => subjectFileRef.current?.click()}>
-                            <Upload size={18} />
-                            {subjectRef ? "Cambiar referencia de rostro" : "Subir referencia de rostro"}
-                        </button>
-                        <input ref={subjectFileRef} type="file" accept="image/*" hidden
-                            onChange={(e) => uploadFile(e.target.files?.[0], setSubjectRef)} />
-                        {subjectRef ? (
-                            <>
-                                <div style={statusOkStyle}><CheckCircle2 size={16} /> Referencia de identidad cargada</div>
-                                <UploadThumb url={subjectRef.url} alt="Referencia de rostro" />
-                            </>
-                        ) : null}
-                    </StepShell>
+                <StepShell step={2} title="Referencia de rostro">
+                    <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
+                        Sube una foto tuya o consentida con la cara que quieres adaptar en la imagen base.
+                    </p>
+                    <button type="button" style={uploadBtnStyle} disabled={uploading} onClick={() => subjectFileRef.current?.click()}>
+                        <Upload size={18} />
+                        {subjectRef ? "Cambiar referencia de rostro" : "Subir referencia de rostro"}
+                    </button>
+                    <input ref={subjectFileRef} type="file" accept="image/*" hidden
+                        onChange={(e) => uploadFile(e.target.files?.[0], setSubjectRef)} />
+                    {subjectRef ? (
+                        <>
+                            <div style={statusOkStyle}><CheckCircle2 size={16} /> Referencia de rostro cargada</div>
+                            <UploadThumb url={subjectRef.url} alt="Referencia de rostro" />
+                        </>
+                    ) : null}
+                </StepShell>
 
-                    <StepShell step={3} title="Cuerpo o torso (opcional)">
-                        <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
-                            Opcional. Úsala si quieres guiar rasgos corporales visibles como torso, complexión o proporciones.
-                        </p>
-                        <button type="button" style={uploadBtnStyle} disabled={uploading} onClick={() => bodyFileRef.current?.click()}>
-                            <Upload size={18} />
-                            {bodyRef ? "Cambiar referencia corporal" : "Subir referencia corporal"}
-                        </button>
-                        <input ref={bodyFileRef} type="file" accept="image/*" hidden
-                            onChange={(e) => uploadFile(e.target.files?.[0], setBodyRef)} />
-                        {bodyRef ? (
-                            <>
-                                <div style={statusOkStyle}><CheckCircle2 size={16} /> Referencia corporal cargada</div>
-                                <UploadThumb url={bodyRef.url} alt="Referencia corporal" />
-                            </>
-                        ) : (
-                            <div style={{ marginTop: "0.75rem", fontSize: "0.9rem", color: "var(--text-muted)" }}>
-                                Sin referencia corporal
-                            </div>
-                        )}
+                {panelMode === "face_auto" && (
+                    <StepShell step={3} title="Ajustes y motor">
+                        <div style={{ display: "grid", gap: "1rem", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
+                            <label style={{ display: "flex", flexDirection: "column", gap: "0.4rem", fontSize: "0.95rem" }}>
+                                <span>Intensidad identidad — {identityStrength.toFixed(2)}</span>
+                                <input type="range" min={0.3} max={1.2} step={0.05} value={identityStrength}
+                                    onChange={(e) => setIdentityStrength(+e.target.value)} />
+                            </label>
+                            <label style={{ display: "flex", flexDirection: "column", gap: "0.4rem", fontSize: "0.95rem" }}>
+                                <span>Fuerza de edición — {denoise.toFixed(2)}</span>
+                                <input type="range" min={0.3} max={0.75} step={0.05} value={denoise}
+                                    onChange={(e) => setDenoise(+e.target.value)} />
+                            </label>
+                        </div>
+                        <div style={{ marginTop: "0.85rem", fontSize: "0.9rem", lineHeight: 1.6, color: "var(--text-muted)" }}>
+                            <div><strong style={{ color: "var(--text)" }}>Workflow:</strong> {autoPreview?.workflow_template || "identity_face_auto.json"}</div>
+                            <div><strong style={{ color: "var(--text)" }}>FaceID:</strong> {autoPreview?.faceid_operational ? (autoPreview?.node_used || "IPAdapterFaceID") : "no operativo"}</div>
+                            <div><strong style={{ color: "var(--text)" }}>Máscara:</strong> detección automática de rostro</div>
+                            <div><strong style={{ color: "var(--text)" }}>Cloud:</strong> <span style={{ color: "var(--err)" }}>nunca</span></div>
+                        </div>
                     </StepShell>
-                </div>
+                )}
 
-                {/* PASO 4 */}
-                <StepShell step={4} title="Qué zona quieres cambiar">
+                {panelMode === "manual" && (
+                <>
+                <StepShell step={3} title="Qué zona quieres cambiar (manual)">
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.85rem" }}>
                         {ZONE_OPTIONS.map((z) => (
                             <button
@@ -712,57 +807,39 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                     )}
                 </StepShell>
 
-                {/* PASO 5 */}
-                <StepShell step={5} title="Ajustes">
+                <StepShell step={4} title="Ajustes manual">
                     <div style={{ display: "grid", gap: "1rem", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", marginBottom: "1rem" }}>
                         <label style={{ display: "flex", flexDirection: "column", gap: "0.4rem", fontSize: "0.95rem", color: "var(--text)" }}>
                             <span>Intensidad identidad — {identityStrength.toFixed(2)}</span>
-                            <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>Cuánto se parece el resultado a tu referencia de rostro.</span>
                             <input type="range" min={0.3} max={1.2} step={0.05} value={identityStrength}
                                 onChange={(e) => setIdentityStrength(+e.target.value)} />
                         </label>
                         <label style={{ display: "flex", flexDirection: "column", gap: "0.4rem", fontSize: "0.95rem", color: "var(--text)" }}>
                             <span>Fuerza de edición (denoise) — {denoise.toFixed(2)}</span>
-                            <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>Más bajo = más conservador. Más alto = cambia más la zona pintada.</span>
                             <input type="range" min={0.25} max={0.9} step={0.05} value={denoise}
                                 onChange={(e) => setDenoise(+e.target.value)} />
                         </label>
                     </div>
-
-                    <div
-                        style={{
-                            fontSize: "0.9rem",
-                            lineHeight: 1.65,
-                            color: "var(--text-muted)",
-                            padding: "0.85rem 1rem",
-                            borderRadius: 10,
-                            background: "var(--surface-3)",
-                            border: "1px solid var(--border)",
-                        }}
-                    >
-                        <div><strong style={{ color: "var(--text)" }}>Motor:</strong> <span style={{ color: "var(--local)" }}>ComfyUI local</span></div>
-                        <div><strong style={{ color: "var(--text)" }}>Workflow:</strong> {preview?.workflow_template || "identity_edit.json"}</div>
-                        <div><strong style={{ color: "var(--text)" }}>Checkpoint:</strong> {(preview?.checkpoint || "auto").replace(/\.safetensors$/i, "")}</div>
-                        <div><strong style={{ color: "var(--text)" }}>FaceID fuerte:</strong> {preview?.faceid_lora_available ? "activo" : "pendiente (IP-Adapter general)"}</div>
+                    <div style={{ fontSize: "0.9rem", lineHeight: 1.65, color: "var(--text-muted)" }}>
+                        <div><strong style={{ color: "var(--text)" }}>Workflow:</strong> {preview?.workflow_template || "identity_edit.json"} (manual)</div>
                         <div><strong style={{ color: "var(--text)" }}>Cloud:</strong> <span style={{ color: "var(--err)" }}>nunca</span></div>
-                        {preview?.warning && (
-                            <div style={{ marginTop: "0.5rem", color: "var(--err)" }}>Aviso: {preview.warning}</div>
-                        )}
                     </div>
                 </StepShell>
+                </>
+                )}
             </div>
 
             <button
                 type="button"
                 className="cf-sculptor-generate"
-                disabled={submitting || uploading || !comfyuiReachable}
-                onClick={handleGenerate}
+                disabled={submitting || uploading || !comfyuiReachable || (panelMode === "face_auto" && !autoPreview?.faceid_operational)}
+                onClick={panelMode === "face_auto" ? handleAutoGenerate : handleManualGenerate}
                 style={{ fontSize: "1.05rem", padding: "0.9rem 1.5rem", marginTop: "0.5rem" }}
-                title={!comfyuiReachable ? "ComfyUI local no está activo. Este modo no se envía a cloud." : undefined}
+                title={!comfyuiReachable ? "ComfyUI local no está activo." : undefined}
             >
                 {submitting
-                    ? <><Loader2 size={20} className="animate-spin" /> Generando edición local…</>
-                    : <><Sparkles size={20} /> Generar edición local</>}
+                    ? <><Loader2 size={20} className="animate-spin" /> {panelMode === "face_auto" ? "Cambiando rostro…" : "Generando edición manual…"}</>
+                    : <><Sparkles size={20} /> {panelMode === "face_auto" ? "Cambiar rostro" : "Generar edición manual"}</>}
             </button>
 
             {!comfyuiReachable && (

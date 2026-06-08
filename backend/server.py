@@ -245,12 +245,25 @@ class SculptorRequest(BaseModel):
     loras: list[dict] = Field(default_factory=list)
 
 
+class IdentityFaceAutoRequest(BaseModel):
+    """Cambio de rostro automático: base + referencia facial, sin máscara manual. LOCAL ONLY."""
+    image_url: str
+    face_ref_url: str = ""
+    subject_ref_url: str = ""  # alias legacy
+    identity_strength: float = Field(0.85, ge=0.1, le=1.5)
+    denoise_strength: float | None = Field(None, ge=0.2, le=0.85)
+    prompt: str = ""
+    negative_prompt: str = "low quality, blurry, distorted, watermark, ugly, deformed, extra eyes, wrong face"
+    checkpoint: str = ""
+
+
 class IdentityEditRequest(BaseModel):
-    """Edición controlada: imagen base + máscara + referencia propia/consentida. LOCAL ONLY."""
+    """Edición manual avanzada: imagen base + máscara + referencia. LOCAL ONLY."""
     image_url: str
     mask_dataurl: str = ""
     subject_ref_url: str = ""
     body_ref_url: str = ""
+    edit_mode: str = Field("manual", pattern="^(manual|face_auto)$")
     mask_mode: str = Field("face", pattern="^(face|face_hair|torso|full_body)$")
     identity_strength: float = Field(0.85, ge=0.1, le=1.5)
     composition_strength: float = Field(0.25, ge=0.0, le=1.0)
@@ -695,8 +708,8 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
         print("[I2V] run_generation start", job_id, "engine=", engines.config.mode, flush=True)
     if job_type == "sculptor":
         print("[SCULPTOR] run_generation start", job_id, "engine=", engines.config.mode, flush=True)
-    if job_type == "identity_edit":
-        print("[IDENTITY_EDIT] run_generation start", job_id, "engine=", engines.config.mode, flush=True)
+    if job_type in {"identity_edit", "identity_face_auto"}:
+        print(f"[{job_type.upper()}] run_generation start", job_id, "engine=", engines.config.mode, flush=True)
     try:
         await _update_job(job_id, status="running", stage="starting", message="Iniciando", progress=2)
         if job_type == "flux_image":
@@ -822,7 +835,7 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                 )
                 return
         pub_image = ""
-        if raw_image or job_type in {"upscale", "sculptor", "identity_edit"}:
+        if raw_image or job_type in {"upscale", "sculptor", "identity_edit", "identity_face_auto"}:
             img_src = raw_image or (raw_video if job_type == "upscale" else "")
             if img_src:
                 try:
@@ -848,8 +861,12 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             if meta.get("extend_method"):
                 merged_params["extend_method"] = meta["extend_method"]
             done["params"] = merged_params
-        if job_type in {"sculptor", "identity_edit"} and not (done.get("image_url") or done.get("video_url") or "").strip():
-            label = "Edición de identidad" if job_type == "identity_edit" else "Escultor"
+        if job_type in {"sculptor", "identity_edit", "identity_face_auto"} and not (done.get("image_url") or done.get("video_url") or "").strip():
+            label = (
+                "Cambio de rostro automático" if job_type == "identity_face_auto"
+                else "Edición de identidad" if job_type == "identity_edit"
+                else "Escultor"
+            )
             await _update_job(
                 job_id,
                 status="failed",
@@ -883,9 +900,10 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                 (done.get("video_url") or "")[:120],
                 flush=True,
             )
-        if job_type == "identity_edit":
+        if job_type in {"identity_edit", "identity_face_auto"}:
+            tag = "IDENTITY_FACE_AUTO" if job_type == "identity_face_auto" else "IDENTITY_EDIT"
             print(
-                "[IDENTITY_EDIT] result summary",
+                f"[{tag}] result summary",
                 job_id,
                 "status=completed",
                 "image_url=",
@@ -896,23 +914,42 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             out_url = (done.get("image_url") or "").strip()
             out_path = _abs_path_from_url(out_url) if out_url.startswith("/static/") else ""
             if base_path.is_file() and out_path and Path(out_path).is_file():
+                import identity_face_auto as ifa
+
+                visible_score = ifa.compute_visible_change_score(base_path, Path(out_path))
                 too_similar, sim_reason = _identity_edit_images_too_similar(base_path, Path(out_path))
-                if too_similar:
+                fail = too_similar or visible_score < ifa.MIN_VISIBLE_CHANGE_SCORE
+                if fail:
+                    err_code = (
+                        "identity_face_auto_no_visible_change"
+                        if job_type == "identity_face_auto"
+                        else "identity_edit_no_visible_change"
+                    )
                     await _update_job(
                         job_id,
                         status="failed",
                         stage="error",
                         message=(
-                            "La edición no produjo cambio visible en la zona enmascarada "
-                            f"({sim_reason}). Revisa máscara, denoise e identidad."
+                            "El cambio de rostro no produjo diferencia visible suficiente "
+                            f"(score={visible_score}, {sim_reason or 'low_change'}). "
+                            "Sube referencia más distinta o sube intensidad/denoise."
                         ),
-                        error="identity_edit_no_visible_change",
+                        error=err_code,
                         progress=100,
                         image_url=done.get("image_url"),
                         thumbnail_url=done.get("thumbnail_url"),
-                        params={**params, "engine_meta": meta, "similarity_reason": sim_reason},
+                        params={
+                            **params,
+                            "engine_meta": meta,
+                            "similarity_reason": sim_reason,
+                            "visible_change_score": visible_score,
+                        },
                     )
                     return
+                merged_params = done.get("params") or params
+                if isinstance(merged_params, dict):
+                    merged_params["visible_change_score"] = visible_score
+                    done["params"] = merged_params
         await _update_job(job_id, **done)
     except Exception as e:
         logger.exception("Job %s failed", job_id)
@@ -920,8 +957,8 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             print("[I2V] result exception job=", job_id, "err=", str(e)[:300], flush=True)
         if job_type == "sculptor":
             print("[SCULPTOR] result exception", job_id, str(e)[:400], flush=True)
-        if job_type == "identity_edit":
-            print("[IDENTITY_EDIT] result exception", job_id, str(e)[:400], flush=True)
+        if job_type in {"identity_edit", "identity_face_auto"}:
+            print(f"[{job_type.upper()}] result exception", job_id, str(e)[:400], flush=True)
         await _update_job(job_id, status="failed", stage="error", message=str(e), error=str(e))
 
 
@@ -4094,6 +4131,10 @@ def _identity_edit_workflow_ready() -> bool:
     return (Path(__file__).parent / "workflows" / "identity_edit.json").is_file()
 
 
+def _identity_face_auto_workflow_ready() -> bool:
+    return (Path(__file__).parent / "workflows" / "identity_face_auto.json").is_file()
+
+
 def _build_identity_edit_prompt(req: IdentityEditRequest) -> str:
     if (req.prompt or "").strip():
         return req.prompt.strip()
@@ -4191,8 +4232,17 @@ async def _prepare_identity_edit_params(req: IdentityEditRequest) -> dict:
     params["quality_mode"] = "quality"
 
     meta = params.setdefault("_photo_meta", {})
+    if (req.body_ref_url or "").strip() and req.mask_mode in {"torso", "full_body"}:
+        raise HTTPException(
+            422,
+            detail={
+                "code": "body_mode_not_ready",
+                "message": "Cambio de cuerpo/torso aún no está operativo. Usa «Cambiar rostro automático».",
+            },
+        )
+
     meta.update({
-        "edit_mode": "identity_controlled",
+        "edit_mode": "manual",
         "cloud_allowed": False,
         "workflow_template": "identity_edit.json",
         "mask_mode": req.mask_mode,
@@ -4240,6 +4290,186 @@ async def _prepare_identity_edit_params(req: IdentityEditRequest) -> dict:
     return params
 
 
+async def _prepare_identity_face_auto_params(req: IdentityFaceAutoRequest) -> dict:
+    """Cambio de rostro automático con FaceID + máscara detectada. LOCAL ONLY."""
+    import identity_face_auto as ifa
+
+    if not _identity_face_auto_workflow_ready():
+        raise HTTPException(
+            422,
+            detail={
+                "code": "identity_face_auto_workflow_missing",
+                "message": "Falta workflow identity_face_auto.json. No se enviará a cloud.",
+            },
+        )
+
+    face_ref = (req.face_ref_url or req.subject_ref_url or "").strip()
+    if not face_ref:
+        raise HTTPException(400, "Se requiere referencia de rostro (propia/consentida).")
+
+    await _require_comfyui(
+        "identity_face_auto_requires_comfyui",
+        "Cambio de rostro automático requiere ComfyUI activo.",
+    )
+
+    faceid_status = await ifa.check_faceid_operational(engines.config.comfyui_url or "")
+    if not faceid_status.get("operational"):
+        raise HTTPException(
+            422,
+            detail={
+                "code": "faceid_not_operational",
+                "message": (
+                    "FaceID fuerte no está operativo. "
+                    f"{faceid_status.get('block_reason') or 'Revisa ComfyUI IPAdapter FaceID.'}"
+                ),
+                "faceid_status": faceid_status,
+            },
+        )
+
+    if not ifa.face_detector_available():
+        raise HTTPException(
+            422,
+            detail={
+                "code": "face_detector_missing",
+                "message": (
+                    "Detección automática de rostro requiere opencv-python-headless. "
+                    "Instala: pip install opencv-python-headless — o usa modo manual avanzado."
+                ),
+            },
+        )
+
+    params = req.model_dump()
+    params["image_path"] = _abs_path_from_url(req.image_url)
+    if not Path(params["image_path"]).is_file():
+        raise HTTPException(400, "Imagen base no encontrada.")
+
+    face_ref_path = _abs_path_from_url(face_ref)
+    if not Path(face_ref_path).is_file():
+        raise HTTPException(400, "Referencia de rostro no encontrada.")
+    ref_faces = ifa.insightface_face_count(Path(face_ref_path))
+    if ref_faces is not None and ref_faces < 1:
+        raise HTTPException(
+            400,
+            detail={
+                "code": "face_ref_not_detected",
+                "message": (
+                    "No se detectó rostro en la referencia. "
+                    "Sube una foto con la cara clara y bien iluminada."
+                ),
+            },
+        )
+
+    mask_name = f"mask_auto_{uuid.uuid4().hex}.png"
+    mask_path = UPLOAD_DIR / mask_name
+    try:
+        mask_stats = ifa.generate_auto_face_mask_png(Path(params["image_path"]), mask_path)
+    except ValueError as e:
+        raise HTTPException(400, detail={"code": "face_not_detected", "message": str(e)}) from e
+
+    params["mask_path"] = str(mask_path)
+    params["mask_url"] = f"/static/uploads/{mask_name}"
+    params["mask_stats"] = mask_stats
+    params["face_ref_url"] = face_ref
+    params["subject_ref_url"] = face_ref
+    if params.get("denoise_strength") is None:
+        params["denoise_strength"] = 0.52
+    params["prompt"] = (req.prompt or "").strip() or (
+        "same person, same pose, same lighting, photorealistic face, natural skin, detailed eyes"
+    )
+    params["subject_strength"] = float(req.identity_strength)
+    params["visual_profile"] = "privado_local"
+    params["_force_comfyui"] = True
+    params["_local_only"] = True
+    params["quality_mode"] = "quality"
+
+    meta = params.setdefault("_photo_meta", {})
+    meta.update({
+        "edit_mode": "face_auto",
+        "cloud_allowed": False,
+        "workflow_template": "identity_face_auto.json",
+        "base_image": req.image_url,
+        "face_ref": face_ref,
+        "identity_strength": req.identity_strength,
+        "faceid_enabled": True,
+        "node_used": faceid_status.get("node_used") or "IPAdapterFaceID",
+        "faceid_status": faceid_status,
+        "consent_notice": "Solo imágenes propias o consentidas. Uso local privado.",
+    })
+
+    ckpts, loras = await _fetch_comfyui_model_names()
+    import privado_local_routing
+
+    resolution = privado_local_routing.resolve_privado_local_models(
+        installed_checkpoints=ckpts,
+        installed_loras=loras,
+        user_checkpoint=(req.checkpoint or "").strip(),
+        user_lora="",
+        has_subject=True,
+        has_pose=False,
+    )
+    privado_local_routing.apply_privado_local_to_params(
+        params, resolution=resolution, has_subject=True, has_pose=False,
+    )
+    meta["engine_stack"] = (
+        f"LOCAL · {(resolution.get('checkpoint') or 'SDXL').replace('.safetensors', '')} "
+        "· auto face mask + IPAdapterFaceID PLUS V2"
+    )
+    return params
+
+
+@api.get("/engine/identity-face-auto-preview")
+async def identity_face_auto_preview(checkpoint: str = ""):
+    """Preview del modo cambio de rostro automático."""
+    import identity_face_auto as ifa
+    import privado_local_routing
+
+    workflow_ok = _identity_face_auto_workflow_ready()
+    comfy_ok = await _comfyui_is_reachable()
+    faceid_status = await ifa.check_faceid_operational(engines.config.comfyui_url or "")
+    ckpts, loras = await _fetch_comfyui_model_names()
+    resolution = privado_local_routing.resolve_privado_local_models(
+        installed_checkpoints=ckpts,
+        installed_loras=loras,
+        user_checkpoint=checkpoint.strip(),
+        user_lora="",
+        has_subject=True,
+        has_pose=False,
+    )
+    return {
+        "mode": "face_auto",
+        "local_only": True,
+        "cloud_allowed": False,
+        "comfyui_reachable": comfy_ok,
+        "workflow_ready": workflow_ok,
+        "workflow_template": "identity_face_auto.json" if workflow_ok else None,
+        "faceid_operational": faceid_status.get("operational"),
+        "faceid_enabled": faceid_status.get("faceid_enabled"),
+        "node_used": faceid_status.get("node_used"),
+        "faceid_status": faceid_status,
+        "face_detector_available": ifa.face_detector_available(),
+        "checkpoint": resolution.get("checkpoint") or resolution.get("checkpoint_hint"),
+        "warning": resolution.get("warning"),
+        "default_denoise": 0.52,
+        "mask_required": False,
+        "recommended_mode": True,
+    }
+
+
+@api.post("/generate/identity-face-auto", response_model=JobOut)
+async def generate_identity_face_auto(req: IdentityFaceAutoRequest, background: BackgroundTasks):
+    """Cambiar rostro automáticamente: base + ref facial, sin pintar. LOCAL ONLY."""
+    await _reload_engine_from_db()
+    print(
+        "[IDENTITY_FACE_AUTO] request",
+        {"image_url": (req.image_url or "")[:80], "face_ref": bool(req.face_ref_url or req.subject_ref_url)},
+        flush=True,
+    )
+    params = await _prepare_identity_face_auto_params(req)
+    job = await _create_job("identity_face_auto", params["prompt"], params)
+    background.add_task(_run_generation, job["id"], "identity_face_auto", params)
+    return JobOut(**job)
+
+
 @api.get("/engine/identity-edit-preview")
 async def identity_edit_preview(
     mask_mode: str = "face",
@@ -4262,13 +4492,18 @@ async def identity_edit_preview(
     )
     zone = _IDENTITY_EDIT_ZONE_DEFAULTS.get(mask_mode, _IDENTITY_EDIT_ZONE_DEFAULTS["face"])
     faceid_loras = [n for n in loras if "faceid" in n.lower()]
+    import identity_face_auto as ifa
+
+    faceid_status = await ifa.check_faceid_operational(engines.config.comfyui_url or "")
     return {
-        "mode": "identity_controlled",
+        "mode": "manual_advanced",
         "local_only": True,
         "cloud_allowed": False,
         "comfyui_reachable": comfy_ok,
         "workflow_ready": workflow_ok,
         "workflow_template": "identity_edit.json" if workflow_ok else None,
+        "recommended_mode": False,
+        "face_auto_available": _identity_face_auto_workflow_ready() and faceid_status.get("operational"),
         "mask_mode": mask_mode,
         "zone_label": zone["label"],
         "default_denoise": zone["denoise"],
@@ -4287,7 +4522,7 @@ async def identity_edit_preview(
 
 @api.post("/generate/identity-edit", response_model=JobOut)
 async def generate_identity_edit(req: IdentityEditRequest, background: BackgroundTasks):
-    """Cambiar rostro/cuerpo: imagen base + máscara + referencia propia. LOCAL ONLY."""
+    """Modo manual avanzado: imagen base + máscara pintada + referencia. LOCAL ONLY."""
     await _reload_engine_from_db()
     print(
         "[IDENTITY_EDIT] request",

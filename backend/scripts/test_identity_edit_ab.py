@@ -171,6 +171,37 @@ def run_visible_edit(label: str, mask_mode: str, mask_box: tuple, use_body: bool
     }
 
 
+def test_torso_blocked_until_phase2(
+    base_url: str,
+    subj_url: str,
+    mask_box: tuple[int, int, int, int],
+) -> dict:
+    """Torso/cuerpo manual bloqueado hasta fase 2 — debe devolver 422, no job."""
+    mask = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+    ImageDraw.Draw(mask).ellipse(mask_box, fill=(255, 50, 50, 220))
+    code, body = post_json(
+        "/generate/identity-edit",
+        {
+            "image_url": base_url,
+            "mask_dataurl": mask_dataurl_from_rgba(mask),
+            "subject_ref_url": "",
+            "body_ref_url": subj_url,
+            "mask_mode": "torso",
+            "identity_strength": 1.0,
+            "denoise_strength": 0.78,
+        },
+        expect_ok=False,
+    )
+    detail = body.get("detail") if isinstance(body.get("detail"), dict) else body
+    return {
+        "label": "B_torso_blocked_until_phase2",
+        "http_code": code,
+        "code": detail.get("code") if isinstance(detail, dict) else None,
+        "ok": code == 422 and isinstance(detail, dict) and detail.get("code") == "body_mode_not_ready",
+        "message": detail.get("message") if isinstance(detail, dict) else None,
+    }
+
+
 def test_empty_mask(base_url: str) -> dict:
     payload = {
         "image_url": base_url,
@@ -209,7 +240,17 @@ def main() -> int:
 
     if preview.get("comfyui_reachable"):
         results.append(run_visible_edit("A_face", "face", (170, 110, 350, 330), denoise=0.75))
-        results.append(run_visible_edit("B_torso", "torso", (160, 260, 352, 490), use_body=True, denoise=0.78))
+
+        base = Image.new("RGB", (512, 512), (90, 110, 130))
+        d = ImageDraw.Draw(base)
+        d.ellipse((170, 110, 350, 330), fill=(210, 180, 160))
+        subj = Image.new("RGB", (512, 512), (60, 60, 80))
+        ImageDraw.Draw(subj).ellipse((170, 110, 350, 330), fill=(180, 140, 120))
+        base_url = upload_png("B_torso_base.png", base)
+        subj_url = upload_png("B_torso_subj.png", subj)
+        results.append(
+            test_torso_blocked_until_phase2(base_url, subj_url, (160, 260, 352, 490))
+        )
 
         base_only = Image.new("RGB", (256, 256), (90, 90, 90))
         base_url = upload_png("C_base.png", base_only)
@@ -254,7 +295,7 @@ def main() -> int:
     fails = 0
     for r in results:
         label = r["label"]
-        if label in {"A_face", "B_torso"}:
+        if label == "A_face":
             ok = (
                 r.get("status") == "completed"
                 and r.get("image_url")
@@ -264,6 +305,10 @@ def main() -> int:
             print(label, "OK" if ok else "FAIL", r)
             if not ok:
                 fails += 1
+        elif label == "B_torso_blocked_until_phase2":
+            print(label, "OK" if r.get("ok") else "FAIL", r)
+            if not r.get("ok"):
+                fails += 1
         elif label.startswith("C_") or label.startswith("D_"):
             print(label, "OK" if r.get("ok") else "FAIL", r)
             if not r.get("ok"):
@@ -272,13 +317,12 @@ def main() -> int:
             print(label, r)
 
     if preview.get("comfyui_reachable"):
-        for label in ("A_face", "B_torso"):
-            row = next((x for x in results if x["label"] == label), None)
-            if row and row.get("mask_stats"):
-                print(f"  {label} mask_stats:", row["mask_stats"])
-            if row:
-                print(f"  {label} E_not_same_as_base:", not row.get("same_hash_as_base"))
-                print(f"  {label} F_has_output_url:", bool(row.get("image_url")))
+        row = next((x for x in results if x["label"] == "A_face"), None)
+        if row and row.get("mask_stats"):
+            print("  A_face mask_stats:", row["mask_stats"])
+        if row:
+            print("  A_face E_not_same_as_base:", not row.get("same_hash_as_base"))
+            print("  A_face F_has_output_url:", bool(row.get("image_url")))
 
     return 1 if fails else 0
 
