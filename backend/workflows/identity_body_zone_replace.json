@@ -1,0 +1,133 @@
+{
+  "_comment": "Genesis Reemplazar zona corporal — inpaint + IP-Adapter desde imagen fuente de zona. Máscara auto en backend. LOCAL ONLY.",
+
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "_meta": { "title": "SDXL Checkpoint" },
+    "inputs": {
+      "ckpt_name": "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors"
+    }
+  },
+
+  "2": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Positive Prompt" },
+    "inputs": {
+      "text": "same person, same pose, same lighting, natural skin, photorealistic, seamless integration",
+      "clip": ["1", 1]
+    }
+  },
+
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Negative Prompt" },
+    "inputs": {
+      "text": "low quality, blurry, distorted, watermark, wrong anatomy, seams, patch, mismatched lighting",
+      "clip": ["1", 1]
+    }
+  },
+
+  "4": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Base Image" },
+    "inputs": {
+      "image": "base.png"
+    }
+  },
+
+  "5": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Mask Image" },
+    "inputs": {
+      "image": "mask.png"
+    }
+  },
+
+  "6": {
+    "class_type": "ImageToMask",
+    "_meta": { "title": "Image to Mask" },
+    "inputs": {
+      "image": ["5", 0],
+      "channel": "red"
+    }
+  },
+
+  "7": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Zone Source" },
+    "inputs": {
+      "image": "zone_source.png"
+    }
+  },
+
+  "8": {
+    "class_type": "easy ipadapterApply",
+    "_meta": { "title": "IPAdapter Zone Transfer" },
+    "inputs": {
+      "model": ["1", 0],
+      "image": ["7", 0],
+      "preset": "PLUS (high strength)",
+      "lora_strength": 0.5,
+      "provider": "CUDA",
+      "weight": 0.65,
+      "weight_faceidv2": 0.0,
+      "start_at": 0.0,
+      "end_at": 1.0,
+      "cache_mode": "all",
+      "use_tiled": false
+    }
+  },
+
+  "9": {
+    "class_type": "VAEEncode",
+    "_meta": { "title": "VAE Encode Base" },
+    "inputs": {
+      "pixels": ["4", 0],
+      "vae": ["1", 2]
+    }
+  },
+
+  "10": {
+    "class_type": "SetLatentNoiseMask",
+    "_meta": { "title": "Apply Inpaint Mask" },
+    "inputs": {
+      "samples": ["9", 0],
+      "mask": ["6", 0]
+    }
+  },
+
+  "11": {
+    "class_type": "KSampler",
+    "_meta": { "title": "KSampler Inpaint" },
+    "inputs": {
+      "model": ["8", 0],
+      "positive": ["2", 0],
+      "negative": ["3", 0],
+      "latent_image": ["10", 0],
+      "seed": 0,
+      "steps": 25,
+      "cfg": 7.0,
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "denoise": 0.65
+    }
+  },
+
+  "12": {
+    "class_type": "VAEDecode",
+    "_meta": { "title": "VAE Decode" },
+    "inputs": {
+      "samples": ["11", 0],
+      "vae": ["1", 2]
+    }
+  },
+
+  "13": {
+    "class_type": "SaveImage",
+    "_meta": { "title": "Save Result" },
+    "inputs": {
+      "images": ["12", 0],
+      "filename_prefix": "genesis_identity_body_zone"
+    }
+  }
+}
