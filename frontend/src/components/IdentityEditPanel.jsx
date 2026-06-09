@@ -181,6 +181,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
     const [selectedFaceIndex, setSelectedFaceIndex] = useState(0);
     const [faceDetecting, setFaceDetecting] = useState(false);
     const [faceDetectMessage, setFaceDetectMessage] = useState(null);
+    const [refineFace, setRefineFace] = useState(false);
 
     const [maskMode, setMaskMode] = useState("face");
     const [identityStrength, setIdentityStrength] = useState(0.85);
@@ -261,21 +262,6 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
             setMaskMode("face");
         }
     }, [panelMode, maskMode]);
-
-    useEffect(() => {
-        if (panelMode !== "face_auto" || !baseImage?.url) return undefined;
-        setFaceTargetBox(null);
-        setDetectedFaces([]);
-        setSelectedFaceIndex(0);
-        setFaceDetectMessage(null);
-        const t = setTimeout(() => { runFaceDetect("auto"); }, 300);
-        return () => clearTimeout(t);
-    }, [panelMode, baseImage?.url, runFaceDetect]);
-
-    useEffect(() => {
-        if (panelMode !== "face_auto") return;
-        drawFaceOverlays(detectedFaces, selectedFaceIndex, faceSelectionMethod === "manual_box" ? faceTargetBox : null);
-    }, [panelMode, detectedFaces, selectedFaceIndex, faceTargetBox, faceSelectionMethod, drawFaceOverlays]);
 
     async function uploadFile(file, setter) {
         if (!file) return;
@@ -487,6 +473,21 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
         }
     }, [baseImage?.url, drawFaceOverlays, onError]);
 
+    useEffect(() => {
+        if (panelMode !== "face_auto" || !baseImage?.url) return undefined;
+        setFaceTargetBox(null);
+        setDetectedFaces([]);
+        setSelectedFaceIndex(0);
+        setFaceDetectMessage(null);
+        const t = setTimeout(() => { runFaceDetect("auto"); }, 300);
+        return () => clearTimeout(t);
+    }, [panelMode, baseImage?.url, runFaceDetect]);
+
+    useEffect(() => {
+        if (panelMode !== "face_auto") return;
+        drawFaceOverlays(detectedFaces, selectedFaceIndex, faceSelectionMethod === "manual_box" ? faceTargetBox : null);
+    }, [panelMode, detectedFaces, selectedFaceIndex, faceTargetBox, faceSelectionMethod, drawFaceOverlays]);
+
     const onPointerDown = useCallback((e) => {
         e.preventDefault();
         if (panelMode === "face_auto" && faceSelectionMethod === "manual_box") {
@@ -633,6 +634,10 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                 );
                 return;
             }
+            if (refineFace && !swapPreview?.reactor_refine_available) {
+                onError?.("Refinado de rostro no disponible. Faltan modelos CodeFormer/GFPGAN en ComfyUI.");
+                return;
+            }
         } else if (!autoPreview?.workflow_ready) {
             onError?.("Falta workflow identity_face_auto.json.");
             return;
@@ -663,6 +668,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                 face_ref_url: subjectRef.url,
                 selection_method: faceSelectionMethod,
                 input_faces_index: String(selectedFaceIndex),
+                refine_face: faceEngine === "reactor" ? refineFace : false,
             };
             if (faceSelectionMethod === "manual_box" && faceTargetBox) {
                 basePayload.target_face_box = faceTargetBox;
@@ -1211,6 +1217,38 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                                 </label>
                             </div>
                         )}
+                        {faceEngine === "reactor" && (
+                            <label
+                                style={{
+                                    display: "flex",
+                                    alignItems: "flex-start",
+                                    gap: "0.65rem",
+                                    marginBottom: "1rem",
+                                    padding: "0.85rem 1rem",
+                                    borderRadius: 10,
+                                    border: "1px solid var(--border)",
+                                    background: "var(--surface-3)",
+                                    cursor: swapPreview?.reactor_refine_available ? "pointer" : "not-allowed",
+                                    opacity: swapPreview?.reactor_refine_available ? 1 : 0.65,
+                                }}
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={refineFace}
+                                    disabled={!swapPreview?.reactor_refine_available}
+                                    onChange={(e) => setRefineFace(e.target.checked)}
+                                    style={{ marginTop: 3 }}
+                                />
+                                <span style={{ fontSize: "0.92rem", lineHeight: 1.55, color: "var(--text-muted)" }}>
+                                    <strong style={{ color: "var(--text)" }}>Refinar rostro después del cambio</strong>
+                                    <br />
+                                    Mejora bordes y detalle facial. Puede cambiar ligeramente la textura.
+                                    {swapPreview?.face_restore_model_default ? (
+                                        <> Modelo: {swapPreview.face_restore_model_default}.</>
+                                    ) : null}
+                                </span>
+                            </label>
+                        )}
                         <div style={{ fontSize: "0.9rem", lineHeight: 1.6, color: "var(--text-muted)" }}>
                             <div>
                                 <strong style={{ color: "var(--text)" }}>Motor:</strong>{" "}
@@ -1225,7 +1263,9 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                             <div>
                                 <strong style={{ color: "var(--text)" }}>Workflow:</strong>{" "}
                                 {faceEngine === "reactor"
-                                    ? (swapPreview?.workflow_template || "identity_face_reactor.json")
+                                    ? (refineFace && swapPreview?.refine_workflow_template
+                                        ? swapPreview.refine_workflow_template
+                                        : (swapPreview?.workflow_template || "identity_face_reactor.json"))
                                     : (autoPreview?.workflow_template || "identity_face_auto.json")}
                             </div>
                             <div><strong style={{ color: "var(--text)" }}>Máscara:</strong> no obligatoria</div>

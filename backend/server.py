@@ -266,6 +266,7 @@ class IdentityFaceSwapRequest(BaseModel):
     face_ref_url: str = ""
     subject_ref_url: str = ""
     face_restore_enhance: bool = False
+    refine_face: bool = False
     input_faces_index: str = "0"
     source_faces_index: str = "0"
     target_face_box: dict[str, float] | None = None
@@ -4242,6 +4243,10 @@ def _identity_face_reactor_workflow_ready() -> bool:
     return (Path(__file__).parent / "workflows" / "identity_face_reactor.json").is_file()
 
 
+def _identity_face_reactor_refine_workflow_ready() -> bool:
+    return (Path(__file__).parent / "workflows" / "identity_face_reactor_refine.json").is_file()
+
+
 def _identity_body_edit_workflow_ready() -> bool:
     return (Path(__file__).parent / "workflows" / "identity_body_edit.json").is_file()
 
@@ -4703,6 +4708,34 @@ async def _prepare_identity_face_reactor_params(req: IdentityFaceSwapRequest) ->
     params["selection_method"] = face_target.get("selection_method") or sel_method
     params["face_ref_url"] = face_ref
     params["subject_ref_url"] = face_ref
+
+    refine_requested = bool(req.refine_face or req.face_restore_enhance)
+    refine_status = await ifr.check_reactor_refine_available(engines.config.comfyui_url or "")
+    workflow_name = "identity_face_reactor.json"
+    if refine_requested:
+        if not refine_status.get("refine_available"):
+            raise HTTPException(
+                422,
+                detail={
+                    "code": "reactor_refine_not_available",
+                    "message": (
+                        "Refinado de rostro no disponible. "
+                        f"{refine_status.get('block_reason') or 'Instala modelos face restore en ComfyUI.'}"
+                    ),
+                    "refine_status": refine_status,
+                },
+            )
+        workflow_name = ifr.REFINE_WORKFLOW
+        restore_model = refine_status.get("face_restore_model") or ifr.preferred_refine_model()
+        params["refine_face"] = True
+        params["face_restore_model"] = restore_model
+        params["face_restore_visibility"] = ifr.REFINE_FACE_RESTORE_VISIBILITY
+        params["codeformer_weight"] = ifr.REFINE_CODEFORMER_WEIGHT
+        params["_refine_model"] = restore_model
+    else:
+        params["refine_face"] = False
+        params["face_restore_model"] = "none"
+
     params["prompt"] = "ReActor face swap"
     params["visual_profile"] = "privado_local"
     params["_force_comfyui"] = True
@@ -4714,12 +4747,16 @@ async def _prepare_identity_face_reactor_params(req: IdentityFaceSwapRequest) ->
         "edit_mode": "face_swap_reactor",
         "cloud_allowed": False,
         "local_only": True,
-        "workflow_template": "identity_face_reactor.json",
-        "workflow": "identity_face_reactor.json",
+        "workflow_template": workflow_name,
+        "workflow": workflow_name,
         "base_image": req.image_url,
         "face_ref": face_ref,
         "node_used": "ReActor",
         "reactor_status": reactor_status,
+        "reactor_refine_enabled": refine_requested,
+        "face_restore_model": params.get("face_restore_model"),
+        "workflow_used": workflow_name,
+        "refine_status": refine_status if refine_requested else None,
         "consent_notice": "Solo imágenes propias o consentidas. Uso local privado.",
         "face_detection": face_target.get("face_detection"),
         "target_face_box": face_target.get("target_face_box"),
@@ -4756,6 +4793,7 @@ async def identity_face_swap_preview():
     workflow_ok = _identity_face_reactor_workflow_ready()
     comfy_ok = await _comfyui_is_reachable()
     reactor_status = await ifr.check_reactor_operational(engines.config.comfyui_url or "")
+    refine_status = await ifr.check_reactor_refine_available(engines.config.comfyui_url or "")
     nodes = await ifr.scan_faceswap_nodes(engines.config.comfyui_url or "")
     return {
         "mode": "face_swap_reactor",
@@ -4764,6 +4802,12 @@ async def identity_face_swap_preview():
         "comfyui_reachable": comfy_ok,
         "workflow_ready": workflow_ok,
         "workflow_template": "identity_face_reactor.json" if workflow_ok else None,
+        "refine_workflow_ready": _identity_face_reactor_refine_workflow_ready(),
+        "refine_workflow_template": ifr.REFINE_WORKFLOW,
+        "reactor_refine_available": refine_status.get("refine_available"),
+        "face_restore_models_present": refine_status.get("face_restore_models_present") or [],
+        "face_restore_model_default": refine_status.get("face_restore_model"),
+        "facedetailer_available": refine_status.get("facedetailer_available"),
         "reactor_operational": reactor_status.get("operational"),
         "reactor_enabled": reactor_status.get("reactor_enabled"),
         "node_used": reactor_status.get("node_used"),

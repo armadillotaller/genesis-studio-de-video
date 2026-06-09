@@ -846,11 +846,19 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
     if job_type == "flux_image":
         template_path = None
     else:
-        template_path = Path(__file__).parent / "workflows" / f"{job_type}.json"
+        wf_dir = Path(__file__).parent / "workflows"
+        if job_type == "identity_face_reactor" and params.get("refine_face"):
+            refine_tpl = wf_dir / "identity_face_reactor_refine.json"
+            template_path = refine_tpl if refine_tpl.is_file() else wf_dir / f"{job_type}.json"
+        else:
+            template_path = wf_dir / f"{job_type}.json"
         if not template_path.exists():
             raise FileNotFoundError(f"Workflow template no encontrado: {template_path}")
         workflow = json.loads(template_path.read_text())
         workflow.pop("_comment", None)
+        if job_type == "identity_face_reactor":
+            params.setdefault("_photo_meta", {})["workflow_template"] = template_path.name
+            params["workflow"] = template_path.name
 
     async with httpx.AsyncClient(timeout=120.0) as cli:
         models = await _fetch_models(cli, base)
@@ -1953,11 +1961,15 @@ def _inject_faceid_strengths(workflow: dict, params: dict) -> None:
 
 def _inject_reactor_params(workflow: dict, params: dict) -> None:
     """Inyecta índices de rostro y restauración opcional en ReActorFaceSwap."""
-    restore = (params.get("face_restore_model") or "none").strip()
-    if params.get("face_restore_enhance") and restore == "none":
-        restore = "GFPGANv1.4.pth"
+    restore = (params.get("face_restore_model") or "").strip()
+    if not restore and (params.get("refine_face") or params.get("face_restore_enhance")):
+        restore = (params.get("_refine_model") or "codeformer-v0.1.0.pth").strip()
+    if not restore:
+        restore = "none"
     inp_faces = str(params.get("input_faces_index") or "0").strip() or "0"
     src_faces = str(params.get("source_faces_index") or "0").strip() or "0"
+    restore_visibility = params.get("face_restore_visibility")
+    codeformer_weight = params.get("codeformer_weight")
     applied = False
     for node in workflow.values():
         if not isinstance(node, dict) or node.get("class_type") != "ReActorFaceSwap":
@@ -1965,8 +1977,14 @@ def _inject_reactor_params(workflow: dict, params: dict) -> None:
         inp = node.setdefault("inputs", {})
         inp["input_faces_index"] = inp_faces
         inp["source_faces_index"] = src_faces
-        if restore:
+        if restore and restore != "none":
             inp["face_restore_model"] = restore
+            if restore_visibility is not None:
+                inp["face_restore_visibility"] = float(restore_visibility)
+            if codeformer_weight is not None:
+                inp["codeformer_weight"] = float(codeformer_weight)
+        elif restore == "none":
+            inp["face_restore_model"] = "none"
         applied = True
     if applied:
         meta = params.setdefault("_photo_meta", {})
@@ -1974,6 +1992,8 @@ def _inject_reactor_params(workflow: dict, params: dict) -> None:
             "input_faces_index": inp_faces,
             "source_faces_index": src_faces,
             "face_restore_model": restore,
+            "face_restore_visibility": restore_visibility,
+            "codeformer_weight": codeformer_weight,
         }
         meta["node_used"] = "ReActor"
         logger.info(

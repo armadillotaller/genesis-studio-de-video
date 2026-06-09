@@ -21,6 +21,17 @@ SWAP_MODEL_CANDIDATES = (
     Path(r"D:/ComfyUI_Portable/ComfyUI/models/insightface") / SWAP_MODEL_NAME,
     Path(r"D:/ComfyUI_Portable/ComfyUI/models/insightface/models") / SWAP_MODEL_NAME,
 )
+FACE_RESTORE_DIR = Path(r"D:/ComfyUI_Portable/ComfyUI/models/facerestore_models")
+FACE_RESTORE_CANDIDATES = (
+    "codeformer-v0.1.0.pth",
+    "GFPGANv1.4.pth",
+    "GFPGANv1.3.pth",
+    "GPEN-BFR-512.onnx",
+)
+DEFAULT_REFINE_MODEL = "codeformer-v0.1.0.pth"
+REFINE_FACE_RESTORE_VISIBILITY = 0.68
+REFINE_CODEFORMER_WEIGHT = 0.55
+REFINE_WORKFLOW = "identity_face_reactor_refine.json"
 
 INSTANTID_NODES = ("easy instantIDApply", "InstantIDFaceAnalysis")
 FACEDETAILER_NODES = ("FaceDetailer", "UltralyticsDetectorProvider")
@@ -32,6 +43,29 @@ def swap_model_path() -> Path | None:
         if p.is_file():
             return p
     return None
+
+
+def list_face_restore_models() -> list[str]:
+    if not FACE_RESTORE_DIR.is_dir():
+        return []
+    return [name for name in FACE_RESTORE_CANDIDATES if (FACE_RESTORE_DIR / name).is_file()]
+
+
+def preferred_refine_model() -> str | None:
+    present = list_face_restore_models()
+    if not present:
+        return None
+    if DEFAULT_REFINE_MODEL in present:
+        return DEFAULT_REFINE_MODEL
+    return present[0]
+
+
+def refine_workflow_path() -> Path:
+    return Path(__file__).resolve().parent / "workflows" / REFINE_WORKFLOW
+
+
+def refine_workflow_ready() -> bool:
+    return refine_workflow_path().is_file() and preferred_refine_model() is not None
 
 
 async def _comfy_object_info(comfy_url: str) -> dict[str, Any]:
@@ -81,6 +115,46 @@ async def check_reactor_operational(comfy_url: str) -> dict[str, Any]:
     }
 
 
+async def check_reactor_refine_available(comfy_url: str) -> dict[str, Any]:
+    """Face restore ReActor (CodeFormer/GFPGAN) — sin FaceDetailer obligatorio."""
+    reactor_status = await check_reactor_operational(comfy_url)
+    data = await _comfy_object_info(comfy_url)
+    restore_model = preferred_refine_model()
+    restore_models = list_face_restore_models()
+    reactor_restore_node = "ReActorRestoreFace" in data
+    facedetailer = any(n in data for n in FACEDETAILER_NODES)
+    workflow_ok = refine_workflow_ready()
+    operational = bool(
+        reactor_status.get("operational")
+        and restore_model
+        and workflow_ok
+    )
+    block_reason = None
+    if not reactor_status.get("operational"):
+        block_reason = reactor_status.get("block_reason") or "ReActor no operativo."
+    elif not restore_models:
+        block_reason = (
+            "Faltan modelos face restore en ComfyUI/models/facerestore_models/ "
+            "(codeformer o GFPGAN)."
+        )
+    elif not workflow_ok:
+        block_reason = f"Falta workflow {REFINE_WORKFLOW}."
+    return {
+        "refine_available": operational,
+        "reactor_refine_enabled": operational,
+        "face_restore_model": restore_model,
+        "face_restore_models_present": restore_models,
+        "face_restore_visibility_default": REFINE_FACE_RESTORE_VISIBILITY,
+        "codeformer_weight_default": REFINE_CODEFORMER_WEIGHT,
+        "workflow_used": REFINE_WORKFLOW if operational else None,
+        "workflow_ready": workflow_ok,
+        "reactor_restore_node_available": reactor_restore_node,
+        "facedetailer_available": facedetailer,
+        "contour_refine_available": facedetailer,
+        "block_reason": block_reason,
+    }
+
+
 async def scan_faceswap_nodes(comfy_url: str) -> dict[str, Any]:
     """Inventario de motores de face swap disponibles en ComfyUI."""
     data = await _comfy_object_info(comfy_url)
@@ -105,12 +179,20 @@ async def scan_faceswap_nodes(comfy_url: str) -> dict[str, Any]:
 
 
 __all__ = [
+    "DEFAULT_REFINE_MODEL",
     "MIN_VISIBLE_CHANGE_SCORE",
     "REACTOR_NODE",
+    "REFINE_CODEFORMER_WEIGHT",
+    "REFINE_FACE_RESTORE_VISIBILITY",
+    "REFINE_WORKFLOW",
     "SWAP_MODEL_NAME",
     "check_reactor_operational",
+    "check_reactor_refine_available",
     "compute_visible_change_score",
     "insightface_face_count",
+    "list_face_restore_models",
+    "preferred_refine_model",
+    "refine_workflow_ready",
     "scan_faceswap_nodes",
     "swap_model_path",
 ]

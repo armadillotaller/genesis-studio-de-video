@@ -1,0 +1,48 @@
+{
+  "_comment": "Genesis ReActor Face Swap + face restore ligero (CodeFormer). LOCAL ONLY. Params: input_faces_index, source_faces_index, face_restore_model, face_restore_visibility.",
+
+  "1": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Source Image" },
+    "inputs": {
+      "image": "input.png"
+    }
+  },
+
+  "2": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Face Reference" },
+    "inputs": {
+      "image": "face_ref.png"
+    }
+  },
+
+  "3": {
+    "class_type": "ReActorFaceSwap",
+    "_meta": { "title": "ReActor Face Swap" },
+    "inputs": {
+      "enabled": true,
+      "input_image": ["1", 0],
+      "source_image": ["2", 0],
+      "swap_model": "inswapper_128.onnx",
+      "facedetection": "retinaface_resnet50",
+      "face_restore_model": "codeformer-v0.1.0.pth",
+      "face_restore_visibility": 0.68,
+      "codeformer_weight": 0.55,
+      "detect_gender_input": "no",
+      "detect_gender_source": "no",
+      "input_faces_index": "0",
+      "source_faces_index": "0",
+      "console_log_level": 1
+    }
+  },
+
+  "4": {
+    "class_type": "SaveImage",
+    "_meta": { "title": "Save Swapped" },
+    "inputs": {
+      "images": ["3", 0],
+      "filename_prefix": "genesis_identity_face_reactor_refine"
+    }
+  }
+}
