@@ -25,7 +25,12 @@ const ZONE_PART_OPTIONS = [
     { id: "full_body", label: "Cuerpo completo", denoise: 0.72 },
 ];
 
-const SELECTION_METHOD_OPTIONS = [
+const FACE_SELECTION_OPTIONS = [
+    { id: "auto", label: "Automático (recomendado)" },
+    { id: "manual_box", label: "Seleccionar cara manualmente" },
+];
+
+const ZONE_SELECTION_OPTIONS = [
     { id: "auto", label: "Automático (recomendado)" },
     { id: "manual_assisted", label: "Manual asistido (rectángulo)" },
 ];
@@ -110,21 +115,40 @@ function StepShell({ step, title, children }) {
     );
 }
 
-function UploadThumb({ url, alt }) {
+function UploadThumb({ url, alt, label }) {
     if (!url) return null;
     return (
-        <img
-            src={absUrl(url)}
-            alt={alt}
-            style={{
-                width: "100%",
-                maxHeight: 140,
-                objectFit: "cover",
-                borderRadius: 10,
-                border: "1px solid var(--border)",
-                marginTop: "0.75rem",
-            }}
-        />
+        <div style={{ marginTop: "0.75rem" }}>
+            {label ? (
+                <div style={{ fontSize: "0.82rem", fontWeight: 600, marginBottom: "0.35rem", color: "var(--text-muted)" }}>
+                    {label}
+                </div>
+            ) : null}
+            <div
+                style={{
+                    width: "100%",
+                    maxHeight: 320,
+                    borderRadius: 10,
+                    border: "1px solid var(--border)",
+                    background: "#111",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    overflow: "hidden",
+                }}
+            >
+                <img
+                    src={absUrl(url)}
+                    alt={alt}
+                    style={{
+                        width: "100%",
+                        maxHeight: 320,
+                        objectFit: "contain",
+                        display: "block",
+                    }}
+                />
+            </div>
+        </div>
     );
 }
 
@@ -151,6 +175,12 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
     const [selectionMethod, setSelectionMethod] = useState("auto");
     const [zoneMaskPreview, setZoneMaskPreview] = useState(null);
     const [manualRect, setManualRect] = useState(null);
+    const [faceSelectionMethod, setFaceSelectionMethod] = useState("auto");
+    const [faceTargetBox, setFaceTargetBox] = useState(null);
+    const [detectedFaces, setDetectedFaces] = useState([]);
+    const [selectedFaceIndex, setSelectedFaceIndex] = useState(0);
+    const [faceDetecting, setFaceDetecting] = useState(false);
+    const [faceDetectMessage, setFaceDetectMessage] = useState(null);
 
     const [maskMode, setMaskMode] = useState("face");
     const [identityStrength, setIdentityStrength] = useState(0.85);
@@ -231,6 +261,21 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
             setMaskMode("face");
         }
     }, [panelMode, maskMode]);
+
+    useEffect(() => {
+        if (panelMode !== "face_auto" || !baseImage?.url) return undefined;
+        setFaceTargetBox(null);
+        setDetectedFaces([]);
+        setSelectedFaceIndex(0);
+        setFaceDetectMessage(null);
+        const t = setTimeout(() => { runFaceDetect("auto"); }, 300);
+        return () => clearTimeout(t);
+    }, [panelMode, baseImage?.url, runFaceDetect]);
+
+    useEffect(() => {
+        if (panelMode !== "face_auto") return;
+        drawFaceOverlays(detectedFaces, selectedFaceIndex, faceSelectionMethod === "manual_box" ? faceTargetBox : null);
+    }, [panelMode, detectedFaces, selectedFaceIndex, faceTargetBox, faceSelectionMethod, drawFaceOverlays]);
 
     async function uploadFile(file, setter) {
         if (!file) return;
@@ -354,10 +399,9 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
         };
     }, []);
 
-    const drawRectPreview = useCallback((x0, y0, x1, y1) => {
+    const drawRectPreview = useCallback((x0, y0, x1, y1, color = "rgba(80, 200, 255, 0.95)") => {
         const canvas = overlayRef.current;
-        const img = imgRef.current;
-        if (!canvas || !img) return;
+        if (!canvas) return;
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -365,16 +409,95 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
         const ry = Math.min(y0, y1);
         const rw = Math.abs(x1 - x0);
         const rh = Math.abs(y1 - y0);
-        ctx.strokeStyle = "rgba(80, 200, 255, 0.95)";
+        ctx.strokeStyle = color;
         ctx.lineWidth = 3;
         ctx.setLineDash([8, 6]);
         ctx.strokeRect(rx, ry, rw, rh);
-        ctx.fillStyle = "rgba(80, 200, 255, 0.18)";
+        ctx.fillStyle = color.replace("0.95", "0.18");
         ctx.fillRect(rx, ry, rw, rh);
     }, []);
 
+    const drawFaceOverlays = useCallback((faces, activeIndex = 0, manualBox = null) => {
+        const canvas = overlayRef.current;
+        if (!canvas?.width) return;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const w = canvas.width;
+        const h = canvas.height;
+        (faces || []).forEach((face, i) => {
+            const active = i === activeIndex;
+            const color = active ? "rgba(80, 255, 140, 0.95)" : "rgba(255, 200, 80, 0.85)";
+            const x = face.x * w;
+            const y = face.y * h;
+            const rw = face.width * w;
+            const rh = face.height * h;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = active ? 3 : 2;
+            ctx.setLineDash(active ? [] : [6, 4]);
+            ctx.strokeRect(x, y, rw, rh);
+            ctx.fillStyle = color.replace("0.95", "0.15").replace("0.85", "0.12");
+            ctx.fillRect(x, y, rw, rh);
+        });
+        if (manualBox) {
+            drawRectPreview(
+                manualBox.x * w,
+                manualBox.y * h,
+                (manualBox.x + manualBox.width) * w,
+                (manualBox.y + manualBox.height) * h,
+                "rgba(80, 200, 255, 0.95)",
+            );
+        }
+    }, [drawRectPreview]);
+
+    const runFaceDetect = useCallback(async (method = "auto", box = null) => {
+        if (!baseImage?.url) return;
+        setFaceDetecting(true);
+        setFaceDetectMessage(null);
+        onError?.(null);
+        try {
+            const payload = {
+                image_url: baseImage.url,
+                selection_method: method,
+            };
+            if (box && method === "manual_box") {
+                payload.target_face_box = box;
+            }
+            const r = await api.post("/engine/identity-face-detect", payload);
+            const faces = r.data?.faces || [];
+            setDetectedFaces(faces);
+            setSelectedFaceIndex(0);
+            if (faces.length > 0) {
+                setFaceDetectMessage(
+                    faces.length === 1
+                        ? "Cara detectada automáticamente."
+                        : `${faces.length} caras detectadas — elige cuál cambiar.`
+                );
+                requestAnimationFrame(() => drawFaceOverlays(faces, 0));
+            } else if (method === "auto") {
+                setFaceDetectMessage("No se detectó cara. Marca la zona con un rectángulo.");
+            } else {
+                setFaceDetectMessage("No se detectó rostro en la zona marcada. Ajusta el rectángulo.");
+            }
+        } catch (err) {
+            setDetectedFaces([]);
+            onError?.(formatAxiosDetail(err));
+        } finally {
+            setFaceDetecting(false);
+        }
+    }, [baseImage?.url, drawFaceOverlays, onError]);
+
     const onPointerDown = useCallback((e) => {
         e.preventDefault();
+        if (panelMode === "face_auto" && faceSelectionMethod === "manual_box") {
+            const c = canvasCoords(e.clientX, e.clientY);
+            if (!c) return;
+            drawing.current = true;
+            rectStart.current = { x: c.x, y: c.y };
+            try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+            drawRectPreview(c.x, c.y, c.x, c.y);
+            return;
+        }
         if (panelMode === "zone_replace" && selectionMethod === "manual_assisted") {
             const c = canvasCoords(e.clientX, e.clientY);
             if (!c) return;
@@ -388,10 +511,17 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
         lastPoint.current = null;
         try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
         drawOnCanvas(e.clientX, e.clientY);
-    }, [canvasCoords, drawOnCanvas, drawRectPreview, panelMode, selectionMethod]);
+    }, [canvasCoords, drawOnCanvas, drawRectPreview, faceSelectionMethod, panelMode, selectionMethod]);
 
     const onPointerMove = useCallback((e) => {
         if (!drawing.current) return;
+        if (panelMode === "face_auto" && faceSelectionMethod === "manual_box") {
+            const c = canvasCoords(e.clientX, e.clientY);
+            const s = rectStart.current;
+            if (!c || !s) return;
+            drawRectPreview(s.x, s.y, c.x, c.y);
+            return;
+        }
         if (panelMode === "zone_replace" && selectionMethod === "manual_assisted") {
             const c = canvasCoords(e.clientX, e.clientY);
             const s = rectStart.current;
@@ -400,11 +530,28 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
             return;
         }
         drawOnCanvas(e.clientX, e.clientY);
-    }, [canvasCoords, drawOnCanvas, drawRectPreview, panelMode, selectionMethod]);
+    }, [canvasCoords, drawOnCanvas, drawRectPreview, faceSelectionMethod, panelMode, selectionMethod]);
 
     const onPointerUp = useCallback((e) => {
         if (!drawing.current) return;
         drawing.current = false;
+        if (panelMode === "face_auto" && faceSelectionMethod === "manual_box") {
+            const c = canvasCoords(e.clientX, e.clientY);
+            const s = rectStart.current;
+            rectStart.current = null;
+            if (c && s) {
+                const x0 = Math.min(s.x, c.x) / c.w;
+                const y0 = Math.min(s.y, c.y) / c.h;
+                const x1 = Math.max(s.x, c.x) / c.w;
+                const y1 = Math.max(s.y, c.y) / c.h;
+                if ((x1 - x0) * (y1 - y0) > 0.005) {
+                    const box = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+                    setFaceTargetBox(box);
+                    runFaceDetect("manual_box", box);
+                }
+            }
+            return;
+        }
         if (panelMode === "zone_replace" && selectionMethod === "manual_assisted") {
             const c = canvasCoords(e.clientX, e.clientY);
             const s = rectStart.current;
@@ -423,7 +570,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
             refreshMaskStatus();
         }
         try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
-    }, [canvasCoords, panelMode, refreshMaskStatus, selectionMethod]);
+    }, [canvasCoords, faceSelectionMethod, panelMode, refreshMaskStatus, runFaceDetect, selectionMethod]);
 
     function clearMask() {
         const canvas = overlayRef.current;
@@ -450,6 +597,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                     if (pr.data.status === "completed" && outUrl) {
                         setResultUrl(absUrl(outUrl));
                     } else if (pr.data.status === "failed") {
+                        setResultUrl(null);
                         onError?.(pr.data.message || pr.data.error || "Generación fallida.");
                     }
                 }
@@ -492,6 +640,14 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
             onError?.(autoPreview?.faceid_status?.block_reason || "FaceID fuerte no está operativo.");
             return;
         }
+        if (faceSelectionMethod === "manual_box" && !faceTargetBox && detectedFaces.length < 1) {
+            onError?.("Marca la cara destino con un rectángulo o usa detección automática.");
+            return;
+        }
+        if (faceSelectionMethod === "auto" && detectedFaces.length < 1) {
+            onError?.("No se detectó cara en la imagen base. Marca la zona manualmente o sube otra foto.");
+            return;
+        }
 
         setSubmitting(true);
         setResultUrl(null);
@@ -502,14 +658,19 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
             const endpoint = faceEngine === "reactor"
                 ? "/generate/identity-face-swap"
                 : "/generate/identity-face-auto";
+            const basePayload = {
+                image_url: baseImage.url,
+                face_ref_url: subjectRef.url,
+                selection_method: faceSelectionMethod,
+                input_faces_index: String(selectedFaceIndex),
+            };
+            if (faceSelectionMethod === "manual_box" && faceTargetBox) {
+                basePayload.target_face_box = faceTargetBox;
+            }
             const payload = faceEngine === "reactor"
-                ? {
-                    image_url: baseImage.url,
-                    face_ref_url: subjectRef.url,
-                }
+                ? basePayload
                 : {
-                    image_url: baseImage.url,
-                    face_ref_url: subjectRef.url,
+                    ...basePayload,
                     identity_strength: identityStrength,
                     denoise_strength: denoise,
                 };
@@ -811,9 +972,10 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
             )}
 
             <div style={{ display: "flex", flexDirection: "column", gap: PANEL.stepGap }}>
-                <StepShell step={1} title="Imagen que quieres modificar">
+                <StepShell step={1} title="Imagen base (la foto que quieres modificar)">
                     <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
                         Sube aquí la foto original. Esta imagen se conserva como base: pose, luz, encuadre y fondo.
+                        {panelMode === "face_auto" ? " Se muestra completa para que veas dónde está la cara." : ""}
                     </p>
                     <button type="button" style={uploadBtnStyle} disabled={uploading} onClick={() => baseFileRef.current?.click()}>
                         <Upload size={18} />
@@ -824,15 +986,15 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                     {baseImage ? (
                         <>
                             <div style={statusOkStyle}><CheckCircle2 size={16} /> Imagen base cargada</div>
-                            <UploadThumb url={baseImage.url} alt="Imagen base" />
+                            <UploadThumb url={baseImage.url} alt="Imagen base" label="Vista previa — imagen base completa" />
                         </>
                     ) : null}
                 </StepShell>
 
                 {panelMode === "face_auto" && (
-                    <StepShell step={2} title="Referencia de rostro">
+                    <StepShell step={2} title="Rostro de referencia (la cara que quieres aplicar)">
                         <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
-                            Sube una foto con la cara que quieres aplicar en la imagen base.
+                            Sube una foto con la cara que quieres aplicar en la imagen base. No hace falta pintar ni recortar al milímetro.
                         </p>
                         <button type="button" style={uploadBtnStyle} disabled={uploading} onClick={() => subjectFileRef.current?.click()}>
                             <Upload size={18} />
@@ -843,7 +1005,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                         {subjectRef ? (
                             <>
                                 <div style={statusOkStyle}><CheckCircle2 size={16} /> Referencia de rostro cargada</div>
-                                <UploadThumb url={subjectRef.url} alt="Referencia de rostro" />
+                                <UploadThumb url={subjectRef.url} alt="Referencia de rostro" label="Vista previa — rostro de referencia" />
                             </>
                         ) : null}
                     </StepShell>
@@ -883,14 +1045,145 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                         {subjectRef ? (
                             <>
                                 <div style={statusOkStyle}><CheckCircle2 size={16} /> Referencia de rostro cargada</div>
-                                <UploadThumb url={subjectRef.url} alt="Referencia de rostro" />
+                                <UploadThumb url={subjectRef.url} alt="Referencia de rostro" label="Vista previa — referencia facial" />
                             </>
                         ) : null}
                     </StepShell>
                 )}
 
                 {panelMode === "face_auto" && (
-                    <StepShell step={3} title="Motor de rostro">
+                    <StepShell step={3} title="Cara destino en la imagen base">
+                        <p style={{ margin: "0 0 0.85rem", fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
+                            El sistema intentará detectar la cara de la imagen base automáticamente.
+                            Si no acierta, marca la cara con un rectángulo. No hace falta pintar ni recortar al milímetro.
+                        </p>
+                        <div style={{ marginBottom: "0.85rem" }}>
+                            <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.4rem", color: "var(--text-muted)" }}>
+                                Método de selección
+                            </div>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+                                {FACE_SELECTION_OPTIONS.map((opt) => (
+                                    <button
+                                        key={opt.id}
+                                        type="button"
+                                        className={`cf-sculptor-chip ${faceSelectionMethod === opt.id ? "is-active" : ""}`}
+                                        style={{ fontSize: "0.9rem", padding: "0.5rem 0.85rem" }}
+                                        onClick={() => {
+                                            setFaceSelectionMethod(opt.id);
+                                            setFaceTargetBox(null);
+                                            if (opt.id === "auto") runFaceDetect("auto");
+                                        }}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        {baseImage && (
+                            <div className="cf-sculptor-stage" style={{ marginBottom: "1rem" }}>
+                                <div className="cf-sculptor-canvas-wrap sculptor__canvas-wrap" style={{ maxWidth: displayMaxW, margin: "0 auto" }}>
+                                    <div className="sculptor__canvas-stack" style={{ aspectRatio: canvasAspect, minHeight: 280, background: "#111" }}>
+                                        <img
+                                            ref={imgRef}
+                                            src={absUrl(baseImage.url)}
+                                            alt="Imagen base — selección de cara"
+                                            className="sculptor__img"
+                                            draggable={false}
+                                            onLoad={syncCanvasToImage}
+                                        />
+                                        <canvas
+                                            ref={overlayRef}
+                                            className="sculptor__overlay"
+                                            style={{
+                                                cursor: faceSelectionMethod === "manual_box" ? "crosshair" : "default",
+                                                touchAction: "none",
+                                                pointerEvents: faceSelectionMethod === "manual_box" ? "auto" : "none",
+                                            }}
+                                            onPointerDown={onPointerDown}
+                                            onPointerMove={onPointerMove}
+                                            onPointerUp={onPointerUp}
+                                            onPointerLeave={onPointerUp}
+                                        />
+                                    </div>
+                                    <span className="cf-sculptor-viewfinder__badge">
+                                        {faceSelectionMethod === "manual_box" ? "MARCA LA CARA — rectángulo" : "DETECCIÓN AUTOMÁTICA"}
+                                    </span>
+                                </div>
+                            </div>
+                        )}
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem", marginBottom: "0.85rem" }}>
+                            <button
+                                type="button"
+                                style={uploadBtnStyle}
+                                disabled={!baseImage || faceDetecting}
+                                onClick={() => runFaceDetect("auto")}
+                            >
+                                {faceDetecting ? <Loader2 size={16} className="animate-spin" /> : null}
+                                Detectar cara automáticamente
+                            </button>
+                            <button
+                                type="button"
+                                style={uploadBtnStyle}
+                                disabled={!baseImage}
+                                onClick={() => {
+                                    setFaceSelectionMethod("manual_box");
+                                    setFaceTargetBox(null);
+                                    setDetectedFaces([]);
+                                    setFaceDetectMessage("Dibuja un rectángulo sobre la cara en la imagen.");
+                                    const canvas = overlayRef.current;
+                                    canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+                                }}
+                            >
+                                Seleccionar cara manualmente
+                            </button>
+                            <button
+                                type="button"
+                                style={uploadBtnStyle}
+                                disabled={!baseImage}
+                                onClick={() => {
+                                    setFaceTargetBox(null);
+                                    setDetectedFaces([]);
+                                    setSelectedFaceIndex(0);
+                                    setFaceSelectionMethod("auto");
+                                    setFaceDetectMessage(null);
+                                    const canvas = overlayRef.current;
+                                    canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+                                    runFaceDetect("auto");
+                                }}
+                            >
+                                Borrar selección
+                            </button>
+                        </div>
+                        {detectedFaces.length > 1 && (
+                            <div style={{ marginBottom: "0.85rem" }}>
+                                <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.4rem", color: "var(--text-muted)" }}>
+                                    Varias caras detectadas — elige cuál cambiar
+                                </div>
+                                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+                                    {detectedFaces.map((face, i) => (
+                                        <button
+                                            key={face.index ?? i}
+                                            type="button"
+                                            className={`cf-sculptor-chip ${selectedFaceIndex === i ? "is-active" : ""}`}
+                                            style={{ fontSize: "0.9rem", padding: "0.5rem 0.85rem" }}
+                                            onClick={() => setSelectedFaceIndex(i)}
+                                        >
+                                            Cara {i + 1}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        {faceDetectMessage && (
+                            <p style={{ margin: 0, fontSize: "0.9rem", color: "var(--text-muted)", lineHeight: 1.5 }}>
+                                {faceDetectMessage}
+                            </p>
+                        )}
+                    </StepShell>
+                )}
+
+                {panelMode === "face_auto" && (
+                    <StepShell step={4} title="Motor de rostro">
                         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1rem" }}>
                             {FACE_ENGINE_OPTIONS.map((opt) => (
                                 <button
@@ -971,7 +1264,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                         <div style={{ marginBottom: "1rem" }}>
                             <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.4rem", color: "var(--text-muted)" }}>Método de selección</div>
                             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
-                                {SELECTION_METHOD_OPTIONS.map((opt) => (
+                                {ZONE_SELECTION_OPTIONS.map((opt) => (
                                     <button
                                         key={opt.id}
                                         type="button"
@@ -1305,7 +1598,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                         {baseImage && (
                             <div>
                                 <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.4rem", color: "var(--text-muted)" }}>Imagen base</div>
-                                <img src={absUrl(baseImage.url)} alt="Imagen base" style={{ width: "100%", borderRadius: 10, border: "1px solid var(--border)" }} />
+                                <img src={absUrl(baseImage.url)} alt="Imagen base" style={{ width: "100%", maxHeight: 320, objectFit: "contain", background: "#111", borderRadius: 10, border: "1px solid var(--border)" }} />
                             </div>
                         )}
                         {maskExportPreview && (
@@ -1314,10 +1607,26 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                                 <img src={maskExportPreview} alt="Máscara" style={{ width: "100%", borderRadius: 10, border: "1px solid var(--border)", background: "#111" }} />
                             </div>
                         )}
+                        {submitting && !resultUrl && (
+                            <div>
+                                <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.4rem", color: "var(--text-muted)" }}>Generando…</div>
+                                <div style={{ minHeight: 180, borderRadius: 10, border: "1px dashed var(--border)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)" }}>
+                                    <Loader2 size={22} className="animate-spin" />
+                                </div>
+                            </div>
+                        )}
                         {resultUrl && (
                             <div>
                                 <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.4rem", color: "var(--local)" }}>Resultado generado</div>
-                                <img src={resultUrl} alt="Resultado edición identidad" style={{ width: "100%", borderRadius: 10, border: "2px solid var(--local)" }} />
+                                <img
+                                    src={resultUrl}
+                                    alt="Resultado edición identidad"
+                                    style={{ width: "100%", borderRadius: 10, border: "2px solid var(--local)" }}
+                                    onError={() => {
+                                        setResultUrl(null);
+                                        onError?.("No se pudo cargar la imagen generada. Revisa que ComfyUI siga activo y vuelve a intentar.");
+                                    }}
+                                />
                             </div>
                         )}
                     </div>

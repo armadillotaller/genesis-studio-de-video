@@ -13,8 +13,9 @@ def main() -> None:
     if img is None:
         print("0" if mode == "count" else "[]")
         return
+    det_size = (1280, 1280) if mode.endswith("_large") else (640, 640)
     app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
-    app.prepare(ctx_id=0, det_size=(640, 640))
+    app.prepare(ctx_id=0, det_size=det_size)
     faces = app.get(img)
     if mode == "count":
         print(len(faces))

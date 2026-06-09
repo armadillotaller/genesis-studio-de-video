@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,28 @@ def _insightface_helper() -> Path:
     return Path(__file__).resolve().parent / "scripts" / "_insightface_boxes_helper.py"
 
 
+def _box_to_normalized(x0: int, y0: int, x1: int, y1: int, w: int, h: int) -> dict[str, float]:
+    return {
+        "x": round(max(0.0, x0 / w), 4),
+        "y": round(max(0.0, y0 / h), 4),
+        "width": round(min(1.0, (x1 - x0) / w), 4),
+        "height": round(min(1.0, (y1 - y0) / h), 4),
+    }
+
+
+def _crop_from_normalized_rect(im: Image.Image, rect: dict[str, float]) -> tuple[Image.Image, int, int]:
+    w, h = im.size
+    x = int(float(rect.get("x", 0)) * w)
+    y = int(float(rect.get("y", 0)) * h)
+    rw = int(float(rect.get("width", 0.25)) * w)
+    rh = int(float(rect.get("height", 0.25)) * h)
+    x = max(0, min(x, w - 1))
+    y = max(0, min(y, h - 1))
+    rw = max(48, min(rw, w - x))
+    rh = max(48, min(rh, h - y))
+    return im.crop((x, y, x + rw, y + rh)), x, y
+
+
 def _run_insightface_helper(image_path: Path, mode: str) -> str | None:
     py = _comfyui_python()
     helper = _insightface_helper()
@@ -68,9 +91,10 @@ def _run_insightface_helper(image_path: Path, mode: str) -> str | None:
         return None
 
 
-def _insightface_boxes(image_path: Path) -> list[tuple[int, int, int, int]]:
+def _insightface_boxes(image_path: Path, large: bool = False) -> list[tuple[int, int, int, int]]:
     """Bounding boxes vía InsightFace (mismo detector que ComfyUI FaceID)."""
-    raw = _run_insightface_helper(image_path, "boxes")
+    mode = "boxes_large" if large else "boxes"
+    raw = _run_insightface_helper(image_path, mode)
     if not raw:
         return []
     try:
@@ -79,6 +103,143 @@ def _insightface_boxes(image_path: Path) -> list[tuple[int, int, int, int]]:
     except Exception as e:
         logger.warning("_insightface_boxes parse: %s", e)
         return []
+
+
+def _detect_boxes_on_image(im: Image.Image, image_path: Path | None = None) -> tuple[list[tuple[int, int, int, int]], str]:
+    """InsightFace (640→1280) y Haar como fallback."""
+    path = image_path
+    tmp_path: Path | None = None
+    if path is None or not path.is_file():
+        with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+            im.save(tmp.name, format="JPEG", quality=95)
+            tmp_path = Path(tmp.name)
+            path = tmp_path
+    try:
+        boxes = _insightface_boxes(path)
+        if boxes:
+            return boxes, "insightface_buffalo_l"
+        boxes = _insightface_boxes(path, large=True)
+        if boxes:
+            return boxes, "insightface_buffalo_l_large"
+        boxes = _opencv_haar_boxes(im)
+        if boxes:
+            return boxes, "opencv_haar_frontalface"
+        return [], ""
+    finally:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def _detect_boxes_in_region(
+    im: Image.Image,
+    hint_rect: dict[str, float],
+    upscale_min_side: int = 640,
+) -> tuple[list[tuple[int, int, int, int]], str]:
+    """Detecta rostros dentro de una región normalizada; escala si la zona es pequeña."""
+    crop, ox, oy = _crop_from_normalized_rect(im, hint_rect)
+    cw, ch = crop.size
+    scale = 1.0
+    min_side = min(cw, ch)
+    if min_side < upscale_min_side:
+        scale = upscale_min_side / float(min_side)
+        crop = crop.resize((max(1, int(cw * scale)), max(1, int(ch * scale))), Image.Resampling.LANCZOS)
+
+    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+        crop.save(tmp.name, format="JPEG", quality=95)
+        tmp_path = Path(tmp.name)
+    try:
+        boxes = _insightface_boxes(tmp_path)
+        detector = "insightface_in_region"
+        if not boxes:
+            boxes = _insightface_boxes(tmp_path, large=True)
+            detector = "insightface_in_region_large"
+        if not boxes:
+            boxes = _opencv_haar_boxes(crop)
+            detector = "opencv_haar_in_region"
+        if not boxes:
+            return [], ""
+        mapped: list[tuple[int, int, int, int]] = []
+        for x0, y0, x1, y1 in boxes:
+            sx0 = int(x0 / scale) + ox
+            sy0 = int(y0 / scale) + oy
+            sx1 = int(x1 / scale) + ox
+            sy1 = int(y1 / scale) + oy
+            mapped.append((sx0, sy0, sx1, sy1))
+        return mapped, detector
+    finally:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def detect_faces_on_image(
+    image_path: Path,
+    hint_rect: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """Detecta rostros en imagen completa o dentro de hint_rect (coords normalizadas 0..1)."""
+    if not image_path.is_file():
+        raise ValueError("Imagen no encontrada.")
+    im = Image.open(image_path).convert("RGB")
+    w, h = im.size
+
+    boxes, detector = _detect_boxes_on_image(im, image_path=image_path)
+    selection_method = "auto_detected"
+    if not boxes and hint_rect:
+        boxes, detector = _detect_boxes_in_region(im, hint_rect)
+        selection_method = "manual_box"
+
+    faces = [
+        {"index": i, **_box_to_normalized(x0, y0, x1, y1, w, h)}
+        for i, (x0, y0, x1, y1) in enumerate(boxes)
+    ]
+    return {
+        "faces": faces,
+        "face_count": len(faces),
+        "selection_method": selection_method if faces else "none",
+        "detector": detector or None,
+        "image_width": w,
+        "image_height": h,
+    }
+
+
+def resolve_target_face_index(
+    image_path: Path,
+    *,
+    target_face_box: dict[str, float] | None = None,
+    selection_method: str = "auto",
+    input_faces_index: str = "0",
+) -> dict[str, Any]:
+    """Valida rostro destino en imagen base; devuelve índice y metadata de detección."""
+    method = (selection_method or "auto").strip().lower()
+    hint = target_face_box if method in {"manual_box", "manual_assisted"} else None
+    detection = detect_faces_on_image(image_path, hint_rect=hint)
+
+    if detection["face_count"] < 1:
+        if hint:
+            raise ValueError(
+                "No se ha podido detectar un rostro válido en la zona seleccionada."
+            )
+        raise ValueError(
+            "No se detectó rostro en la imagen base. "
+            "Marca la cara con un rectángulo o sube una foto donde la cara sea visible."
+        )
+
+    try:
+        idx = int(str(input_faces_index or "0").strip().split(",")[0])
+    except ValueError:
+        idx = 0
+    idx = max(0, min(idx, detection["face_count"] - 1))
+    chosen = detection["faces"][idx]
+    return {
+        "input_faces_index": str(idx),
+        "target_face_box": chosen,
+        "face_detection": detection,
+        "selection_method": detection["selection_method"] if method == "auto" else method,
+    }
 
 
 def _opencv_haar_boxes(im: Image.Image) -> list[tuple[int, int, int, int]]:
@@ -103,27 +264,43 @@ def _opencv_haar_boxes(im: Image.Image) -> list[tuple[int, int, int, int]]:
     return boxes
 
 
-def _face_soft_mask(im: Image.Image, image_path: Path | None = None) -> np.ndarray | None:
+def _face_soft_mask(
+    im: Image.Image,
+    image_path: Path | None = None,
+    hint_rect: dict[str, float] | None = None,
+    face_index: int = 0,
+) -> tuple[np.ndarray | None, str]:
     """Máscara facial suave 0..1 — InsightFace primero, Haar como fallback."""
     w, h = im.size
-    boxes = _insightface_boxes(image_path) if image_path else []
+    boxes, detector = _detect_boxes_on_image(im, image_path=image_path)
+    if not boxes and hint_rect:
+        boxes, detector = _detect_boxes_in_region(im, hint_rect)
     if not boxes:
-        boxes = _opencv_haar_boxes(im)
-    if not boxes:
-        return None
-    return _mask_from_boxes(w, h, boxes)
+        return None, detector
+    idx = max(0, min(face_index, len(boxes) - 1))
+    mask = _mask_from_boxes(w, h, [boxes[idx]])
+    return mask, detector
 
 
-def generate_auto_face_mask_png(base_path: Path, out_path: Path) -> dict[str, Any]:
+def generate_auto_face_mask_png(
+    base_path: Path,
+    out_path: Path,
+    hint_rect: dict[str, float] | None = None,
+    face_index: int = 0,
+) -> dict[str, Any]:
     """Genera máscara binaria (blanco=rostro) a partir de imagen base."""
     im = Image.open(base_path).convert("RGB")
-    if_boxes = _insightface_boxes(base_path)
-    mask_arr = _face_soft_mask(im, image_path=base_path)
-    detector = "insightface_buffalo_l" if if_boxes else "opencv_haar_frontalface"
+    mask_arr, detector = _face_soft_mask(
+        im, image_path=base_path, hint_rect=hint_rect, face_index=face_index,
+    )
     if mask_arr is None:
+        if hint_rect:
+            raise ValueError(
+                "No se ha podido detectar un rostro válido en la zona seleccionada."
+            )
         raise ValueError(
             "No se detectó rostro en la imagen base. "
-            "Usa una foto con cara visible o el modo manual avanzado."
+            "Marca la cara con un rectángulo o usa el modo manual avanzado."
         )
     binary = (mask_arr > 0.15).astype(np.uint8) * 255
     white_pixels = int((binary > 0).sum())
@@ -307,6 +484,18 @@ def _block_reason(
             "Instala en python_embeded: pip install insightface onnxruntime-gpu"
         )
     return "FaceID fuerte no está operativo."
+
+
+def is_output_mostly_black(output_path: Path, mean_threshold: float = 14.0) -> bool:
+    """True si la salida es casi negra (fallo típico de ReActor sin cara en base)."""
+    if not output_path.is_file():
+        return False
+    try:
+        arr = np.asarray(Image.open(output_path).convert("RGB"), dtype=np.float32)
+        return float(arr.mean()) < mean_threshold
+    except Exception as e:
+        logger.warning("is_output_mostly_black failed: %s", e)
+        return False
 
 
 def compute_visible_change_score(base_path: Path, output_path: Path) -> float:

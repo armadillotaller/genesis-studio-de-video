@@ -67,6 +67,10 @@ export function formatAxiosDetail(e) {
         return d.map((x) => (typeof x === "string" ? x : x.msg || JSON.stringify(x))).join(" · ");
     }
     if (typeof d === "string") return d;
-    if (d && typeof d === "object") return JSON.stringify(d);
+    if (d && typeof d === "object") {
+        if (typeof d.message === "string" && d.message.trim()) return d.message;
+        if (typeof d.code === "string" && d.code.trim()) return d.code;
+        return JSON.stringify(d);
+    }
     return e?.message || "Error de red o API no disponible.";
 }

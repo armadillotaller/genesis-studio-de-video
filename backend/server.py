@@ -255,6 +255,9 @@ class IdentityFaceAutoRequest(BaseModel):
     prompt: str = ""
     negative_prompt: str = "low quality, blurry, distorted, watermark, ugly, deformed, extra eyes, wrong face"
     checkpoint: str = ""
+    target_face_box: dict[str, float] | None = None
+    selection_method: str = Field("auto", pattern="^(auto|manual_box|manual_assisted|none)$")
+    input_faces_index: str = "0"
 
 
 class IdentityFaceSwapRequest(BaseModel):
@@ -265,6 +268,15 @@ class IdentityFaceSwapRequest(BaseModel):
     face_restore_enhance: bool = False
     input_faces_index: str = "0"
     source_faces_index: str = "0"
+    target_face_box: dict[str, float] | None = None
+    selection_method: str = Field("auto", pattern="^(auto|manual_box|manual_assisted|none)$")
+
+
+class IdentityFaceDetectRequest(BaseModel):
+    """Detección de rostro destino en imagen base (preview UI)."""
+    image_url: str
+    target_face_box: dict[str, float] | None = None
+    selection_method: str = Field("auto", pattern="^(auto|manual_box|manual_assisted|none)$")
 
 
 class IdentityBodyZoneReplaceRequest(BaseModel):
@@ -990,11 +1002,19 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             if base_path.is_file() and out_path and Path(out_path).is_file():
                 import identity_face_auto as ifa
 
-                visible_score = ifa.compute_visible_change_score(base_path, Path(out_path))
-                too_similar, sim_reason = _identity_edit_images_too_similar(base_path, Path(out_path))
-                fail = too_similar or visible_score < ifa.MIN_VISIBLE_CHANGE_SCORE
+                out_path_obj = Path(out_path)
+                visible_score = ifa.compute_visible_change_score(base_path, out_path_obj)
+                too_similar, sim_reason = _identity_edit_images_too_similar(base_path, out_path_obj)
+                output_black = ifa.is_output_mostly_black(out_path_obj)
+                fail = output_black or too_similar or visible_score < ifa.MIN_VISIBLE_CHANGE_SCORE
                 if fail:
-                    if job_type == "identity_face_reactor":
+                    if output_black:
+                        err_code = "face_swap_black_output"
+                        hint = (
+                            "ReActor devolvió una imagen negra. "
+                            "Comprueba que la base tenga una cara frontal clara y que ReActor detecte el rostro."
+                        )
+                    elif job_type == "identity_face_reactor":
                         err_code = "face_swap_no_visible_change"
                         hint = "Sube una referencia de rostro más distinta o revisa los índices de cara."
                     elif job_type == "identity_face_auto":
@@ -4455,6 +4475,20 @@ async def _prepare_identity_face_auto_params(req: IdentityFaceAutoRequest) -> di
     face_ref_path = _abs_path_from_url(face_ref)
     if not Path(face_ref_path).is_file():
         raise HTTPException(400, "Referencia de rostro no encontrada.")
+
+    sel_method = (req.selection_method or "auto").strip().lower()
+    hint_rect = req.target_face_box if sel_method in {"manual_box", "manual_assisted"} else None
+    try:
+        face_target = ifa.resolve_target_face_index(
+            Path(params["image_path"]),
+            target_face_box=req.target_face_box,
+            selection_method=sel_method,
+            input_faces_index=req.input_faces_index or "0",
+        )
+    except ValueError as e:
+        code = "base_face_not_detected_in_region" if hint_rect else "base_face_not_detected"
+        raise HTTPException(400, detail={"code": code, "message": str(e)}) from e
+
     ref_faces = ifa.insightface_face_count(Path(face_ref_path))
     if ref_faces is not None and ref_faces < 1:
         raise HTTPException(
@@ -4471,9 +4505,18 @@ async def _prepare_identity_face_auto_params(req: IdentityFaceAutoRequest) -> di
     mask_name = f"mask_auto_{uuid.uuid4().hex}.png"
     mask_path = UPLOAD_DIR / mask_name
     try:
-        mask_stats = ifa.generate_auto_face_mask_png(Path(params["image_path"]), mask_path)
+        mask_stats = ifa.generate_auto_face_mask_png(
+            Path(params["image_path"]),
+            mask_path,
+            hint_rect=hint_rect,
+            face_index=int(face_target["input_faces_index"]),
+        )
     except ValueError as e:
         raise HTTPException(400, detail={"code": "face_not_detected", "message": str(e)}) from e
+
+    params["input_faces_index"] = face_target["input_faces_index"]
+    params["target_face_box"] = face_target.get("target_face_box")
+    params["selection_method"] = face_target.get("selection_method") or sel_method
 
     params["mask_path"] = str(mask_path)
     params["mask_url"] = f"/static/uploads/{mask_name}"
@@ -4503,6 +4546,10 @@ async def _prepare_identity_face_auto_params(req: IdentityFaceAutoRequest) -> di
         "node_used": faceid_status.get("node_used") or "IPAdapterFaceID",
         "faceid_status": faceid_status,
         "consent_notice": "Solo imágenes propias o consentidas. Uso local privado.",
+        "face_detection": face_target.get("face_detection"),
+        "target_face_box": face_target.get("target_face_box"),
+        "selection_method": face_target.get("selection_method"),
+        "input_faces_index": face_target.get("input_faces_index"),
     })
 
     ckpts, loras = await _fetch_comfyui_model_names()
@@ -4624,6 +4671,20 @@ async def _prepare_identity_face_reactor_params(req: IdentityFaceSwapRequest) ->
     face_ref_path = _abs_path_from_url(face_ref)
     if not Path(face_ref_path).is_file():
         raise HTTPException(400, "Referencia de rostro no encontrada.")
+
+    sel_method = (req.selection_method or "auto").strip().lower()
+    hint_rect = req.target_face_box if sel_method in {"manual_box", "manual_assisted"} else None
+    try:
+        face_target = ifa.resolve_target_face_index(
+            Path(params["image_path"]),
+            target_face_box=req.target_face_box,
+            selection_method=sel_method,
+            input_faces_index=req.input_faces_index or "0",
+        )
+    except ValueError as e:
+        code = "base_face_not_detected_in_region" if hint_rect else "base_face_not_detected"
+        raise HTTPException(400, detail={"code": code, "message": str(e)}) from e
+
     ref_faces = ifa.insightface_face_count(Path(face_ref_path))
     if ref_faces is not None and ref_faces < 1:
         raise HTTPException(
@@ -4637,6 +4698,9 @@ async def _prepare_identity_face_reactor_params(req: IdentityFaceSwapRequest) ->
             },
         )
 
+    params["input_faces_index"] = face_target["input_faces_index"]
+    params["target_face_box"] = face_target.get("target_face_box")
+    params["selection_method"] = face_target.get("selection_method") or sel_method
     params["face_ref_url"] = face_ref
     params["subject_ref_url"] = face_ref
     params["prompt"] = "ReActor face swap"
@@ -4657,9 +4721,31 @@ async def _prepare_identity_face_reactor_params(req: IdentityFaceSwapRequest) ->
         "node_used": "ReActor",
         "reactor_status": reactor_status,
         "consent_notice": "Solo imágenes propias o consentidas. Uso local privado.",
+        "face_detection": face_target.get("face_detection"),
+        "target_face_box": face_target.get("target_face_box"),
+        "selection_method": face_target.get("selection_method"),
+        "input_faces_index": face_target.get("input_faces_index"),
     })
     meta["engine_stack"] = "LOCAL · ReActor Face Swap · inswapper_128.onnx"
     return params
+
+
+@api.post("/engine/identity-face-detect")
+async def identity_face_detect(req: IdentityFaceDetectRequest):
+    """Detecta rostro(s) destino en imagen base para preview UI."""
+    import identity_face_auto as ifa
+
+    base_path = Path(_abs_path_from_url(req.image_url))
+    if not base_path.is_file():
+        raise HTTPException(400, "Imagen base no encontrada.")
+
+    sel = (req.selection_method or "auto").strip().lower()
+    hint = req.target_face_box if sel in {"manual_box", "manual_assisted"} else None
+    try:
+        result = ifa.detect_faces_on_image(base_path, hint_rect=hint)
+    except ValueError as e:
+        raise HTTPException(400, detail={"code": "face_detect_failed", "message": str(e)}) from e
+    return result
 
 
 @api.get("/engine/identity-face-swap-preview")
