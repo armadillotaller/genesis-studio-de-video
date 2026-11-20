@@ -54,6 +54,8 @@ export const NAV_EQUIVALENCE = [
     { block: "Referentes", viewId: "ref_movements",      label: "Movimientos",           icon: Layers,            status: "real",     requirement: "Biblioteca", tier: "secondary" },
 
     // ── PERSONAJES ────────────────────────────────────────────────────────
+    { block: "Personajes", viewId: "estudio_personaje",  label: "Estudio de personaje",  icon: Users,             status: "real",
+        requirement: "Fotos → recortes → canónigo → LoRA" },
     { block: "Personajes", viewId: "characters",         label: "Biblioteca",            icon: Users,             status: "real" },
     { block: "Personajes", viewId: "char_evolution",    label: "Evolución de personaje", icon: Clock,          status: "beta",     requirement: "Solo local · ComfyUI · adultos" },
     { block: "Personajes", viewId: "training",           label: "Entrenar LoRA",         icon: GraduationCap,     status: "real",     requirement: "Requiere Kohya" },

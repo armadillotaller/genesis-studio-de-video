@@ -19,6 +19,7 @@ import Gallery from "./components/Gallery";
 import ImageLabPanel from "./components/ImageLabPanel";
 import CrearFotografiaPanel from "./components/CrearFotografiaPanel";
 import CrearAsistentePanel from "./components/CrearAsistentePanel";
+import EstudioPersonajePanel from "./components/EstudioPersonajePanel";
 import CrearGuiadoPanel from "./components/CrearGuiadoPanel";
 import ImageLightbox from "./components/ImageLightbox";
 import JobPreviewModal from "./components/JobPreviewModal";
@@ -235,6 +236,7 @@ const TOOLS = [
 ];
 
 const HERO_COPY = {
+    estudio_personaje: { title: "Estudio de personaje",          sub: "De las fotos al personaje listo: recortes, canónigo y LoRA, en orden." },
     crear: { title: "Crear",                                   sub: "Dime qué quieres y el programa elige el motor. Te lo cuenta antes de generar." },
     crear_guiado: { title: "Crear (ilustración guiada)",                            sub: "Ilustración o fotografía. Una pregunta y el motor prepara el resto." },
     foto:        { title: "Crear Fotografía",                      sub: "Texto + modelo + pose + lugar + estilo → imagen real. FLUX y ComfyUI como motores invisibles." },
@@ -1081,6 +1083,21 @@ export default function App() {
                             </section>
                         )}
 
+                        {view === "estudio_personaje" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-estudio-personaje">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <div className="studio-workspace-card">
+                                <ActiveProjectBanner />
+                                <EstudioPersonajePanel
+                                    onError={setApiError}
+                                    onNavigate={handleNavigate}
+                                />
+                                </div>
+                            </section>
+                        )}
+
                         {view === "crear" && (
                             <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-crear">
                                 <div className="page--lov-panel__nav">
@@ -1092,6 +1109,7 @@ export default function App() {
                                     onSubmit={submitPhoto}
                                     submitting={submitting}
                                     onError={setApiError}
+                                    onNavigate={handleNavigate}
                                 />
                                 </div>
                             </section>

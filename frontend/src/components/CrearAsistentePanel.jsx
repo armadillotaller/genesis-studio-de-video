@@ -2,8 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { absUrl, api } from "../lib/api";
 import { photoDropProps } from "../lib/photoDrop";
-import AnalizarFotosBox from "./AnalizarFotosBox";
-import CanonPersonajeBox from "./CanonPersonajeBox";
 import "./crear-asistente.css";
 
 const ASPECTS = ["2:3", "3:2", "1:1", "16:9", "9:16"];
@@ -17,7 +15,7 @@ const USAR_LORA = [
  * Una pregunta cada vez. Antes de generar, el panel dice en voz alta qué motor,
  * qué modelo y qué LoRA va a usar, y dónde se genera. Si algo falta, lo dice.
  */
-export default function CrearAsistentePanel({ onSubmit, submitting = false, onError }) {
+export default function CrearAsistentePanel({ onSubmit, submitting = false, onError, onNavigate }) {
     const [opciones, setOpciones] = useState(null);
     const [objetivo, setObjetivo] = useState("");
     const [origen, setOrigen] = useState("nada");
@@ -108,6 +106,7 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
     const avisosMotor = estado.avisos_motor || [];
     const loras = estado.loras || [];
     const personajes = opciones.personajes || [];
+    const personajeElegido = personajes.find((p) => p.id === personajeId) || null;
     const esIlustracion = objetivo === "ilustracion";
 
     return (
@@ -181,21 +180,21 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
                         </div>
                     )}
 
-                    {origen === "personaje" && personajeId && (
-                        <AnalizarFotosBox
-                            characterId={personajeId}
-                            nombre={personajes.find((p) => p.id === personajeId)?.nombre || ""}
-                            onError={onError}
-                        />
-                    )}
-
-                    {origen === "personaje" && personajeId && (
-                        <CanonPersonajeBox
-                            characterId={personajeId}
-                            nombre={personajes.find((p) => p.id === personajeId)?.nombre || ""}
-                            onListo={pedirPlan}
-                            onError={onError}
-                        />
+                    {origen === "personaje" && personajeElegido && !personajeElegido.tiene_canon && (
+                        <div className="ca-note ca-note--warn">
+                            {personajeElegido.nombre} no tiene canónigo, así que no puedo
+                            garantizar que salga igual en cada imagen. Se hace una vez y
+                            vale para todo el cómic.
+                            <br />
+                            <button
+                                type="button"
+                                className="ca-chip"
+                                style={{ marginTop: 8 }}
+                                onClick={() => onNavigate?.("estudio_personaje")}
+                            >
+                                Ir al estudio de personaje
+                            </button>
+                        </div>
                     )}
 
                     {origen === "foto" && (
