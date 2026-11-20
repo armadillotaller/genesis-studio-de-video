@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { absUrl, api } from "../lib/api";
 import { photoDropProps } from "../lib/photoDrop";
+import AnalizarFotosBox from "./AnalizarFotosBox";
 import CanonPersonajeBox from "./CanonPersonajeBox";
 import "./crear-asistente.css";
 
@@ -178,6 +179,14 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
                                 </div>
                             )}
                         </div>
+                    )}
+
+                    {origen === "personaje" && personajeId && (
+                        <AnalizarFotosBox
+                            characterId={personajeId}
+                            nombre={personajes.find((p) => p.id === personajeId)?.nombre || ""}
+                            onError={onError}
+                        />
                     )}
 
                     {origen === "personaje" && personajeId && (

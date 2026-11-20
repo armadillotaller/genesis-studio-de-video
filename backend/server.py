@@ -4766,6 +4766,129 @@ async def aprobar_canon(character_id: str, body: CanonAprobarRequest):
     }
 
 
+class AnalizarFotosRequest(BaseModel):
+    """Recortar por partes las fotos de cuerpo entero de un personaje."""
+
+    partes: list[str] = Field(default_factory=list)   # vacío = las habituales
+    anadir_al_dataset: bool = True
+    lado_minimo: int = Field(160, ge=64, le=1024)
+
+
+@api.get("/partes-cuerpo/catalogo")
+async def partes_cuerpo_catalogo():
+    """Partes que sabe recortar y si el detector está instalado."""
+    import genesis_partes_cuerpo as pcu
+
+    disponible = pcu.mediapipe_disponible()
+    return {
+        "partes": [{"id": p["id"], "label": p["label"]} for p in pcu.PARTES],
+        "partes_por_defecto": pcu.PARTES_POR_DEFECTO,
+        "detector_listo": disponible,
+        "nota": (
+            "Cada recorte se calcula sobre los puntos del cuerpo detectados en "
+            "esa foto, así que vale igual de pie, sentado o de lado."
+            if disponible else
+            "Falta MediaPipe, que es lo que detecta el cuerpo. Instálalo una vez "
+            "con: py -m pip install mediapipe"
+        ),
+    }
+
+
+@api.post("/characters/{character_id}/analizar-fotos")
+async def analizar_fotos_personaje(character_id: str, body: AnalizarFotosRequest):
+    """Analiza las fotos del personaje y recorta cara, torso, manos, piernas…
+
+    Los originales no se tocan: los recortes van a su propia carpeta y, si se
+    pide, entran además en el dataset de entrenamiento.
+    """
+    import genesis_partes_cuerpo as pcu
+
+    doc = await _get_character_or_404(character_id)
+    slug = (doc.get("character_slug") or "").strip()
+    if not slug:
+        raise HTTPException(422, "El personaje no tiene carpeta de dataset.")
+    root = character_pipeline.character_root(DATASETS_DIR, slug)
+    character_pipeline.ensure_character_tree(root)
+    raw = root / "raw"
+
+    # Fotos a analizar: las de la ficha y las que ya hubiera en raw.
+    rutas: list[Path] = []
+    vistas: set[str] = set()
+    for url in (doc.get("image_urls") or []):
+        nombre = (url or "").rsplit("/", 1)[-1]
+        candidata = UPLOAD_DIR / nombre
+        if candidata.is_file() and candidata.name not in vistas:
+            vistas.add(candidata.name)
+            rutas.append(candidata)
+    if raw.is_dir():
+        for p in sorted(raw.iterdir()):
+            if (
+                p.is_file()
+                and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+                and p.name not in vistas
+            ):
+                vistas.add(p.name)
+                rutas.append(p)
+    if not rutas:
+        raise HTTPException(
+            422,
+            "Este personaje no tiene fotos. Súbele primero las fotografías de "
+            "cuerpo entero y vuelve a intentarlo.",
+        )
+
+    destino = root / "partes"
+    informe = await asyncio.to_thread(
+        pcu.analizar_fotos,
+        rutas,
+        destino,
+        partes=body.partes,
+        lado_minimo=body.lado_minimo,
+    )
+    if not informe.get("ok"):
+        raise HTTPException(422, informe.get("error", "No se pudo analizar."))
+
+    # Los recortes pueden entrar en el dataset: ayudan a que la LoRA aprenda el detalle.
+    anadidos = 0
+    if body.anadir_al_dataset:
+        for carpeta in sorted(destino.iterdir()):
+            if not carpeta.is_dir():
+                continue
+            for recorte in sorted(carpeta.iterdir()):
+                if not recorte.is_file():
+                    continue
+                final = raw / f"parte_{carpeta.name}_{recorte.name}"
+                if not final.exists():
+                    shutil.copy2(recorte, final)
+                    anadidos += 1
+
+    await _char_update(
+        character_id,
+        {"last_partes": {
+            "fotos": informe["fotos"],
+            "recortes": informe["recortes"],
+            "por_parte": informe["por_parte"],
+            "anadidos_al_dataset": anadidos,
+            "cuando": now_iso(),
+        }},
+    )
+    sin_persona = informe.get("sin_persona") or []
+    return {
+        "character_id": character_id,
+        "fotos_analizadas": informe["fotos"],
+        "recortes": informe["recortes"],
+        "por_parte": informe["por_parte"],
+        "sin_persona": sin_persona,
+        "anadidos_al_dataset": anadidos,
+        "carpeta": informe["carpeta"],
+        "mensaje": (
+            f"{informe['recortes']} recortes de {informe['fotos']} fotos"
+            + (f", {anadidos} metidos en el dataset" if anadidos else "")
+            + (f". En {len(sin_persona)} foto(s) no he encontrado a nadie."
+               if sin_persona else ".")
+        ),
+    }
+
+
 class CanonEntrenarRequest(BaseModel):
     """Del canónigo a la LoRA sin pasos manuales."""
 
