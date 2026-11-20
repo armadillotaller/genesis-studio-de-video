@@ -29,17 +29,17 @@ _CONTINUITY_ANCHORS = [
     "same person identity",
     "same distinctive facial features",
     "same hairstyle and hair color",
-    "same clothing and costume",
     "consistent skin tone",
     "unified lighting style",
     "identical color palette",
     "cohesive visual atmosphere",
 ]
+_CLOTHES_ANCHOR = "same clothing and costume"
 
 _VARIATION_AXES = {
     "variations": [
         "different body pose",
-        "varied camera angle",
+        "another viewpoint of the same person",
         "changed facial expression",
         "alternative framing",
     ],
@@ -77,23 +77,91 @@ _DEFAULT_SHOT_LIST = [
 # Prompt builders
 # ──────────────────────────────────────────────────────────────────────────────
 
+SAME_PERSON_LINE = (
+    "same person as the uploaded photo, identical face, not a different person, not a new model"
+)
+SAME_PERSON_NEGATIVE = (
+    "different person, another face, generic pretty woman, holding a camera, "
+    "photographer, camera in hands, dslr, taking a photograph"
+)
+
+
+def lora_act_line(lora_name: str) -> str:
+    """El LoRA tiene que decir el acto en el prompt. Sin esto, las fotos vestidas ganan."""
+    name = (lora_name or "").strip()
+    if not name or name.lower() == "none":
+        return ""
+    try:
+        from nude_catalog import lora_does
+
+        does = (lora_does(name) or "").strip()
+    except Exception:
+        does = ""
+    if not does:
+        return ""
+    cut = does.lower().find("no dice")
+    if cut >= 0:
+        does = does[:cut]
+    cut = does.find("«by")
+    if cut >= 0:
+        does = does[:cut]
+    does = does.strip(" .")
+    if not does or does.lower() in {"el nombre"}:
+        return ""
+    return does
+
+
+USER_RECTIFY_LINE = (
+    "follow the written prompt closely, it rectifies this photo: "
+    "framing, mouth, pose details, setting, lighting and partners follow the written text; "
+    "the LoRA keeps the sexual act"
+)
+
+
+def compose_photo_prompt(user_text: str, lora_name: str = "") -> str:
+    """LoRA = acto. Si hay texto, ese texto rectifica la foto y va primero."""
+    user = (user_text or "").strip()
+    act = lora_act_line(lora_name)
+    if user and act:
+        parts = [user, USER_RECTIFY_LINE, f"written corrections: {user}"]
+        if act.lower() not in user.lower():
+            parts.append(f"LoRA action: {act}")
+        return ", ".join(parts)
+    if user:
+        return user
+    if act:
+        return act
+    return ""
+
+
 def build_master_prompt(
     base_brief: str,
     style_suffix: str = "",
     continuity_strength: float = 0.8,
     color_mode: str = "color",
     ref_hints: list[str] | None = None,
+    has_subject: bool = False,
+    lora_name: str = "",
+    keep_clothes: bool = True,
 ) -> str:
     """Construye el prompt maestro que describe la identidad y el mundo visual de la serie."""
     parts: list[str] = []
+    composed = compose_photo_prompt(base_brief, lora_name)
+    if composed:
+        parts.append(composed)
 
-    if base_brief.strip():
-        parts.append(base_brief.strip())
+    if has_subject:
+        parts.append(SAME_PERSON_LINE)
 
     # Anclas de continuidad proporcionales a la fuerza elegida
     n_anchors = max(1, round(len(_CONTINUITY_ANCHORS) * continuity_strength))
-    anchor_str = ", ".join(_CONTINUITY_ANCHORS[:n_anchors])
-    parts.append(f"[SERIES IDENTITY: {anchor_str}]")
+    anchors = list(_CONTINUITY_ANCHORS[:n_anchors])
+    if keep_clothes and _CLOTHES_ANCHOR not in anchors:
+        anchors.insert(3, _CLOTHES_ANCHOR)
+    if not keep_clothes:
+        anchors = [a for a in anchors if a != _CLOTHES_ANCHOR]
+        parts.append("nudity and sex follow the LoRA, not the clothes in the uploaded photo")
+    parts.append(", ".join(anchors))
 
     if style_suffix.strip():
         parts.append(style_suffix.strip())
@@ -101,7 +169,7 @@ def build_master_prompt(
     if color_mode == "bw":
         parts.append("black and white, monochrome, high contrast")
 
-    if ref_hints:
+    if ref_hints and not has_subject:
         parts.append(f"reference context: {', '.join(ref_hints)}")
 
     return ", ".join(p for p in parts if p)
@@ -145,10 +213,86 @@ def build_frame_prompts(
         if note.strip():
             frame_parts.append(f"[FRAME {i}: {note.strip()}]")
 
-        frame_parts.append(f"[VARIATION: {variation_str}]")
+        if variation_str and "camera" not in variation_str.lower():
+            frame_parts.append(variation_str)
         prompts.append(", ".join(p for p in frame_parts if p))
 
     return prompts
+
+
+MAX_SERIES_COUNT = 30
+
+_SESSION_VARIATIONS = [
+    "slightly different pose, same person identity",
+    "seen from the side, same face and body",
+    "alternative framing, medium shot, same person",
+    "closer framing of the same face",
+    "full body, same clothing and identity",
+    "three-quarter view, same person",
+    "looks to the other side, same hairstyle",
+    "hands in a different position, same identity",
+    "softer expression, same facial features",
+    "stronger pose, same person",
+    "seen from a little below, same identity",
+    "seen straight on, same face",
+]
+
+
+def variation_denoise(variation_strength: float) -> float:
+    """Cuánto puede alejarse la foto subida. La cara sigue siendo la de esa imagen."""
+    try:
+        strength = float(variation_strength)
+    except (TypeError, ValueError):
+        strength = 0.5
+    strength = max(0.0, min(1.0, strength))
+    return round(0.46 + 0.26 * strength, 2)
+
+
+def clamp_series_count(n: int, *, minimum: int = 1, maximum: int = MAX_SERIES_COUNT) -> int:
+    try:
+        v = int(n)
+    except (TypeError, ValueError):
+        v = minimum
+    return max(minimum, min(maximum, v))
+
+
+def session_frame_user_prompts(
+    master: str,
+    prompt_mode: str,
+    frame_notes: list[str] | None,
+    output_count: int,
+) -> list[str]:
+    """Prompts que ve el usuario: uno común partido en N, o uno por foto."""
+    n = clamp_series_count(output_count, minimum=1)
+    notes = [str(x or "").strip() for x in (frame_notes or [])]
+    while len(notes) < n:
+        notes.append("")
+    notes = notes[:n]
+    master_text = (master or "").strip()
+    mode = (prompt_mode or "shared").strip().lower()
+    if mode != "per_frame" and master_text and not any(notes):
+        import klein_edit
+
+        beats = klein_edit.scene_beats(master_text)
+        if len(beats) >= 2:
+            if n == 1:
+                return [klein_edit.one_photograph(master_text)]
+            indexes = [round(i * (len(beats) - 1) / (n - 1)) for i in range(n)]
+            return [beats[i] for i in indexes]
+    if mode == "per_frame":
+        out: list[str] = []
+        for i, note in enumerate(notes):
+            text = note or master_text
+            if not text:
+                text = f"foto {i + 1} de {n}, misma persona, misma cara"
+            out.append(text)
+        return out
+    out = []
+    for i in range(n):
+        extra = notes[i]
+        parts = [p for p in (master_text, extra) if p]
+        out.append(", ".join(parts) if parts else master_text)
+    return out
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -156,6 +300,18 @@ def build_frame_prompts(
 # ──────────────────────────────────────────────────────────────────────────────
 
 SERIES_DIR = Path(__file__).parent / "data" / "photo_series"
+_CANCELLED_SERIES: set[str] = set()
+
+
+def request_series_cancel(series_id: str) -> None:
+    """La sesión no debe lanzar la siguiente foto."""
+    sid = (series_id or "").strip()
+    if sid:
+        _CANCELLED_SERIES.add(sid)
+
+
+def series_cancel_requested(series_id: str) -> bool:
+    return (series_id or "").strip() in _CANCELLED_SERIES
 
 
 def save_series(series: dict) -> Path:
@@ -199,6 +355,35 @@ def list_series(limit: int = 50) -> list[dict]:
 # Factoría de payload por frame
 # ──────────────────────────────────────────────────────────────────────────────
 
+def klein_frame_request_kwargs(series: dict, frame_index: int) -> dict:
+    """Campos de KleinEditRequest para un frame de sesión."""
+    base = series.get("klein_base") or {}
+    prompts = series.get("frame_user_prompts") or series.get("frame_prompts") or []
+    user_prompt = ""
+    if 0 <= frame_index < len(prompts):
+        user_prompt = str(prompts[frame_index] or "")
+    act = (base.get("act") or "libre").strip() or "libre"
+    if (series.get("prompt_mode") or "shared") == "per_frame":
+        act = "libre"
+    return {
+        "image_url": base.get("image_url") or "",
+        "identity_urls": list(base.get("identity_urls") or []),
+        "guide_url": base.get("guide_url") or "",
+        "partner_urls": list(base.get("partner_urls") or []),
+        "anatomy_url": base.get("anatomy_url") or "",
+        "prompt": user_prompt,
+        "act": act,
+        "pairing": base.get("pairing") or "",
+        "partner": base.get("partner") or "auto",
+        "pene_size": base.get("pene_size") or "grande",
+        "nipple_size": base.get("nipple_size") or "enormes",
+        "nipple_points": list(base.get("nipple_points") or []),
+        "role": base.get("role") or "receive",
+        "quality": base.get("quality") or "calidad",
+        "remote_hf": bool(base.get("remote_hf")),
+    }
+
+
 def make_frame_job_params(
     series: dict,
     frame_index: int,
@@ -229,11 +414,28 @@ def make_frame_job_params(
     )
     force_comfy = bool(series.get("_force_comfyui")) or has_real_refs
 
-    pose_for_frame = [per_frame_pose] if per_frame_pose else series.get("pose_refs", [])
+    pose_for_frame = [per_frame_pose] if per_frame_pose else list(series.get("pose_refs") or [])
+    subjects = list(series.get("subject_refs") or [])
+    vary_uploaded = (
+        bool(subjects)
+        and not pose_for_frame
+        and (series.get("mode") or "variations") in {"variations", "narrative", "shot_list"}
+    )
+    if vary_uploaded:
+        pose_for_frame = [subjects[0]]
+
+    negative = (series.get("painting_negative_prompt") or "").strip()
+    if subjects and SAME_PERSON_NEGATIVE not in negative:
+        negative = ", ".join(p for p in [negative, SAME_PERSON_NEGATIVE] if p)
+
+    photo_meta = dict(series.get("_photo_meta") or {"visual_profile": series.get("visual_profile", "auto")})
+    photo_meta.pop("privado_local_warning", None)
+    if vary_uploaded:
+        photo_meta["vary_uploaded_person"] = True
 
     params = {
         "prompt": frame_prompt,
-        "negative_prompt": series.get("painting_negative_prompt", ""),
+        "negative_prompt": negative,
         "flux_mode": "hf_api",
         "width": w,
         "height": h,
@@ -254,7 +456,11 @@ def make_frame_job_params(
             "hints": series.get("ref_hints", []),
             **({"frame_pose": per_frame_pose} if per_frame_pose else {}),
         },
-        "_photo_meta": dict(series.get("_photo_meta") or {"visual_profile": series.get("visual_profile", "auto")}),
+        "_photo_meta": photo_meta,
+        **({"denoise_strength": max(
+            variation_denoise(series.get("variation_strength", 0.5)),
+            0.68 if (series.get("master_brief") or "").strip() else 0.58,
+        )} if vary_uploaded else {}),
         "_series_id": series["id"],
         "_frame_index": frame_index,
     }
@@ -266,3 +472,30 @@ def make_frame_job_params(
     if hint:
         params["_profile_checkpoint_hint"] = hint
     return params
+
+
+SERIES_FRAME_OK = frozenset({"done", "completed"})
+SERIES_FRAME_FAIL = frozenset({"error", "failed", "cancelled"})
+SERIES_FRAME_END = SERIES_FRAME_OK | SERIES_FRAME_FAIL
+
+
+def seed_frame_results(count: int) -> dict:
+    """Huecos 0..N-1 para que la UI muestre toda la sesión desde el primer poll."""
+    n = max(0, int(count or 0))
+    return {
+        str(i): {"job_id": "", "status": "waiting", "image_url": None}
+        for i in range(n)
+    }
+
+
+def series_is_complete(frame_results: dict | None, output_count: int = 0) -> bool:
+    """True solo cuando las N fotos de la sesión han terminado (ok o error)."""
+    frames = frame_results or {}
+    n = int(output_count or 0) or len(frames)
+    if n <= 0:
+        return False
+    for i in range(n):
+        st = str((frames.get(str(i)) or {}).get("status") or "")
+        if st not in SERIES_FRAME_END:
+            return False
+    return True

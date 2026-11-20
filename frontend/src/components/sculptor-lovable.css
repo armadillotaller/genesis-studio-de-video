@@ -474,6 +474,171 @@
     color: hsl(var(--lov-accent));
 }
 
+/* ── Drop zone (evolución de personaje, etc.) ── */
+.cf-sculptor-drop {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 140px;
+    padding: 1.25rem;
+    border-radius: 14px;
+    border: 2px dashed hsl(var(--lov-border) / 0.65);
+    background: hsl(var(--lov-elev) / 0.25);
+    color: hsl(var(--lov-muted));
+    font-size: 13px;
+    cursor: pointer;
+    text-align: center;
+    transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.cf-sculptor-drop:hover:not(:disabled) {
+    border-color: hsl(var(--lov-accent) / 0.45);
+    color: hsl(var(--lov-text));
+}
+
+.cf-sculptor-drop--compact {
+    min-height: 72px;
+    padding: 0.85rem 1rem;
+    font-size: 12px;
+}
+
+.cf-sculptor-drop--drag {
+    border-color: hsl(var(--lov-accent) / 0.75);
+    background: hsl(var(--lov-accent) / 0.08);
+    color: hsl(var(--lov-text));
+}
+
+.cf-sculptor-drop:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.cf-sculptor-drop__hint {
+    font-size: 11px;
+    opacity: 0.75;
+}
+
+.cf-sculptor-hero__lead {
+    max-width: 40rem;
+    margin: 1rem 0 0;
+    font-size: 0.9375rem;
+    line-height: 1.65;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-sculptor-card {
+    background: hsl(var(--lov-panel));
+    border: 1px solid hsl(var(--lov-border) / 0.55);
+    border-radius: 18px;
+    padding: 1.15rem 1.25rem 1.25rem;
+}
+
+.cf-sculptor-card__title {
+    margin: 0 0 0.75rem;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: hsl(var(--lov-text));
+}
+
+.cf-sculptor-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    padding: 0.75rem 0.95rem;
+    border-radius: 12px;
+    border: 1px solid hsl(38 80% 48% / 0.45);
+    background: hsl(38 80% 48% / 0.1);
+    color: hsl(var(--lov-text));
+    font-size: 0.875rem;
+    line-height: 1.45;
+}
+
+.cf-age-mirror-stack {
+    display: grid;
+    gap: 1.25rem;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+}
+
+.cf-age-mirror-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: stretch;
+}
+
+.cf-age-mirror-chip {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0.15rem;
+    position: relative;
+    z-index: 0;
+    overflow: visible;
+    white-space: normal;
+    min-height: 0;
+    padding: 0.55rem 0.95rem;
+    border-radius: 12px;
+    border: 1px solid hsl(var(--lov-border) / 0.65);
+    background: hsl(var(--lov-elev) / 0.35);
+    color: hsl(var(--lov-text));
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.25;
+    cursor: pointer;
+    box-shadow: none;
+}
+
+.cf-age-mirror-chip--row {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.cf-age-mirror-chip__hint {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.3;
+    opacity: 0.78;
+    color: inherit;
+}
+
+.cf-age-mirror-chip[data-active="true"] {
+    background: hsl(var(--lov-accent));
+    border-color: hsl(var(--lov-accent));
+    color: hsl(36 28% 10%);
+}
+
+.cf-age-mirror-chip[data-active="true"] .cf-age-mirror-chip__hint {
+    opacity: 0.8;
+    color: hsl(36 28% 10%);
+}
+
+.cf-age-mirror-chip:hover:not(:disabled) {
+    border-color: hsl(var(--lov-accent) / 0.55);
+}
+
+.cf-age-mirror-chip:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.g2-page[data-testid="page-character-evolution"] {
+    padding: 8px 4px 32px !important;
+    width: 100% !important;
+    max-width: none !important;
+}
+
+.g2-page[data-testid="page-character-evolution"] .cf-age-mirror {
+    width: 100%;
+}
+
 @media (max-width: 960px) {
     .cf-sculptor-hero__inner {
         grid-template-columns: 1fr;

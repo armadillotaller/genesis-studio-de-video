@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 ROOT = Path(__file__).parent.resolve()
 
 ENGINE_MODE = (os.environ.get("NARRATIVE_PROMPT_ENGINE_MODE") or "mock").strip().lower()
-DEFAULT_MODEL = (os.environ.get("NARRATIVE_PROMPT_MODEL_ID") or "").strip() or "llama3.2:latest"
+DEFAULT_MODEL = (os.environ.get("NARRATIVE_PROMPT_MODEL_ID") or "").strip() or ob.default_chat_model()
 NARRATIVE_BASE = (os.environ.get("NARRATIVE_PROMPT_BASE_URL") or "http://127.0.0.1:11434").strip().rstrip("/")
 LLAMA_SERVER_BASE = (os.environ.get("NARRATIVE_PROMPT_LLAMA_SERVER_URL") or "http://127.0.0.1:8080").strip().rstrip("/")
 LLAMA_SERVER_MODEL = (os.environ.get("NARRATIVE_PROMPT_LLAMA_MODEL") or "gpt-4").strip()
@@ -525,15 +525,18 @@ async def _ollama_complete(
 ) -> dict[str, Any]:
     base = ob.assert_safe_ollama_base(NARRATIVE_BASE)
     mid = (model or "").strip() or DEFAULT_MODEL
-    return await ob.chat_completion(
+    preferred = await ob.prompt_refine_models_live(base)
+    models = [mid] + [m for m in preferred if m != mid]
+    raw, _used = await ob.chat_completion_with_fallback(
         base=base,
-        model=mid,
         messages=messages,
         reference_image_urls=reference_image_urls,
         target_image_urls=[],
         static_root=static_root,
         timeout_sec=TIMEOUT_SEC,
+        models=models,
     )
+    return raw
 
 
 def _needs_configuration(mode: str) -> dict[str, Any]:

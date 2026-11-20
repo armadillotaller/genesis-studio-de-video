@@ -37,7 +37,7 @@ if not exist "%SCRIPTS%\Wait-FluxOpenApi.ps1" (
     exit /b 1
 )
 
-echo [1/5] Puerto 8000: comprobación previa...
+echo [1/6] Puerto 8000: comprobación previa...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\Preflight-Port8000.ps1"
 if errorlevel 1 (
     echo.
@@ -47,18 +47,25 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [2/5] ComfyUI local ^(:8188^) — arrancar o detectar activo...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\Start-ComfyUI.ps1"
+echo [2/6] Ollama local ^(:11434^) — asistente Gemma...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\Start-Ollama.ps1"
+
+echo [3/6] ComfyUI local ^(:8188^) — arrancar o detectar activo...
+if exist "%SCRIPTS%\Start-ComfyUI.cmd" (
+    call "%SCRIPTS%\Start-ComfyUI.cmd"
+) else (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\Start-ComfyUI.ps1"
+)
 if errorlevel 1 (
     echo.
     echo ComfyUI no arrancó. Génesis seguirá sin referencias visuales reales.
     echo Revisa D:\ComfyUI_Portable\run_nvidia_gpu.bat o la ventana ComfyUI.
 )
 
-echo [3/5] Iniciando backend en nueva ventana ^(cwd = backend^)...
+echo [4/6] Iniciando backend en nueva ventana ^(cwd = backend^)...
 start "Genesis API :8000" cmd /k call "%BACK%\Start-Genesis-API.cmd"
 
-echo [4/5] Verificando OpenAPI ^(/api/generate/flux-image^)...
+echo [5/6] Verificando OpenAPI ^(/api/generate/flux-image^)...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\Wait-FluxOpenApi.ps1" -RepoRoot "%GENESIS_ROOT%"
 if errorlevel 1 (
     echo.
@@ -68,7 +75,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [5/5] Frontend ^(cwd = frontend^) + navegador...
+echo [6/6] Frontend ^(cwd = frontend^) + navegador...
 if not exist "%FRONT%\node_modules\" (
     echo Instalando dependencias del frontend...
     pushd "%FRONT%"
@@ -84,11 +91,19 @@ if not exist "%FRONT%\node_modules\" (
 
 start "Genesis UI :3000" cmd /k call "%FRONT%\Start-Genesis-UI.cmd"
 
-timeout /t 20 /nobreak >nul
-start "" "http://localhost:3000"
+echo Esperando a que el frontend compile ^(puede tardar 1-2 min la primera vez^)...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\Wait-GenesisUI.ps1"
+if errorlevel 1 (
+    echo.
+    echo El frontend aún no responde. Mira la ventana «Genesis UI :3000».
+    echo Cuando diga Compiled, abre: http://localhost:3000
+) else (
+    set "GENESIS_BROWSER_OPENED=1"
+    start "" "http://localhost:3000"
+)
 
 echo.
-echo Listo. API http://127.0.0.1:8000  UI http://localhost:3000  ComfyUI http://127.0.0.1:8188
+echo Listo. API http://127.0.0.1:8000  UI http://localhost:3000  ComfyUI http://127.0.0.1:8188  Ollama http://127.0.0.1:11434
 echo Acceso directo del escritorio: destino = "%GENESIS_ROOT%\Abrir-Génesis.bat"
 echo.
 echo Abriendo resumen de servicios (lee ComfyUI OK/OFF antes de cerrar)...

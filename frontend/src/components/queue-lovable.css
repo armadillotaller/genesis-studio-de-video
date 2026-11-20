@@ -276,3 +276,145 @@
 .cf-queue-spin {
     animation: cf-queue-spin 0.8s linear infinite;
 }
+
+.cf-queue-motor {
+    border-radius: 14px;
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+    background: hsl(var(--lov-panel));
+    padding: 1rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.cf-queue-motor__head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 12px;
+    font-weight: 600;
+    color: hsl(var(--lov-text));
+}
+
+.cf-queue-motor__pill {
+    margin-left: auto;
+    font-size: 10px;
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.cf-queue-motor__pill[data-tone="ok"] {
+    background: hsl(142 45% 40% / 0.2);
+    color: hsl(142 55% 62%);
+}
+
+.cf-queue-motor__pill[data-tone="danger"] {
+    background: hsl(0 55% 45% / 0.2);
+    color: hsl(0 70% 62%);
+}
+
+.cf-queue-motor__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 0.65rem;
+}
+
+.cf-queue-motor__cell {
+    padding: 0.55rem 0.65rem;
+    border-radius: 10px;
+    background: hsl(var(--lov-elev) / 0.35);
+    border: 1px solid hsl(var(--lov-border) / 0.35);
+}
+
+.cf-queue-motor__cell--vram {
+    grid-column: span 2;
+}
+
+@media (max-width: 640px) {
+    .cf-queue-motor__cell--vram {
+        grid-column: span 1;
+    }
+}
+
+.cf-queue-motor__label {
+    display: block;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: hsl(var(--lov-muted));
+    margin-bottom: 0.25rem;
+}
+
+.cf-queue-motor__warn {
+    font-size: 12px;
+    color: hsl(38 90% 62%);
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.cf-queue-batches {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.cf-queue-vram-bar {
+    margin-top: 0.45rem;
+    height: 6px;
+    border-radius: 999px;
+    background: hsl(var(--lov-border) / 0.4);
+    overflow: hidden;
+}
+
+.cf-queue-vram-bar__fill {
+    height: 100%;
+    border-radius: inherit;
+    transition: width 0.4s ease;
+}
+
+.cf-queue-vram-bar[data-tone="ok"] .cf-queue-vram-bar__fill {
+    background: hsl(142 55% 48%);
+}
+
+.cf-queue-vram-bar[data-tone="warn"] .cf-queue-vram-bar__fill {
+    background: hsl(38 90% 50%);
+}
+
+.cf-queue-vram-bar[data-tone="danger"] .cf-queue-vram-bar__fill {
+    background: hsl(0 70% 52%);
+}
+
+.cf-queue-progress {
+    position: relative;
+    height: 6px;
+    border-radius: 999px;
+    background: hsl(var(--lov-border) / 0.35);
+    margin-top: 0.45rem;
+    overflow: hidden;
+}
+
+.cf-queue-progress__fill {
+    height: 100%;
+    background: hsl(var(--lov-accent));
+    border-radius: inherit;
+    transition: width 0.35s ease;
+}
+
+.cf-queue-progress__label {
+    position: absolute;
+    right: 0;
+    top: -1.1rem;
+    font-size: 10px;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-queue-row__stage {
+    font-size: 11px;
+    color: hsl(var(--lov-accent));
+    margin: 0.35rem 0 0;
+}

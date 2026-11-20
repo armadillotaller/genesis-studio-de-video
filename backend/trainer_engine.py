@@ -48,17 +48,34 @@ def default_entrenamiento_dir() -> Path:
     return (get_datasets_dir() / "entrenamiento").resolve()
 
 
-def get_sd_scripts_root(*, require_sdxl: bool = False) -> Path | None:
+_SD_SCRIPTS_FALLBACKS: tuple[Path, ...] = (
+    Path(r"D:\kohya\sd-scripts"),
+    Path(r"D:\kohya_ss\sd-scripts"),
+    Path(r"D:\AI_TOOLS\sd-scripts"),
+)
+
+
+def _sd_scripts_candidates() -> list[Path]:
     raw = (os.environ.get("GENESIS_SD_SCRIPTS_DIR") or "").strip()
-    if not raw:
-        return None
-    root = Path(raw).expanduser().resolve()
-    if require_sdxl:
-        if (root / "sdxl_train_network.py").is_file():
+    out: list[Path] = []
+    if raw:
+        out.append(Path(raw).expanduser())
+    out.extend(_SD_SCRIPTS_FALLBACKS)
+    return out
+
+
+def get_sd_scripts_root(*, require_sdxl: bool = False) -> Path | None:
+    for root in _sd_scripts_candidates():
+        try:
+            root = root.resolve()
+        except OSError:
+            continue
+        if require_sdxl:
+            if (root / "sdxl_train_network.py").is_file():
+                return root
+            continue
+        if (root / "train_network.py").is_file() or (root / "sdxl_train_network.py").is_file():
             return root
-        return None
-    if (root / "train_network.py").is_file() or (root / "sdxl_train_network.py").is_file():
-        return root
     return None
 
 
@@ -88,6 +105,26 @@ def resolve_sdxl_checkpoint_path() -> Path | None:
             if p2.is_file():
                 return p2.resolve()
     return None
+
+
+def publish_latest_lora_to_comfy(output_dir: Path | None = None) -> dict[str, Any]:
+    """Enlaza el .safetensors más reciente a ComfyUI/models/loras para poder elegirlo."""
+    out = (output_dir or default_output_dir()).resolve()
+    files = [p for p in out.glob("*.safetensors") if p.is_file() and not p.name.endswith(".safetensors.tmp")]
+    if not files:
+        return {"ok": False, "error": "Aún no hay un .safetensors. Espera a que termine el entrenamiento."}
+    src = max(files, key=lambda p: p.stat().st_mtime)
+    comfy = (os.environ.get("GENESIS_COMFYUI_MODELS") or r"D:\ComfyUI_Portable\ComfyUI\models").strip()
+    dest_dir = Path(comfy).expanduser() / "loras"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / src.name
+    if dest.exists():
+        return {"ok": True, "name": src.name, "dest": str(dest), "already": True}
+    try:
+        os.link(src, dest)
+    except OSError:
+        shutil.copy2(src, dest)
+    return {"ok": True, "name": src.name, "dest": str(dest), "already": False}
 
 
 def default_output_dir(datasets_dir: Path | None = None) -> Path:
@@ -153,6 +190,7 @@ def build_train_command(
     max_bucket_reso: int = 2048,
     save_every_n_steps: int = 250,
     save_state: bool = True,
+    learning_rate: str | None = None,
 ) -> list[str]:
     """argv para accelerate launch train_network.py | sdxl_train_network.py."""
     train_script = resolve_train_script(sd_scripts, model_family)
@@ -183,7 +221,7 @@ def build_train_command(
             f"--network_alpha={alpha}",
             f"--max_train_steps={int(max_train_steps)}",
             f"--train_batch_size={int(train_batch_size)}",
-            f"--learning_rate={SDXL_TRAIN_DEFAULTS['learning_rate']}",
+            f"--learning_rate={learning_rate or SDXL_TRAIN_DEFAULTS['learning_rate']}",
             f"--mixed_precision={mp}",
             "--save_precision=fp16",
             "--save_model_as=safetensors",
@@ -358,6 +396,7 @@ def launch_kohya_training(
     resume_path: str | None = None,
     run_tagging_first: bool = True,
     caption_overwrite: bool = False,
+    learning_rate: str | None = None,
 ) -> dict:
     train_data_dir = train_data_dir.resolve()
     if not train_data_dir.is_dir():
@@ -420,6 +459,7 @@ def launch_kohya_training(
             resolution=resolution,
             max_bucket_reso=max_bucket_reso,
             save_every_n_steps=save_every_n_steps,
+            learning_rate=learning_rate,
         )
         if resume_path:
             cmd.append(f"--resume={resume_path}")

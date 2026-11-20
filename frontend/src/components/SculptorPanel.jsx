@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, absUrl, formatAxiosDetail, loraPreviewUrl } from "../lib/api";
+import { filesFromInput, photoDropProps } from "../lib/photoDrop";
+import { useImageJobPoll } from "../lib/useImageJobPoll";
 import ModelPicker from "./ModelPicker";
 import {
     Brush,
@@ -41,8 +43,13 @@ export default function SculptorPanel({ onError, engineStatus }) {
     const [image, setImage] = useState(null);
     const [uploading, setUploading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
-    const [resultUrl, setResultUrl] = useState(null);
-    const [jobStatus, setJobStatus] = useState(null);
+    const {
+        jobStatus,
+        resultUrl,
+        setResultUrl,
+        beginJob,
+        clearJob,
+    } = useImageJobPoll({ onError, setSubmitting });
 
     const [brushSize, setBrushSize] = useState(30);
     const [brushMode, setBrushMode] = useState("paint");
@@ -66,7 +73,6 @@ export default function SculptorPanel({ onError, engineStatus }) {
     const imgRef = useRef(null);
     const fileRef = useRef(null);
     const drawing = useRef(false);
-    const pollRef = useRef(null);
 
     const canvasW = 640;
     const canvasH = 480;
@@ -186,12 +192,12 @@ export default function SculptorPanel({ onError, engineStatus }) {
         setSliders((prev) => prev.map((s) => ({ ...s, value: 0, active: false })));
     }
 
-    async function handleUpload(e) {
-        const f = e.target.files?.[0];
+    async function handleUpload(input) {
+        const f = filesFromInput(input)[0];
         if (!f) return;
         setUploading(true);
         setResultUrl(null);
-        setJobStatus(null);
+        clearJob();
         try {
             const fd = new FormData();
             fd.append("file", f);
@@ -319,7 +325,7 @@ export default function SculptorPanel({ onError, engineStatus }) {
         }
         setSubmitting(true);
         setResultUrl(null);
-        setJobStatus(null);
+        clearJob();
         onError?.(null);
 
         const loras = [];
@@ -345,45 +351,13 @@ export default function SculptorPanel({ onError, engineStatus }) {
         try {
             const r = await api.post("/generate/sculptor", payload);
             console.info("[SCULPTOR] backend response", r.data);
-            const job = r.data;
-            setJobStatus(job);
-            pollRef.current = setInterval(async () => {
-                try {
-                    const pr = await api.get(`/jobs/${job.id}`);
-                    setJobStatus(pr.data);
-                    if (["completed", "failed"].includes(pr.data.status)) {
-                        clearInterval(pollRef.current);
-                        pollRef.current = null;
-                        setSubmitting(false);
-                        const outUrl = pr.data.video_url || pr.data.thumbnail_url;
-                        if (pr.data.status === "completed") {
-                            if (outUrl) {
-                                setResultUrl(absUrl(outUrl));
-                                onError?.(null);
-                            } else {
-                                onError?.("El trabajo terminó pero no hay URL de resultado (revisa el backend).");
-                            }
-                        } else {
-                            const msg =
-                                pr.data.message ||
-                                pr.data.error ||
-                                "Generación fallida (revisa ComfyUI o el motor en Ajustes).";
-                            console.error("[SCULPTOR] failed", pr.data);
-                            onError?.(msg);
-                        }
-                    }
-                } catch (pollErr) {
-                    console.error("[SCULPTOR] poll error", pollErr);
-                }
-            }, 1500);
+            beginJob(r.data);
         } catch (err) {
             console.error("[SCULPTOR] failed", err);
             onError?.(formatAxiosDetail(err));
             setSubmitting(false);
         }
     }
-
-    useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
 
     const activeCount = sliders.filter((s) => s.active).length + (customLora && customStrength !== 0 ? 1 : 0);
     const meta = metaByFilename();
@@ -544,7 +518,16 @@ export default function SculptorPanel({ onError, engineStatus }) {
                             </div>
                         </div>
 
-                        <div className="cf-sculptor-canvas-wrap sculptor__canvas-wrap" style={{ width: canvasW, maxWidth: "100%" }}>
+                        <div
+                            className="cf-sculptor-canvas-wrap sculptor__canvas-wrap"
+                            style={{ width: canvasW, maxWidth: "100%" }}
+                            title="Arrastra una foto aquí o elige archivo"
+                            {...photoDropProps({
+                                disabled: uploading,
+                                onFiles: handleUpload,
+                                onReject: () => onError?.("Suelta una fotografía (JPG, PNG o WebP)."),
+                            })}
+                        >
                             {!image ? (
                                 <button
                                     type="button"
@@ -553,7 +536,7 @@ export default function SculptorPanel({ onError, engineStatus }) {
                                     disabled={uploading}
                                 >
                                     <ImageIcon size={32} style={{ color: "var(--text-muted)" }} />
-                                    <span>{uploading ? "Subiendo…" : "Sube una imagen para esculpir"}</span>
+                                    <span>{uploading ? "Subiendo…" : "Arrastra una imagen o haz clic para elegir"}</span>
                                 </button>
                             ) : (
                                 <>

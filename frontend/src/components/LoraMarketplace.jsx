@@ -143,7 +143,7 @@ function ModelCard({ item, onDownload, downloading, downloadState, favorites, on
                         onClick={() => onDownload(item)}
                         className="flex-1 flex items-center justify-center gap-1 text-[11px] font-medium px-2 py-1 rounded transition-opacity disabled:opacity-50"
                         style={{
-                            background: isDone ? "#14532d" : isErr ? "#7f1d1d" : "var(--local)",
+                            background: isDone ? "#14532d" : isErr ? "#7f1d1d" : "var(--local-fill)",
                             color: "#fff",
                         }}
                     >

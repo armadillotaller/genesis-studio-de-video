@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import { clearFileInput, filesFromInput, photoDropProps } from "../lib/photoDrop";
 import { loadLoraPack, saveLoraPack } from "../lib/genesisLoraPack";
 import {
     Activity,
@@ -27,14 +28,79 @@ const SD_SCRIPTS_DOCS = "https://sd-scripts.readthedocs.io/en/latest/introductio
 const AGE_LORA_HF = "https://huggingface.co/dmsnoa/Age_S";
 const CIVITAI_AGE_SEARCH = "https://civitai.com/?query=age%20slider%20lora";
 
+const TRAIN_GOALS = [
+    { id: "yo", label: "Yo / persona real", hint: "Tu cara y tu cuerpo." },
+    { id: "personaje", label: "Personaje", hint: "Una identidad que quieras repetir." },
+    { id: "producto", label: "Producto", hint: "El mismo objeto, varios ángulos." },
+    { id: "estilo", label: "Estilo visual", hint: "Aprende un estilo, no una persona." },
+    { id: "marca", label: "Estilo de marca", hint: "Colores, producto y composición." },
+    { id: "mascota", label: "Mascota", hint: "La misma mascota, varios ángulos." },
+    { id: "seguro", label: "No estoy seguro", hint: "Usa la configuración estándar." },
+];
+
+const TRAIN_PRIORITIES = [
+    { id: "cuerpo", label: "Cuerpo y piel", hint: "Rango 32 y tasa 0,0001. El ajuste estable para un cuerpo realista.", steps: 1500, rank: 32, lr: 0.0001 },
+    { id: "general", label: "Resultado general", hint: "Misma base, para persona, estilo o marca.", steps: 1500, rank: 32, lr: 0.0001 },
+    { id: "rapido", label: "Primera prueba", hint: "1000 pasos y rango 16. Sirve para ver si las fotos van bien.", steps: 1000, rank: 16, lr: 0.0001 },
+    { id: "detalle", label: "Más detalle", hint: "2000 pasos. Tarda más en esta Quadro.", steps: 2000, rank: 32, lr: 0.0001 },
+];
+
+const GOAL_NOTES = {
+    yo: "Una sola persona. Entre 15 y 25 fotos: cara de frente, perfil y cuerpo entero, con fondos distintos.",
+    personaje: "De 12 a 25 imágenes del mismo personaje: cara, pelo, ropa y ángulo variados.",
+    producto: "El mismo objeto desde varios ángulos y con fondo limpio.",
+    estilo: "Un solo estilo. No mezcles foto, dibujo y otro look en el mismo lote.",
+    marca: "Mismos colores, producto y composición en todo el lote.",
+    mascota: "La misma mascota, con ángulos e iluminación variados.",
+    seguro: "Configuración de persona: cara, cuerpo entero y de 15 a 25 fotos claras.",
+};
+
+const TRAIN_BASES = [
+    {
+        id: "sdxl",
+        label: "SDXL · Juggernaut",
+        hint: "Entrenamiento exacto en esta máquina. El LoRA sirve en Crear fotografía.",
+        ok: true,
+    },
+    {
+        id: "zimage",
+        label: "Z-Image",
+        hint: "En esa web es un trainer de pago. Aquí Z-Image solo genera: en 8 GB no se entrena.",
+        ok: false,
+    },
+    {
+        id: "flux",
+        label: "FLUX en la nube",
+        hint: "Esa web lo cobra en créditos y lo entrena en sus servidores. Esta GPU no corre FLUX.",
+        ok: false,
+    },
+];
+
+function folderSlug(name) {
+    const slug = (name || "yo")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .slice(0, 40) || "yo";
+    return slug === "isa" ? "yo" : slug;
+}
+
 export default function TrainingPanel({ onError }) {
     const [loading, setLoading] = useState(true);
     const [data, setData] = useState(null);
     const [prepBusy, setPrepBusy] = useState(false);
     const [trainBusy, setTrainBusy] = useState(false);
     const [kohyaStatus, setKohyaStatus] = useState(null);
-    const [trainName, setTrainName] = useState("mi_lora_genesis");
-    const [trainSteps, setTrainSteps] = useState(2000);
+    const [goal, setGoal] = useState("yo");
+    const [priority, setPriority] = useState("cuerpo");
+    const [trainName, setTrainName] = useState("mi_lora");
+    const [triggerWord, setTriggerWord] = useState("yo_lora");
+    const [trainSteps, setTrainSteps] = useState(1500);
+    const [trainRank, setTrainRank] = useState(32);
+    const [trainLr, setTrainLr] = useState(0.0001);
+    const [uploading, setUploading] = useState(false);
     const [captionOverwrite, setCaptionOverwrite] = useState(false);
     const [lastTrain, setLastTrain] = useState(null);
 
@@ -42,10 +108,13 @@ export default function TrainingPanel({ onError }) {
     const [ageLoraName, setAgeLoraName] = useState("");
     const [ageLoraStrength, setAgeLoraStrength] = useState(0);
 
+    const trainSlug = useMemo(() => folderSlug(triggerWord || trainName), [triggerWord, trainName]);
+    const trainPath = `entrenamiento/${trainSlug}`;
+
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const r = await api.get("/datasets/training-summary", { params: { path: "entrenamiento" } });
+            const r = await api.get("/datasets/training-summary", { params: { path: trainPath } });
             setData(r.data);
         } catch (e) {
             onError?.(e?.response?.data?.detail || e.message || "No se pudo analizar el dataset");
@@ -53,7 +122,7 @@ export default function TrainingPanel({ onError }) {
         } finally {
             setLoading(false);
         }
-    }, [onError]);
+    }, [onError, trainPath]);
 
     useEffect(() => {
         load();
@@ -96,7 +165,7 @@ export default function TrainingPanel({ onError }) {
         setLastTrain(null);
         try {
             const r = await api.post("/datasets/prepare", {
-                path: "entrenamiento",
+                path: trainPath,
                 organize_folders: true,
                 default_repeat: 50,
                 tag_captions: true,
@@ -121,11 +190,14 @@ export default function TrainingPanel({ onError }) {
         setLastTrain(null);
         try {
             const r = await api.post("/training/kohya-launch", {
-                train_data_subpath: "entrenamiento",
-                output_name: trainName.replace(/\s+/g, "_") || "genesis_lora",
+                train_data_subpath: trainPath,
+                output_name: trainSlug || "genesis_lora",
                 max_train_steps: trainSteps,
-                pretrained_model_name_or_path: "runwayml/stable-diffusion-v1-5",
-                network_dim: 16,
+                model_family: "sdxl",
+                network_dim: trainRank,
+                network_alpha: Math.max(1, Math.round(trainRank / 2)),
+                learning_rate: trainLr,
+                pretrained_model_name_or_path: "",
                 run_caption_first: true,
                 caption_overwrite: captionOverwrite,
             });
@@ -145,6 +217,60 @@ export default function TrainingPanel({ onError }) {
         }
     }
 
+    const photoCount = data?.total_images || 0;
+    const canTrain = Boolean(
+        kohyaStatus?.sd_scripts_sdxl_configured
+        && kohyaStatus?.sdxl_checkpoint_found
+        && kohyaStatus?.accelerate_found
+        && photoCount >= 4
+    );
+
+    async function uploadPhotos(input) {
+        const files = filesFromInput(input);
+        clearFileInput(input);
+        if (!files.length) return;
+        setUploading(true);
+        try {
+            const fd = new FormData();
+            files.forEach((file) => fd.append("files", file));
+            fd.append("folder", trainSlug);
+            const r = await api.post("/training/dataset-images", fd, {
+                headers: { "Content-Type": "multipart/form-data" },
+            });
+            await load();
+            const extra = r.data?.skipped ? ` ${r.data.skipped} se dejaron fuera: el lote acepta 25 fotos.` : "";
+            setLastTrain({
+                ok: true,
+                message: `${r.data?.saved || files.length} fotos guardadas en ${trainPath}.${extra} No se mezclan con otros datasets.`,
+            });
+            onError?.(null);
+        } catch (e) {
+            const d = e?.response?.data?.detail;
+            onError?.(typeof d === "string" ? d : e.message || "No se pudieron subir las fotos");
+        } finally {
+            setUploading(false);
+        }
+    }
+
+    async function publishLora() {
+        setTrainBusy(true);
+        try {
+            const r = await api.post("/training/publish-lora");
+            setLastTrain({
+                ok: true,
+                message: r.data?.already
+                    ? `El LoRA ${r.data.name} ya está en ComfyUI.`
+                    : `LoRA instalado en ComfyUI: ${r.data?.name || ""}`,
+            });
+            onError?.(null);
+        } catch (e) {
+            const d = e?.response?.data?.detail;
+            onError?.(typeof d === "string" ? d : e.message || "No se pudo instalar el LoRA");
+        } finally {
+            setTrainBusy(false);
+        }
+    }
+
     const folders = data?.by_top_level_folder ? Object.entries(data.by_top_level_folder) : [];
 
     return (
@@ -159,14 +285,15 @@ export default function TrainingPanel({ onError }) {
                             Forja una <em>identidad</em>.
                         </h1>
                         <p className="cf-training-hero__sub">
-                            Prepara el dataset y lanza un entrenamiento Kohya. La memoria del personaje queda fijada
-                            para futuras generaciones — coherente en foto, vídeo e ilustración.
+                            Mete 15–30 fotos tuyas (cara de frente y cuerpo entero) en la carpeta de entrenamiento.
+                            Kohya entrena un LoRA SDXL con Juggernaut. Ese archivo sí lleva tu cara y tu cuerpo a Crear fotografía.
+                            Deja la GPU libre: cierra otras generaciones antes de lanzarlo.
                         </p>
                         <div className="cf-training-hero__actions">
                             <button
                                 type="button"
                                 className="cf-training-btn-primary"
-                                disabled={trainBusy || !kohyaStatus?.sd_scripts_configured || kohyaStatus?.accelerate_found === false}
+                                disabled={trainBusy || !canTrain}
                                 onClick={launchKohya}
                                 data-testid="training-launch"
                             >
@@ -187,6 +314,192 @@ export default function TrainingPanel({ onError }) {
 
             <div className="cf-training-layout">
                 <main className="cf-training-board">
+            <div className="cf-training-surface" data-testid="lora-trainer-form">
+                <div className="cf-training-surface__head">
+                    <span className="cf-training-eyebrow">Trainer local · LoRA SDXL</span>
+                </div>
+                <p className="pz-muted" style={{ marginTop: 0 }}>
+                    El mismo esquema que un trainer de LoRA: eliges qué aprender, subes tus fotos y lanzas el entrenamiento.
+                    Aquí corre en tu PC, con Juggernaut. Las fotos no salen de esta máquina.
+                </p>
+                <div className="label mb-2">¿Qué quieres entrenar?</div>
+                <div className="cf-train-choices">
+                    {TRAIN_GOALS.map((item) => (
+                        <button
+                            key={item.id}
+                            type="button"
+                            className="cf-train-choice"
+                            data-active={goal === item.id || undefined}
+                            onClick={() => {
+                                setGoal(item.id);
+                                if (item.id === "seguro") {
+                                    const standard = TRAIN_PRIORITIES[0];
+                                    setPriority(standard.id);
+                                    setTrainSteps(standard.steps);
+                                    setTrainRank(standard.rank);
+                                    setTrainLr(standard.lr);
+                                }
+                            }}
+                        >
+                            <strong>{item.label}</strong>
+                            <span>{item.hint}</span>
+                        </button>
+                    ))}
+                </div>
+                <div className="label mb-2" style={{ marginTop: 16 }}>¿Qué es lo más importante?</div>
+                <div className="cf-train-choices">
+                    {TRAIN_PRIORITIES.map((item) => (
+                        <button
+                            key={item.id}
+                            type="button"
+                            className="cf-train-choice"
+                            data-active={priority === item.id || undefined}
+                            onClick={() => {
+                                setPriority(item.id);
+                                setTrainSteps(item.steps);
+                                setTrainRank(item.rank);
+                                setTrainLr(item.lr);
+                            }}
+                        >
+                            <strong>{item.label}</strong>
+                            <span>{item.hint}</span>
+                        </button>
+                    ))}
+                </div>
+                <p className="pz-muted" style={{ marginTop: 12 }}>
+                    Entrenamiento recomendado: <strong>SDXL · Juggernaut</strong>, en esta máquina.
+                    En una 4090 un lote así tarda media hora o una hora. En esta Quadro son varias horas, con la GPU libre.
+                </p>
+                <div className="label mb-2" style={{ marginTop: 16 }}>Modelo de entrenamiento</div>
+                <div className="cf-train-choices">
+                    {TRAIN_BASES.map((item) => (
+                        <button
+                            key={item.id}
+                            type="button"
+                            className="cf-train-choice"
+                            data-active={item.ok || undefined}
+                            disabled={!item.ok}
+                            title={item.hint}
+                        >
+                            <strong>{item.label}</strong>
+                            <span>{item.hint}</span>
+                        </button>
+                    ))}
+                </div>
+                <div className="grid gap-3" style={{ gridTemplateColumns: "1fr 1fr", maxWidth: 640, marginTop: 16 }}>
+                    <div>
+                        <span className="label text-xs">Nombre del LoRA</span>
+                        <input
+                            className="input w-full mt-1"
+                            value={trainName}
+                            onChange={(e) => {
+                                const value = e.target.value;
+                                setTrainName(value);
+                                setTriggerWord(folderSlug(value));
+                            }}
+                            data-testid="training-output-name"
+                        />
+                    </div>
+                    <div>
+                        <span className="label text-xs">Palabra desencadenante</span>
+                        <input
+                            className="input w-full mt-1"
+                            value={triggerWord}
+                            onChange={(e) => setTriggerWord(folderSlug(e.target.value))}
+                            data-testid="training-trigger"
+                        />
+                    </div>
+                </div>
+                <p className="pz-muted" style={{ marginTop: 8 }}>
+                    Carpeta propia: <code className="pz-code">{trainPath}</code>
+                    {" · "}
+                    {loading ? "contando…" : `${photoCount} fotos`}
+                    {photoCount < 4 ? " · hacen falta al menos 4, mejor 15–25" : ""}
+                    {photoCount > 25 ? " · con 25 basta; las casi repetidas no suman" : ""}
+                    .
+                </p>
+                <p className="pz-muted" style={{ marginTop: 4 }}>{GOAL_NOTES[goal]}</p>
+                <ul className="cf-train-check">
+                    <li>JPG, PNG o WebP. También vale un ZIP ya preparado, de hasta 100 MB.</li>
+                    <li>Un solo objetivo por entrenamiento. No mezcles personas, productos o estilos.</li>
+                    <li>Quita marcas de agua, capturas repetidas y fotos muy comprimidas.</li>
+                </ul>
+                <div
+                    className="flex flex-wrap gap-2"
+                    style={{ marginTop: 8 }}
+                    title="Arrastra fotos o un ZIP aquí"
+                    {...photoDropProps({
+                        kind: "image-or-zip",
+                        disabled: uploading,
+                        onFiles: uploadPhotos,
+                        onReject: () => onError?.("Suelta fotografías (JPG, PNG, WebP) o un ZIP."),
+                    })}
+                >
+                    <label className="cf-training-btn-primary" style={{ cursor: uploading ? "wait" : "pointer" }}>
+                        {uploading ? <Loader2 size={14} className="animate-spin" /> : <FolderInput size={14} />}
+                        Subir fotos o ZIP · arrastra aquí
+                        <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,.zip,application/zip"
+                            multiple
+                            hidden
+                            disabled={uploading}
+                            onChange={uploadPhotos}
+                            data-testid="training-upload"
+                        />
+                    </label>
+                    <button type="button" className="cf-training-btn-primary" disabled={trainBusy || !canTrain} onClick={launchKohya}>
+                        <Play size={14} /> Entrenar LoRA SDXL
+                    </button>
+                </div>
+                <details className="cf-train-advanced" open>
+                    <summary>Ajustes avanzados</summary>
+                    <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))", maxWidth: 640, marginTop: 10 }}>
+                        <div>
+                            <span className="label text-xs">Pasos</span>
+                            <input
+                                type="number"
+                                className="input w-full mt-1"
+                                min={500}
+                                max={10000}
+                                value={trainSteps}
+                                onChange={(e) => setTrainSteps(Math.min(10000, Math.max(500, +e.target.value || 1500)))}
+                                data-testid="training-steps-advanced"
+                            />
+                        </div>
+                        <div>
+                            <span className="label text-xs">Tasa de aprendizaje</span>
+                            <input
+                                type="number"
+                                className="input w-full mt-1"
+                                min={0.00001}
+                                max={0.001}
+                                step={0.0001}
+                                value={trainLr}
+                                onChange={(e) => setTrainLr(Math.min(0.001, Math.max(0.00001, +e.target.value || 0.0001)))}
+                                data-testid="training-lr"
+                            />
+                        </div>
+                        <div>
+                            <span className="label text-xs">Rango LoRA</span>
+                            <input
+                                type="number"
+                                className="input w-full mt-1"
+                                min={4}
+                                max={64}
+                                value={trainRank}
+                                onChange={(e) => setTrainRank(Math.min(64, Math.max(4, +e.target.value || 32)))}
+                                data-testid="training-rank"
+                            />
+                        </div>
+                    </div>
+                </details>
+                <p className="text-xs pz-muted" style={{ marginTop: 8 }}>
+                    Trigger que escribirás al generar: <code className="pz-code">{triggerWord || trainSlug}</code>
+                    {" · "}pasos {trainSteps} · rango {trainRank} · tasa {trainLr}.
+                    Al terminar queda un <code className="pz-code">.safetensors</code>. Instalar último LoRA en ComfyUI lo deja listo en Crear fotografía.
+                </p>
+            </div>
             <div className="cf-training-surface">
                         <div className="cf-training-surface__head">
                             <span className="cf-training-eyebrow"><UserCircle size={13} /> Controles LoRA</span>
@@ -321,7 +634,7 @@ export default function TrainingPanel({ onError }) {
                     </div>
                     <div>
                         <div className="cf-training-param__label">Rank</div>
-                        <div className="cf-training-param__value">16</div>
+                        <div className="cf-training-param__value">{trainRank} · SDXL</div>
                     </div>
                     <div>
                         <div className="cf-training-param__label">Network</div>
@@ -335,7 +648,7 @@ export default function TrainingPanel({ onError }) {
                 <span className="label mb-2">Preparar dataset + entrenar (puente)</span>
                 <p className="pz-muted mb-3" style={{ marginTop: 0 }}>
                     <strong>Preparar</strong>: renombra subcarpetas sin prefijo Kohya a <code className="pz-code">50_nombre</code> y crea <code className="pz-code">.txt</code> por imagen (etiqueta base = nombre de carpeta).{" "}
-                    <strong>Lanzar Kohya</strong> ejecuta primero el tagger (mismas reglas) y después <code className="pz-code">accelerate launch …/train_network.py</code> con <code className="pz-code">cwd</code> en tu sd-scripts. Requiere <code className="pz-code">GENESIS_SD_SCRIPTS_DIR</code> y <code className="pz-code">accelerate</code> (PATH o venv actual).
+                    <strong>Lanzar Kohya</strong> entrena en SDXL con Juggernaut (<code className="pz-code">sdxl_train_network.py</code>). Un LoRA de SD 1.5 no sirve en las fotos de este estudio. Al terminar, pulsa instalar para dejarlo en ComfyUI.
                 </p>
                 {kohyaStatus && (
                     <p className="text-xs mb-3 pz-muted">
@@ -344,7 +657,9 @@ export default function TrainingPanel({ onError }) {
                             <span className="block mt-1 g2-training__warn">Crea la carpeta entrenamiento o revisa GENESIS_DATASETS_DIR.</span>
                         )}
                         <span className="block mt-1">
-                            sd-scripts: {kohyaStatus.sd_scripts_configured ? <strong style={{ color: "var(--ok)" }}>OK</strong> : <strong style={{ color: "var(--err)" }}>no configurado</strong>}
+                            Kohya SDXL: {kohyaStatus.sd_scripts_sdxl_configured ? <strong style={{ color: "var(--ok)" }}>OK</strong> : <strong style={{ color: "var(--err)" }}>no encontrado</strong>}
+                            {" · "}
+                            Juggernaut: {kohyaStatus.sdxl_checkpoint_found ? <strong style={{ color: "var(--ok)" }}>OK</strong> : <strong style={{ color: "var(--err)" }}>falta el checkpoint</strong>}
                             {" · "}
                             accelerate: {kohyaStatus.accelerate_found ? <strong style={{ color: "var(--ok)" }}>OK</strong> : <strong style={{ color: "var(--err)" }}>no encontrado</strong>}
                         </span>
@@ -386,8 +701,11 @@ export default function TrainingPanel({ onError }) {
                     <button type="button" className="cf-training-btn-ghost" disabled={prepBusy} onClick={prepareDataset}>
                         <FolderInput size={14} className={prepBusy ? "animate-pulse" : ""} /> Preparar dataset
                     </button>
-                    <button type="button" className="cf-training-btn-primary" disabled={trainBusy || !kohyaStatus?.sd_scripts_configured || kohyaStatus?.accelerate_found === false} onClick={launchKohya}>
-                        <Play size={14} /> Lanzar Kohya (sd-scripts)
+                    <button type="button" className="cf-training-btn-primary" disabled={trainBusy || !canTrain} onClick={launchKohya}>
+                        <Play size={14} /> Lanzar Kohya SDXL
+                    </button>
+                    <button type="button" className="cf-training-btn-ghost" disabled={trainBusy} onClick={publishLora}>
+                        Instalar último LoRA en ComfyUI
                     </button>
                 </div>
                 {lastTrain && (

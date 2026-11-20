@@ -1,0 +1,99 @@
+{
+  "_comment": "Ilustración nueva a partir de 1 o 2 láminas. Lienzo vacío: no redibuja la lámina. El estilo entra por IP-Adapter.",
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "_meta": { "title": "Checkpoint" },
+    "inputs": { "ckpt_name": "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors" }
+  },
+  "2": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Positive Prompt" },
+    "inputs": {
+      "text": "story illustration, same medium as the reference plates",
+      "clip": ["1", 1]
+    }
+  },
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Negative Prompt" },
+    "inputs": {
+      "text": "photograph, photorealistic, dslr, real skin, 3d render, cgi, watermark, text, deformed",
+      "clip": ["1", 1]
+    }
+  },
+  "4": {
+    "class_type": "EmptyLatentImage",
+    "_meta": { "title": "Canvas" },
+    "inputs": { "width": 682, "height": 1024, "batch_size": 1 }
+  },
+  "30": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Reference Style" },
+    "inputs": { "image": "style_ref.png", "upload": "image" }
+  },
+  "31": {
+    "class_type": "easy ipadapterApply",
+    "_meta": { "title": "IPAdapter Location Style" },
+    "inputs": {
+      "model": ["1", 0],
+      "image": ["30", 0],
+      "preset": "STANDARD (medium strength)",
+      "lora_strength": 0.35,
+      "provider": "CUDA",
+      "weight": 0.75,
+      "weight_faceidv2": 0.0,
+      "start_at": 0.0,
+      "end_at": 0.85,
+      "cache_mode": "all",
+      "use_tiled": false
+    }
+  },
+  "32": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Reference Look B" },
+    "inputs": { "image": "style_ref_b.png", "upload": "image" }
+  },
+  "33": {
+    "class_type": "easy ipadapterApply",
+    "_meta": { "title": "IPAdapter Location Style Extra" },
+    "inputs": {
+      "model": ["31", 0],
+      "image": ["32", 0],
+      "preset": "STANDARD (medium strength)",
+      "lora_strength": 0.2,
+      "provider": "CUDA",
+      "weight": 0.05,
+      "weight_faceidv2": 0.0,
+      "start_at": 0.0,
+      "end_at": 0.7,
+      "cache_mode": "all",
+      "use_tiled": false
+    }
+  },
+  "5": {
+    "class_type": "KSampler",
+    "_meta": { "title": "KSampler" },
+    "inputs": {
+      "seed": -1,
+      "steps": 28,
+      "cfg": 6.5,
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "denoise": 1.0,
+      "model": ["33", 0],
+      "positive": ["2", 0],
+      "negative": ["3", 0],
+      "latent_image": ["4", 0]
+    }
+  },
+  "6": {
+    "class_type": "VAEDecode",
+    "_meta": { "title": "VAE Decode" },
+    "inputs": { "samples": ["5", 0], "vae": ["1", 2] }
+  },
+  "7": {
+    "class_type": "SaveImage",
+    "_meta": { "title": "Output" },
+    "inputs": { "filename_prefix": "genesis_story", "images": ["6", 0] }
+  }
+}

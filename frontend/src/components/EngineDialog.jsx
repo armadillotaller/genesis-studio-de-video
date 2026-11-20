@@ -129,12 +129,16 @@ export default function EngineDialog({ open, onClose, onSaved }) {
               ? (status.connected ? "ok" : "warn")
               : "demo";
 
+    const fluxReady = Boolean(
+        status?.flux_ready || status?.hf_token_present || status?.has_hf_token
+    );
+
     // Motor real de IMAGEN: HF FLUX API si no es ComfyUI
     const imageMotorLabel =
         status?.mode === "local_comfyui"
             ? "ComfyUI — SDXL/FLUX local"
             : status?.mode === "hf_space"
-              ? "HF FLUX API — FLUX.1-schnell"
+              ? "HF FLUX API — FLUX Uncensored"
               : "—";
     const imageMotorState =
         status?.mode === "local_comfyui"
@@ -185,7 +189,7 @@ export default function EngineDialog({ open, onClose, onSaved }) {
                         <StatusPill
                             label={`Foto: ${imageMotorLabel}`}
                             state={imageMotorState}
-                            detail={status?.mode === "hf_space" ? "HF Inference API — FLUX.1-schnell (fallback)" : undefined}
+                            detail={status?.mode === "hf_space" ? "HF Inference API — FLUX Uncensored" : undefined}
                         />
                         <StatusPill label="Director: Ollama / Gemma" state="ok" />
                         <StatusPill
@@ -194,9 +198,18 @@ export default function EngineDialog({ open, onClose, onSaved }) {
                             detail={status?.comfyui_reachable ? (status?.detail || ":8188") : "Privado local y LoRAs requieren ComfyUI"}
                         />
                         <StatusPill
-                            label={status?.cloud_available ? "Cloud disponible" : "Cloud no disponible"}
-                            state={status?.cloud_available ? "ok" : "warn"}
-                            detail={status?.cloud_available ? "HF Space / FLUX — solo Auto sin refs" : "Sin HF o sin conexión"}
+                            label={fluxReady ? "FLUX Uncensored listo" : "FLUX: falta HF_TOKEN"}
+                            state={fluxReady ? "ok" : "warn"}
+                            detail={fluxReady
+                                ? (status?.flux_model || "HF Inference · token en .env")
+                                : "Añade HF_TOKEN en backend/.env"}
+                        />
+                        <StatusPill
+                            label={(status?.cloud_available || fluxReady) ? "Hugging Face conectado" : "Hugging Face no disponible"}
+                            state={(status?.cloud_available || fluxReady) ? "ok" : "warn"}
+                            detail={(status?.cloud_available || fluxReady)
+                                ? "Token válido · foto sin refs usa FLUX en la nube"
+                                : "Sin HF_TOKEN o sin conexión"}
                         />
                     </div>
 
@@ -207,7 +220,7 @@ export default function EngineDialog({ open, onClose, onSaved }) {
                         <div className="engine-dialog__help-body">
                             <ul>
                                 <li>
-                                    <strong>Foto (Crear Fotografía)</strong>: usa <em>HF Inference API + FLUX.1-schnell</em> cuando
+                                    <strong>Foto (Crear Fotografía)</strong>: usa <em>HF Inference API + FLUX Uncensored</em> cuando
                                     el motor es HF Space o demo. Usa <em>ComfyUI + workflow flux_image.json</em> cuando el motor es
                                     ComfyUI local. HF Space de vídeo y HF Inference API de foto son servicios separados.
                                 </li>
@@ -279,35 +292,49 @@ export default function EngineDialog({ open, onClose, onSaved }) {
                             })}
                         </div>
 
-                        {cfg.mode === "hf_space" && (
+                        {(cfg.mode === "hf_space" || cfg.mode === "local_comfyui") && (
                             <div className="engine-dialog__fields fade-up">
-                                <div className="label">HF Space ID</div>
-                                <input
-                                    className="input"
-                                    value={cfg.hf_space_id}
-                                    onChange={(e) => setCfg({ ...cfg, hf_space_id: e.target.value })}
-                                    data-testid="engine-hf-space-id"
-                                />
-                                <div className="label">HF Token (opcional)</div>
+                                {cfg.mode === "hf_space" && (
+                                    <>
+                                        <div className="label">HF Space ID</div>
+                                        <input
+                                            className="input"
+                                            value={cfg.hf_space_id}
+                                            onChange={(e) => setCfg({ ...cfg, hf_space_id: e.target.value })}
+                                            data-testid="engine-hf-space-id"
+                                        />
+                                    </>
+                                )}
+                                <div className="label">Hugging Face Token (FLUX + Spaces)</div>
                                 <input
                                     className="input"
                                     type="password"
-                                    placeholder="hf_..."
+                                    placeholder={fluxReady ? "Token ya cargado desde backend/.env" : "hf_..."}
                                     value={cfg.hf_token}
                                     onChange={(e) => setCfg({ ...cfg, hf_token: e.target.value })}
                                     data-testid="engine-hf-token"
                                 />
-                                <div className="label">Ruta API Gradio (opcional)</div>
-                                <input
-                                    className="input"
-                                    placeholder="ej. /_submit_i2v"
-                                    value={cfg.hf_api_name}
-                                    onChange={(e) => setCfg({ ...cfg, hf_api_name: e.target.value })}
-                                    data-testid="engine-hf-api-name"
-                                />
-                                <p className="text-sm" style={{ color: "var(--text-muted)", margin: 0 }}>
-                                    Copia el endpoint desde la pestaña API del Space si la generación falla.
-                                </p>
+                                {cfg.mode === "hf_space" && (
+                                    <>
+                                        <div className="label">Ruta API Gradio (opcional)</div>
+                                        <input
+                                            className="input"
+                                            placeholder="ej. /_submit_i2v"
+                                            value={cfg.hf_api_name}
+                                            onChange={(e) => setCfg({ ...cfg, hf_api_name: e.target.value })}
+                                            data-testid="engine-hf-api-name"
+                                        />
+                                        <p className="text-sm" style={{ color: "var(--text-muted)", margin: 0 }}>
+                                            Copia el endpoint desde la pestaña API del Space si la generación falla.
+                                        </p>
+                                    </>
+                                )}
+                                {cfg.mode === "local_comfyui" && (
+                                    <p className="text-sm" style={{ color: "var(--text-muted)", margin: 0 }}>
+                                        El token de <code>backend/.env</code> ya alimenta FLUX (foto sin referencias).
+                                        Solo pega uno nuevo aquí si quieres sustituirlo en memoria.
+                                    </p>
+                                )}
                             </div>
                         )}
 

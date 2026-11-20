@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, absUrl, formatAxiosDetail } from "../lib/api";
+import { clearFileInput, filesFromInput, photoDropProps } from "../lib/photoDrop";
+import { useResourcePoll } from "../lib/useResourcePoll";
 import { Camera, Image as ImageIcon, Loader2, RefreshCw, Upload, Sparkles, Wand2, RotateCw } from "lucide-react";
 import "./camera-ia-lovable.css";
 
@@ -12,6 +14,33 @@ const ENGINES = [
     { id: "custom_endpoint", label: "Endpoint propio (HTTP — pendiente)" },
     { id: "comfyui", label: "ComfyUI local (legacy, workflow JSON)" },
 ];
+
+const CAMERA_JOB_TERMINAL = new Set(["completed", "failed", "needs_configuration"]);
+
+const PRESET_DEG = {
+    left_side: 270,
+    three_quarter_left: 315,
+    low_angle: 20,
+    three_quarter_right: 45,
+    right_side: 90,
+    top_down: 140,
+    multiview_sheet: 160,
+    back_view: 180,
+};
+
+function presetDegrees(preset, index, total) {
+    if (preset?.id && PRESET_DEG[preset.id] != null) return PRESET_DEG[preset.id];
+    const hinted = preset?.fal_hints?.horizontal_angle;
+    if (typeof hinted === "number") return hinted;
+    if (total <= 1) return 0;
+    return Math.round((index / total) * 360);
+}
+
+function isMockResult(job) {
+    if (!job) return false;
+    if (job.meta?.engine === "mock") return true;
+    return (job.result_urls || []).some((u) => String(u).includes("_mock"));
+}
 
 export default function CameraAnglePanel({ onError, engineStatus }) {
     const [status, setStatus] = useState(null);
@@ -28,8 +57,12 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
     const [busy, setBusy] = useState(false);
     const [activeJob, setActiveJob] = useState(null);
     const [results, setResults] = useState([]);
+    const [azimuth, setAzimuth] = useState(PRESET_DEG.left_side);
+    const [dragging, setDragging] = useState(false);
 
     const fileRef = useRef(null);
+    const wheelRef = useRef(null);
+    const dragRef = useRef(false);
 
     const comfyConnected = engineStatus?.mode === "local_comfyui" && engineStatus?.connected;
 
@@ -70,25 +103,20 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
         refreshResults();
     }, [refreshResults]);
 
-    useEffect(() => {
-        if (!activeJob?.id) return;
-        if (["completed", "failed", "needs_configuration"].includes(activeJob.status)) return;
-        const t = setInterval(async () => {
-            try {
-                const r = await api.get(`/camera-angle/jobs/${activeJob.id}`);
-                setActiveJob(r.data);
-                if (["completed", "failed", "needs_configuration"].includes(r.data.status)) {
-                    refreshResults();
-                }
-            } catch {
-                /* ignore */
-            }
-        }, 1200);
-        return () => clearInterval(t);
-    }, [activeJob?.id, activeJob?.status, refreshResults]);
+    useResourcePoll(
+        activeJob?.id && !CAMERA_JOB_TERMINAL.has(activeJob.status)
+            ? `/camera-angle/jobs/${activeJob.id}`
+            : null,
+        {
+            intervalMs: 1200,
+            isTerminal: (data) => CAMERA_JOB_TERMINAL.has(data.status),
+            onUpdate: (data) => setActiveJob(data),
+            onTerminal: () => refreshResults(),
+        },
+    );
 
-    async function handleUpload(e) {
-        const f = e.target.files?.[0];
+    async function handleUpload(input) {
+        const f = filesFromInput(input)[0];
         if (!f) return;
         setBusy(true);
         try {
@@ -101,7 +129,8 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
             onError?.(formatAxiosDetail(err));
         } finally {
             setBusy(false);
-            e.target.value = "";
+            clearFileInput(input);
+            if (fileRef.current) fileRef.current.value = "";
         }
     }
 
@@ -122,7 +151,7 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
                 image_url: imageUrl.trim(),
                 preset_id: presetId,
                 framing,
-                engine_mode: engineMode || undefined,
+                engine_mode: engineMode || (comfyConnected ? "comfyui" : undefined),
                 character_id: characterId || undefined,
             };
             const r = await api.post("/camera-angle/generate", body);
@@ -152,10 +181,12 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
         }
     }
 
+    const effectiveMode = (engineMode || (comfyConnected ? "comfyui" : status?.engine_mode || "mock")).toLowerCase();
+
     const warnBanner = useMemo(() => {
-        const mode = (engineMode || status?.engine_mode || "mock").toLowerCase();
+        const mode = effectiveMode;
         if (mode === "mock") {
-            return "Modo demostración: genera una vista simulada para probar el flujo. Conecta fal/Replicate cuando esté configurado.";
+            return "Modo demostración: la ruleta gira y enseña la foto, pero la imagen generada es un simulacro. Con ComfyUI local se usa el flujo de cambio de ángulo.";
         }
         if (mode === "fal" || mode === "replicate" || mode === "custom_endpoint") {
             return "Proveedor externo: el job terminará en «necesita configuración» hasta que se implemente el cliente HTTP (sin modelo local).";
@@ -167,15 +198,72 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
             return null;
         }
         return null;
-    }, [engineMode, status, comfyConnected]);
+    }, [effectiveMode, status, comfyConnected]);
+
+    useEffect(() => {
+        if (dragRef.current) return;
+        const idx = presets.findIndex((p) => p.id === presetId);
+        if (idx < 0) return;
+        setAzimuth(presetDegrees(presets[idx], idx, presets.length));
+    }, [presetId, presets]);
+
+    function nearestPreset(deg) {
+        if (!presets.length) return null;
+        let best = presets[0];
+        let bestDist = 999;
+        presets.forEach((p, i) => {
+            const target = presetDegrees(p, i, presets.length);
+            const dist = Math.min(Math.abs(deg - target), 360 - Math.abs(deg - target));
+            if (dist < bestDist) {
+                best = p;
+                bestDist = dist;
+            }
+        });
+        return best;
+    }
+
+    function angleFromPointer(e) {
+        const el = wheelRef.current;
+        if (!el) return azimuth;
+        const rect = el.getBoundingClientRect();
+        const dx = e.clientX - (rect.left + rect.width / 2);
+        const dy = e.clientY - (rect.top + rect.height / 2);
+        return (Math.atan2(dx, -dy) * 180) / Math.PI;
+    }
+
+    function onWheelDown(e) {
+        dragRef.current = true;
+        setDragging(true);
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        const deg = (angleFromPointer(e) + 360) % 360;
+        setAzimuth(deg);
+    }
+
+    function onWheelMove(e) {
+        if (!dragRef.current) return;
+        setAzimuth((angleFromPointer(e) + 360) % 360);
+    }
+
+    function onWheelUp() {
+        if (!dragRef.current) return;
+        dragRef.current = false;
+        setDragging(false);
+        const hit = nearestPreset(azimuth);
+        if (hit) setPresetId(hit.id);
+    }
+
+    function selectPreset(id) {
+        dragRef.current = false;
+        setDragging(false);
+        setPresetId(id);
+    }
 
     function presetDegree(index, total) {
-        if (total <= 1) return 0;
-        return Math.round((index / total) * 360);
+        return presetDegrees(presets[index], index, total);
     }
 
     function thumbForPreset(pid) {
-        const hit = results.find((j) => j.preset_id === pid && j.result_urls?.[0]);
+        const hit = results.find((j) => j.preset_id === pid && j.result_urls?.[0] && !isMockResult(j));
         if (hit) return absUrl(hit.result_urls[0]);
         if (activeJob?.preset_id === pid && activeJob.result_urls?.[0]) {
             return absUrl(activeJob.result_urls[0]);
@@ -191,7 +279,7 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
                     <div className="cf-camera-hero__copy">
                         <span className="cf-camera-hero__eyebrow">
                             <Sparkles size={11} /> Laboratorio · Cámara IA
-                            {(engineMode || status?.engine_mode || "mock") === "mock" && (
+                            {effectiveMode === "mock" && (
                                 <span style={{
                                     marginLeft: "0.5rem",
                                     padding: "2px 7px",
@@ -208,7 +296,7 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
                         <h1 className="cf-camera-hero__title">Variantes de <em>encuadre</em>.</h1>
                         <p className="cf-camera-hero__sub">
                             Genera la misma escena desde múltiples ángulos a partir de una fotografía.
-                            {(engineMode || status?.engine_mode || "mock") === "mock"
+                            {effectiveMode === "mock"
                                 ? " Modo demo activo — conecta fal.ai o ComfyUI para resultados reales."
                                 : " Selecciona ángulo, encuadre y genera."}
                         </p>
@@ -257,7 +345,15 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
 
             <div className="cf-camera-grid">
                 <aside className="cf-camera-aside">
-                    <div className="cf-camera-surface">
+                    <div
+                        className="cf-camera-surface"
+                        title="Arrastra una foto aquí o elige archivo"
+                        {...photoDropProps({
+                            disabled: busy,
+                            onFiles: handleUpload,
+                            onReject: () => onError?.("Suelta una fotografía (JPG, PNG o WebP)."),
+                        })}
+                    >
                         <div className="cf-camera-surface__head">
                             <div className="cf-camera-eyebrow">Foto origen</div>
                             <span className="cf-camera-meta">640 × 480</span>
@@ -282,7 +378,7 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
                             >
                                 <Camera size={28} />
                                 <strong>{busy ? "Subiendo…" : "Sube una imagen"}</strong>
-                                <span>JPG, PNG, WebP</span>
+                                <span>Arrastra aquí o elige archivo · JPG, PNG, WebP</span>
                             </button>
                         )}
                         <input ref={fileRef} type="file" accept="image/*" className="hidden" disabled={busy} onChange={handleUpload} />
@@ -301,26 +397,56 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
                             <div className="cf-camera-eyebrow">Turntable</div>
                             <RotateCw size={12} style={{ color: "hsl(var(--lov-accent))" }} />
                         </div>
-                        <div className="cf-camera-turntable">
-                            <span className="cf-camera-turntable__ring" aria-hidden="true" />
+                        <div
+                            className="cf-camera-turntable"
+                            ref={wheelRef}
+                            onPointerDown={onWheelDown}
+                            onPointerMove={onWheelMove}
+                            onPointerUp={onWheelUp}
+                            onPointerCancel={onWheelUp}
+                            role="slider"
+                            aria-valuemin={0}
+                            aria-valuemax={360}
+                            aria-valuenow={Math.round(azimuth)}
+                            aria-label="Gira la escena"
+                        >
+                            <span
+                                className="cf-camera-turntable__ring"
+                                aria-hidden="true"
+                                style={{
+                                    transform: `rotate(${azimuth}deg)`,
+                                    transition: dragging ? "none" : "transform 0.35s ease",
+                                }}
+                            />
+                            {imageUrl ? (
+                                <img className="cf-camera-turntable__photo" src={absUrl(imageUrl)} alt="" />
+                            ) : null}
                             <span className="cf-camera-turntable__hub" aria-hidden="true" />
                             {presets.map((p, i) => {
                                 const deg = presetDegree(i, presets.length);
                                 return (
-                                    <button
+                                    <span
                                         key={p.id}
-                                        type="button"
-                                        className="cf-camera-turntable__dot"
-                                        data-active={presetId === p.id || undefined}
-                                        style={{ transform: `translate(-50%, -50%) rotate(${deg}deg) translateY(-46%)` }}
-                                        title={p.label}
-                                        onClick={() => setPresetId(p.id)}
-                                    />
+                                        className="cf-camera-turntable__arm"
+                                        style={{ transform: `rotate(${deg}deg)` }}
+                                    >
+                                        <button
+                                            type="button"
+                                            className="cf-camera-turntable__dot"
+                                            data-active={presetId === p.id || undefined}
+                                            title={p.label}
+                                            onPointerDown={(ev) => ev.stopPropagation()}
+                                            onClick={(ev) => {
+                                                ev.stopPropagation();
+                                                selectPreset(p.id);
+                                            }}
+                                        />
+                                    </span>
                                 );
                             })}
                         </div>
                         <div className="cf-camera-turntable__caption">
-                            {presets.length} ángulos · 1 sujeto
+                            {presets.find((p) => p.id === presetId)?.label || "Ángulo"} · {Math.round(azimuth)}°
                         </div>
                     </div>
 
@@ -405,24 +531,32 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
                             ))}
                         </div>
                         <div className="cf-camera-eyebrow" style={{ margin: "0.75rem 0 0.5rem" }}>Ángulo</div>
-                        <select className="cf-camera-select" value={presetId} onChange={(e) => setPresetId(e.target.value)}>
+                        <div className="cf-camera-chip-row">
                             {presets.map((p) => (
-                                <option key={p.id} value={p.id}>{p.label}</option>
+                                <button
+                                    key={p.id}
+                                    type="button"
+                                    className="cf-camera-chip"
+                                    data-active={presetId === p.id || undefined}
+                                    onClick={() => setPresetId(p.id)}
+                                >
+                                    {p.label}
+                                </button>
                             ))}
-                        </select>
+                        </div>
                     </div>
 
                     <div className="cf-camera-angles-grid">
                         {presets.map((p, i) => {
                             const thumb = thumbForPreset(p.id);
-                            const hasResult = results.some((j) => j.preset_id === p.id && j.status === "completed");
+                            const hasResult = results.some((j) => j.preset_id === p.id && j.status === "completed" && !isMockResult(j));
                             return (
                                 <button
                                     key={p.id}
                                     type="button"
                                     className="cf-camera-angle-card"
                                     data-active={presetId === p.id || undefined}
-                                    onClick={() => setPresetId(p.id)}
+                                    onClick={() => selectPreset(p.id)}
                                 >
                                     <div className="cf-camera-angle-card__img">
                                         {thumb ? (
@@ -480,7 +614,7 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
                         </div>
                     )}
 
-                    {results.length > 0 && (
+                    {results.some((j) => !isMockResult(j)) && (
                         <div style={{ marginTop: "1rem" }}>
                             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "0.75rem" }}>
                                 <span className="cf-camera-eyebrow" style={{ letterSpacing: "0.12em" }}>Resultados recientes</span>
@@ -489,7 +623,7 @@ export default function CameraAnglePanel({ onError, engineStatus }) {
                                 </button>
                             </div>
                             <div className="cf-camera-angles-grid">
-                                {results.map((j) => (
+                                {results.filter((j) => !isMockResult(j)).map((j) => (
                                     <div key={j.id} className="cf-camera-angle-card" style={{ cursor: "default" }}>
                                         <div className="cf-camera-angle-card__img">
                                             {(j.result_urls || []).slice(0, 1).map((u) => (

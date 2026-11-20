@@ -11,7 +11,9 @@ PRIVADO_LOCAL_NEG_ANATOMY = (
     "extra fingers, missing fingers, fused fingers, malformed hands, melted face, "
     "distorted mouth, duplicate teeth, multiple mouths, disembodied limbs, "
     "floating objects, anatomical nonsense, warped anatomy, deformed body, "
-    "extra limbs, plastic doll skin, uncanny valley, bad proportions"
+    "extra limbs, plastic doll skin, uncanny valley, bad proportions, "
+    "penis from mouth, penis growing from face, penis from shoulder, penis from arm, "
+    "penis from neck, penis from chest, extra penis on face"
 )
 
 ADULT_CKPT_KEYWORDS = ("explicito", "cocksxl", "lustify", "nsfw", "nudeart")
@@ -24,7 +26,7 @@ SAFE_FALLBACK_CKPT_KEYWORDS = (
     "juggernaut_v9",
     "juggernaut",
 )
-SDXL_BLOCKLIST = ("v1-5", "sd15", "pony", "wan", "flux", "animagine", "anime")
+SDXL_BLOCKLIST = ("v1-5", "sd15", "pony", "wan", "flux", "animagine", "anime", "naturalsin")
 
 
 def _is_sdxl_checkpoint(name: str) -> bool:
@@ -120,11 +122,6 @@ def resolve_privado_local_models(
             f"LOCAL · {checkpoint.replace('.safetensors', '') if checkpoint else 'SDXL fallback'} "
             "· IP-Adapter PLUS (identidad) · StyleComposition (escena/pose)"
         )
-        if user_lr:
-            warning_parts.append(
-                "LoRA seleccionada: el workflow con referencias aún no inyecta LoRA "
-                "(solo aplica en modo sin refs). Usa Personaje/LoRA o genera sin refs."
-            )
     elif has_subject:
         mode = "privado_local_referencias"
         wf = "flux_image_ref.json"
@@ -132,10 +129,6 @@ def resolve_privado_local_models(
             f"LOCAL · {checkpoint.replace('.safetensors', '') if checkpoint else 'SDXL fallback'} "
             "· IP-Adapter PLUS (identidad)"
         )
-        if user_lr:
-            warning_parts.append(
-                "LoRA seleccionada no se aplica en workflow ref simple — usa Personaje/LoRA."
-            )
     elif has_pose:
         mode = "privado_local_referencias"
         wf = "flux_image_pose.json"

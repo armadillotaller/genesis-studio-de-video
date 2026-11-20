@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, absUrl, formatAxiosDetail } from "../lib/api";
+import { clearFileInput, filesFromInput, photoDropProps } from "../lib/photoDrop";
+import { useResourcePoll } from "../lib/useResourcePoll";
 import { saveLoraPack } from "../lib/genesisLoraPack";
 import {
     BookOpen,
     Brush,
+    Clock,
     FolderOpen,
     GraduationCap,
     Image as ImageIcon,
@@ -21,6 +24,7 @@ import {
     X,
 } from "lucide-react";
 import CharacterDatasetPrepPanel from "./CharacterDatasetPrepPanel";
+import CharacterIdentityWizard from "./CharacterIdentityWizard";
 import EmptyState from "./studio/EmptyState";
 import ExampleStrip from "./studio/ExampleStrip";
 import { CHARACTER_EXAMPLES, MODULE_HERO } from "../lib/moduleExamples";
@@ -62,6 +66,12 @@ export function CharactersWorkshop({
     );
     const [sub, setSub] = useState("ficha");
     const [list, setList] = useState([]);
+    const [libQuery, setLibQuery] = useState("");
+    const visibleList = useMemo(() => {
+        const q = libQuery.trim().toLowerCase();
+        if (!q) return list;
+        return list.filter((c) => `${c.name || ""} ${c.description || ""}`.toLowerCase().includes(q));
+    }, [list, libQuery]);
     const [loadingList, setLoadingList] = useState(true);
     const [selectedId, setSelectedId] = useState(null);
     const [detail, setDetail] = useState(null);
@@ -139,24 +149,26 @@ export function CharactersWorkshop({
             .catch(() => setKohyaStatus(null));
     }, []);
 
-    useEffect(() => {
-        if (main !== "train" || !selectedId || !detail || detail.status !== "entrenando") return;
-        const t = setInterval(async () => {
-            try {
-                const r = await api.get(`/characters/${selectedId}/training-status`);
-                setTrainStatus(r.data);
-                if (!r.data.process_running && r.data.newest_output_safetensors) {
+    useResourcePoll(
+        main === "train" && selectedId && detail?.status === "entrenando"
+            ? `/characters/${selectedId}/training-status`
+            : null,
+        {
+            enabled: main === "train" && Boolean(selectedId) && detail?.status === "entrenando",
+            intervalMs: 3000,
+            isTerminal: (data) => !data.process_running && Boolean(data.newest_output_safetensors),
+            onUpdate: (data) => {
+                setTrainStatus(data);
+                if (!data.process_running && data.newest_output_safetensors) {
                     loadDetail(selectedId);
                 }
-            } catch {
-                /* ignore */
-            }
-        }, 3000);
-        return () => clearInterval(t);
-    }, [main, selectedId, detail?.status, loadDetail]); // eslint-disable-line react-hooks/exhaustive-deps -- poll solo cuando cambia estado de entrenamiento; `detail` entero reiniciaría el interval en cada PATCH
+            },
+        },
+    );
 
-    async function handleCreatePhotos(e) {
-        const files = [...(e.target.files || [])];
+    async function handleCreatePhotos(input) {
+        const files = filesFromInput(input);
+        clearFileInput(input);
         if (!files.length) return;
         setCreateBusy(true);
         try {
@@ -244,8 +256,9 @@ export function CharactersWorkshop({
         }
     }
 
-    async function uploadToCharacter(e) {
-        const files = [...(e.target.files || [])];
+    async function uploadToCharacter(input) {
+        const files = filesFromInput(input);
+        clearFileInput(input);
         if (!selectedId || !files.length) return;
         const fd = new FormData();
         files.forEach((f) => fd.append("files", f));
@@ -261,7 +274,6 @@ export function CharactersWorkshop({
             onError?.(formatAxiosDetail(err));
         } finally {
             setImportBusy(false);
-            e.target.value = "";
         }
     }
 
@@ -305,8 +317,10 @@ export function CharactersWorkshop({
             const r = await api.post(`/characters/${selectedId}/train-lora`, {
                 output_name: outName.replace(/\s+/g, "_") || undefined,
                 max_train_steps: trainSteps,
-                pretrained_model_name_or_path: "runwayml/stable-diffusion-v1-5",
-                network_dim: 16,
+                model_family: "sdxl",
+                network_dim: 32,
+                network_alpha: 16,
+                pretrained_model_name_or_path: "",
                 run_caption_first: true,
                 caption_overwrite: false,
             });
@@ -370,6 +384,59 @@ export function CharactersWorkshop({
 
     const mainNavHighlight = main === "detail" ? "library" : main;
 
+    const wizardActiveStep = useMemo(() => {
+        if (main === "create") return "identity";
+        if (main === "refs" || (main === "detail" && sub === "dataset")) return "refs";
+        if (main === "detail" && sub === "train") return "train";
+        if (main === "train") return "train";
+        return "identity";
+    }, [main, sub]);
+
+    function handleWizardStep(key) {
+        if (key === "identity") {
+            setMain("create");
+            onNavigateView?.("char_create");
+            return;
+        }
+        if (key === "refs") {
+            if (selectedId) {
+                setMain("detail");
+                setSub("dataset");
+            } else {
+                setMain("refs");
+            }
+            return;
+        }
+        if (key === "dataset") {
+            if (selectedId) {
+                setMain("detail");
+                setSub("dataset");
+            } else {
+                setMain("create");
+                onNavigateView?.("char_create");
+            }
+            return;
+        }
+        if (key === "train") {
+            if (selectedId) {
+                setMain("detail");
+                setSub("train");
+            } else {
+                setMain("train");
+                onNavigateView?.("lora_train");
+            }
+        }
+    }
+
+    function openAgeMirrorForCharacter(charId) {
+        try {
+            sessionStorage.setItem("genesis_age_mirror_character_id", charId);
+        } catch {
+            /* ignore */
+        }
+        onNavigateView?.("char_evolution");
+    }
+
     const charStats = useMemo(() => {
         const trained = list.filter((c) => c.status === "lora_listo").length;
         const refs = list.reduce((n, c) => n + (c.image_urls?.length || 0), 0);
@@ -429,6 +496,8 @@ export function CharactersWorkshop({
                 </div>
             </section>
 
+            <CharacterIdentityWizard activeStep={wizardActiveStep} onStep={handleWizardStep} />
+
             <div className="cf-char-stats">
                 <div className="cf-char-stat"><div className="cf-char-stat__n">{charStats.total}</div><div className="cf-char-stat__l">Personajes</div></div>
                 <div className="cf-char-stat"><div className="cf-char-stat__n">{charStats.trained}</div><div className="cf-char-stat__l">Entrenados</div></div>
@@ -441,12 +510,17 @@ export function CharactersWorkshop({
                     <button type="button" className="cf-char-toolbar__accent" onClick={() => { setMain("create"); onNavigateView?.("char_create"); }}>
                         <Plus size={14} /> Nuevo personaje
                     </button>
-                    <button type="button" disabled title="Próximamente" style={{ opacity: 0.4, cursor: "not-allowed" }}><FolderOpen size={14} /> Abrir</button>
-                    <button type="button" disabled title="Próximamente" style={{ opacity: 0.4, cursor: "not-allowed" }}><Upload size={14} /> Importar</button>
-                    <span className="cf-char-toolbar__search-placeholder" title="Buscar — próximamente">
-                        <Search size={13} style={{ color: "hsl(var(--lov-muted))", opacity: 0.5 }} />
-                        <span style={{ fontSize: 11, color: "hsl(var(--lov-muted))", opacity: 0.5 }}>Buscar (próximamente)</span>
-                    </span>
+                    <label className="cf-char-toolbar__search-placeholder" title="Busca por nombre o descripción">
+                        <Search size={13} style={{ color: "hsl(var(--lov-muted))" }} />
+                        <input
+                            type="search"
+                            value={libQuery}
+                            onChange={(e) => setLibQuery(e.target.value)}
+                            placeholder="Buscar personaje"
+                            data-testid="char-search"
+                            style={{ border: 0, background: "transparent", outline: "none", fontSize: 12, minWidth: 140, color: "inherit" }}
+                        />
+                    </label>
                 </div>
             )}
 
@@ -517,7 +591,7 @@ export function CharactersWorkshop({
                                 <span className="cf-char-create-tile__title">Nuevo personaje</span>
                                 <span className="cf-char-create-tile__sub">Sube referencias, etiqueta y entrena un LoRA propio.</span>
                             </button>
-                            {list.map((c) => (
+                            {visibleList.map((c) => (
                                 <button
                                     key={c.id}
                                     type="button"
@@ -587,7 +661,15 @@ export function CharactersWorkshop({
                     </div>
                     <div className="char-panel__field">
                         <div className="label">Fotos (opcional al crear; puedes añadir después en la ficha)</div>
-                        <div className="char-photo-grid mt-2">
+                        <div
+                            className="char-photo-grid mt-2"
+                            title="Arrastra fotos aquí o elige archivos"
+                            {...photoDropProps({
+                                disabled: createBusy,
+                                onFiles: handleCreatePhotos,
+                                onReject: () => onError?.("Suelta fotografías (JPG, PNG o WebP)."),
+                            })}
+                        >
                             {createPhotos.map((p, i) => (
                                 <div key={i} className="char-photo-thumb">
                                     <img src={absUrl(p.url)} alt={p.name} />
@@ -598,7 +680,7 @@ export function CharactersWorkshop({
                             ))}
                             <label className="char-photo-add">
                                 <Upload size={20} style={{ color: "var(--text-muted)" }} />
-                                <span>{createBusy ? "Subiendo…" : "Añadir fotos"}</span>
+                                <span>{createBusy ? "Subiendo…" : "Arrastra o elige"}</span>
                                 <input type="file" accept="image/*" multiple className="hidden" onChange={handleCreatePhotos} />
                             </label>
                         </div>
@@ -698,6 +780,9 @@ export function CharactersWorkshop({
                                         <button type="button" className="btn btn-primary" onClick={() => onUseInImage?.(detail)}>
                                             <ImageIcon size={14} /> Generar con este personaje
                                         </button>
+                                        <button type="button" className="btn btn-primary" onClick={() => openAgeMirrorForCharacter(detail.id)}>
+                                            <Clock size={14} /> Espejo de edad
+                                        </button>
                                         <button type="button" className="btn btn-ghost" onClick={() => { activateLoraPack(); onNavigateView?.("sculptor"); }}>
                                             <Brush size={14} /> Escultor (LoRA)
                                         </button>
@@ -740,10 +825,17 @@ export function CharactersWorkshop({
                                             </button>
                                         </div>
                                     </div>
-                                    <div>
+                                    <div
+                                        title="Arrastra fotos aquí o elige archivos"
+                                        {...photoDropProps({
+                                            disabled: importBusy || !selectedId,
+                                            onFiles: uploadToCharacter,
+                                            onReject: () => onError?.("Suelta fotografías (JPG, PNG o WebP)."),
+                                        })}
+                                    >
                                         <div className="label">Subir imágenes a raw/</div>
                                         <label className="btn btn-ghost mt-1 cursor-pointer">
-                                            <Upload size={14} /> Elegir archivos
+                                            <Upload size={14} /> Elegir o arrastrar
                                             <input type="file" accept="image/*" multiple className="hidden" onChange={uploadToCharacter} />
                                         </label>
                                     </div>
@@ -765,7 +857,10 @@ export function CharactersWorkshop({
                                     {kohyaStatus && (
                                         <div className="text-sm p-3 rounded border" style={{ borderColor: "var(--border)", background: "var(--surface-2)" }}>
                                             <div>
-                                                sd-scripts: {kohyaStatus.sd_scripts_configured ? <strong style={{ color: "var(--ok)" }}>OK</strong> : <strong style={{ color: "var(--err)" }}>Falta GENESIS_SD_SCRIPTS_DIR</strong>}
+                                                Kohya SDXL: {kohyaStatus.sd_scripts_sdxl_configured ? <strong style={{ color: "var(--ok)" }}>OK</strong> : <strong style={{ color: "var(--err)" }}>No encontrado</strong>}
+                                            </div>
+                                            <div>
+                                                Juggernaut: {kohyaStatus.sdxl_checkpoint_found ? <strong style={{ color: "var(--ok)" }}>OK</strong> : <strong style={{ color: "var(--err)" }}>Falta el checkpoint</strong>}
                                             </div>
                                             <div>
                                                 accelerate: {kohyaStatus.accelerate_found ? <strong style={{ color: "var(--ok)" }}>OK</strong> : <strong style={{ color: "var(--err)" }}>No encontrado</strong>}
@@ -783,7 +878,7 @@ export function CharactersWorkshop({
                                     <button
                                         type="button"
                                         className="btn btn-primary"
-                                        disabled={trainBusy || !kohyaStatus?.sd_scripts_configured || kohyaStatus?.accelerate_found === false}
+                                        disabled={trainBusy || !kohyaStatus?.sd_scripts_sdxl_configured || !kohyaStatus?.sdxl_checkpoint_found || kohyaStatus?.accelerate_found === false}
                                         onClick={launchTrain}
                                     >
                                         <Play size={14} /> Lanzar Kohya (esta ficha)

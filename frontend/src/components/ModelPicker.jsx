@@ -69,12 +69,14 @@ export default function ModelPicker({
     icon: IconCmp = Box,
     richMetadata = false,
     loraSplitExplicit = true,
+    emptyText = "",
 }) {
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(false);
     const [query, setQuery] = useState("");
     const [open, setOpen] = useState(false);
     const [available, setAvailable] = useState(false);
+    const [reachable, setReachable] = useState(false);
     const [loraMeta, setLoraMeta] = useState({});
     const [openCats, setOpenCats] = useState({});
     const [showMarketplace, setShowMarketplace] = useState(false);
@@ -87,7 +89,8 @@ export default function ModelPicker({
             const list = r.data[kind] || [];
             setItems(list);
             setAvailable(list.length > 0);
-        }).catch(() => setAvailable(false))
+            setReachable(!r.data.note && !r.data.error);
+        }).catch(() => { setAvailable(false); setReachable(false); })
         .finally(() => alive && setLoading(false));
         return () => { alive = false; };
     }, [kind]);
@@ -242,7 +245,7 @@ export default function ModelPicker({
     if (!available && !loading) {
         return (
             <div className="text-xs p-3 rounded-lg" style={{ background: "var(--surface-2)", color: "var(--text-muted)" }} data-testid={`${testid}-unavailable`}>
-                Conecta ComfyUI Local para ver {label.toLowerCase()}.
+                {reachable && emptyText ? emptyText : `Conecta ComfyUI Local para ver ${label.toLowerCase()}.`}
             </div>
         );
     }
@@ -322,7 +325,7 @@ export default function ModelPicker({
                                 <Search size={11} className="absolute left-2 top-1/2 -translate-y-1/2" style={{ color: "var(--text-muted)" }} />
                                 <input
                                     className="input pl-7 text-xs w-full"
-                                    placeholder={`Buscar en ${totalCount} LoRAs…`}
+                                    placeholder={`Buscar en ${totalCount} ${kind === "diffusion_models" ? "modelos" : "LoRAs"}…`}
                                     value={query}
                                     onChange={(e) => setQuery(e.target.value)}
                                     autoFocus
@@ -334,7 +337,7 @@ export default function ModelPicker({
                                 title="Explorar y descargar LoRAs de CivitAI / HuggingFace"
                                 onClick={(e) => { e.stopPropagation(); setShowMarketplace(true); }}
                                 className="shrink-0 flex items-center gap-1 px-2 py-1.5 rounded text-[11px] font-medium transition-opacity hover:opacity-90"
-                                style={{ background: "var(--local)", color: "#fff", whiteSpace: "nowrap" }}
+                                style={{ background: "var(--local-fill)", color: "#fff", whiteSpace: "nowrap" }}
                             >
                                 <ShoppingBag size={11} />
                                 Descargar más
@@ -343,6 +346,8 @@ export default function ModelPicker({
 
                         {totalCount === 0 ? (
                             <div className="p-3 text-xs" style={{ color: "var(--text-muted)" }}>Sin resultados</div>
+                        ) : !splitExplicit ? (
+                            <div>{(grouped._all || []).map((fn) => renderLoraOption(fn))}</div>
                         ) : (
                             <div>
                                 {sortedCats.map((cat) => {

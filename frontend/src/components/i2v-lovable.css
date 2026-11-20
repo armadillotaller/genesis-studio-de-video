@@ -296,18 +296,27 @@
     margin-bottom: 0.5rem;
 }
 
+.cf-i2v-prompt-hint {
+    margin: 0 0 0.45rem;
+    font-size: 12px;
+    line-height: 1.4;
+    color: hsl(var(--lov-muted));
+}
+
 .cf-i2v-textarea {
     width: 100%;
-    min-height: 110px;
+    min-height: 120px;
     resize: vertical;
-    background: hsl(var(--lov-bg) / 0.4);
-    border: 1px solid hsl(var(--lov-border) / 0.45);
+    display: block;
+    background: hsl(var(--lov-bg));
+    border: 1.5px solid hsl(var(--lov-accent) / 0.55);
     border-radius: 12px;
     padding: 0.85rem 1rem;
     font-size: 0.9375rem;
     line-height: 1.55;
     color: var(--cf-text);
     font-family: inherit;
+    box-shadow: inset 0 0 0 1px hsl(var(--lov-accent) / 0.08);
 }
 
 .cf-i2v-textarea:focus {
@@ -455,7 +464,75 @@
     border-radius: 14px;
     border: 1px solid hsl(var(--lov-border) / 0.45);
     background: hsl(var(--lov-panel) / 0.6);
-    overflow: hidden;
+    overflow: visible;
+    position: relative;
+    z-index: 3;
+}
+
+.cf-i2v-chain {
+    margin: 0.85rem 0 1rem;
+    padding: 0.85rem 0.9rem;
+    border-radius: 12px;
+    border: 1px solid hsl(var(--lov-accent) / 0.35);
+    background: hsl(var(--lov-accent) / 0.06);
+}
+
+.cf-i2v-chain__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.6rem;
+}
+
+.cf-i2v-chain__total {
+    font-family: ui-monospace, monospace;
+    font-size: 11px;
+    font-weight: 600;
+    color: hsl(var(--lov-text));
+}
+
+.cf-i2v-chain__toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+    font-size: 12px;
+    color: hsl(var(--lov-text));
+    cursor: pointer;
+}
+
+.cf-i2v-chain__clips {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+}
+
+.cf-i2v-chain__clip {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 11px;
+    font-weight: 600;
+    color: hsl(var(--lov-muted));
+}
+
+.cf-i2v-chain__clip .cf-i2v-textarea {
+    min-height: 56px;
+}
+
+.cf-i2v-thumb-clip {
+    position: absolute;
+    left: 3px;
+    bottom: 3px;
+    padding: 1px 5px;
+    border-radius: 6px;
+    font-size: 9px;
+    font-weight: 700;
+    background: hsl(var(--lov-panel) / 0.9);
+    color: hsl(var(--lov-text));
+    pointer-events: none;
 }
 
 .cf-i2v-lov .gs-adv__toggle {

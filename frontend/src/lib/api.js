@@ -1,4 +1,5 @@
 import axios from "axios";
+import { formatApiDetailObject } from "./apiErrors";
 
 const BACKEND_URL =
     process.env.REACT_APP_BACKEND_URL || "http://127.0.0.1:8000";
@@ -63,14 +64,9 @@ export function loraPreviewUrl(rootIndex, rel) {
 /** Mensaje legible para errores FastAPI / Axios (subidas, generación, etc.) */
 export function formatAxiosDetail(e) {
     const d = e?.response?.data?.detail;
-    if (Array.isArray(d)) {
-        return d.map((x) => (typeof x === "string" ? x : x.msg || JSON.stringify(x))).join(" · ");
-    }
-    if (typeof d === "string") return d;
-    if (d && typeof d === "object") {
-        if (typeof d.message === "string" && d.message.trim()) return d.message;
-        if (typeof d.code === "string" && d.code.trim()) return d.code;
-        return JSON.stringify(d);
+    if (d !== undefined && d !== null) {
+        const text = formatApiDetailObject(d);
+        if (text) return text;
     }
     return e?.message || "Error de red o API no disponible.";
 }

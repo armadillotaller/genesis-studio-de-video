@@ -3,10 +3,14 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import io
 import logging
 import os
+import random
 import shutil
+import time
 import uuid
+import zipfile
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -47,6 +51,8 @@ from continuity_metadata import (
 )
 import trainer_engine
 import flux_anatomy_lora_bootstrap
+import age_mirror_lora_bootstrap
+import comfyui_maintenance as cum
 import narrative_ollama
 import narrative_prompt_engine
 import assistant_context as ac
@@ -54,6 +60,20 @@ import visual_director as vd
 import edit_history as edit_hist
 import ollama_bridge
 from providers import estimate_cost_placeholder, list_registry, test_connection_placeholder
+import job_reconcile as jr
+from schemas.evolution import (
+    AgeMirrorSubjectPreviewRequest,
+    CharacterEvolutionBatchRequest,
+    CharacterEvolutionRequest,
+    CharacterEvolutionVideoRequest,
+)
+from routes.jobs import register_jobs_routes
+from routes.upload import register_upload_routes
+from routes.ollama import register_ollama_routes
+from routes.assistant import register_assistant_routes
+from routes.age_mirror import AgeMirrorDeps, register_age_mirror_routes, resume_interrupted_age_mirror_batches
+from routes.queue import register_queue_routes
+from routes.visual_profiles import register_visual_profile_routes
 
 STATIC_DIR = ROOT_DIR / "static"
 UPLOAD_DIR = STATIC_DIR / "uploads"
@@ -122,12 +142,15 @@ class GenerateI2VRequest(ContinuityMetadataFields):
     image_url: str  # path/URL from /api/upload
     image_urls: list[str] = Field(default_factory=list)
     prompt: str = ""
+    segment_prompts: list[str] = Field(default_factory=list)
     auto_prompt: bool = False
     resolution: int = 512
     seconds_per_scene: int = 3
-    scene_count: int = 1
+    scene_count: int = Field(1, ge=1, le=10)
     aspect_ratio: str = "auto"
     model: str = "OmniVideo"
+    scene_intent: Literal["move", "add"] = "move"
+    video_engine: Literal["wan5b", "wan14b"] = "wan5b"
     lora_name: Optional[str] = None
     lora_strength: float = 1.0
     age_lora_name: Optional[str] = None
@@ -162,6 +185,20 @@ class GenerateExtendRequest(ContinuityMetadataFields):
     age_lora_strength: float = 0.0
     unet_high: Optional[str] = None
     unet_low: Optional[str] = None
+
+
+class GenerateMotionRequest(BaseModel):
+    """Control de movimiento: la foto se mueve como el vídeo de referencia (Wan Fun Control 5B)."""
+
+    image_url: str
+    video_url: str
+    prompt: str = ""
+    control_type: Literal["pose", "canny"] = "pose"
+    resolution: int = Field(512, ge=256, le=720)
+    seconds_per_scene: int = Field(3, ge=1, le=5)
+    aspect_ratio: str = "auto"
+    lora_name: Optional[str] = None
+    lora_strength: float = 1.0
 
 
 class GenerateFluxImageRequest(BaseModel):
@@ -219,9 +256,14 @@ class GeneratePhotoRequest(ContinuityMetadataFields):
     hf_model: str = ""
     composition_hint: str = ""  # libre | portrait | medium_shot | full_body | product | landscape
     visual_profile: str = "auto"  # auto | realista | rapido | retrato | referencias | personaje_lora | privado_local
+    image_engine: str = ""  # "" | sdxl | z_image_turbo (menú Nude)
+    zimage_unet: str = ""  # modelo Z-Image distinto del Turbo, p. ej. la versión NSFW en .gguf
+    allow_auto_privado_routing: bool = False  # True = promover a privado_local por keywords (legacy)
     subject_ref_index: int = Field(0, ge=0, le=23)
     pose_ref_index: int = Field(0, ge=0, le=23)
     style_ref_index: int = Field(0, ge=0, le=23)
+    guided_intent: str = ""  # illustration_continue = láminas + frase, lienzo nuevo
+    series_id: str = ""
 
 
 class PrepareDatasetBody(BaseModel):
@@ -318,20 +360,31 @@ class IdentityBodyEditRequest(BaseModel):
     checkpoint: str = ""
 
 
-class CharacterEvolutionRequest(BaseModel):
-    """Evolución de personaje adulto: img2img local SDXL. LOCAL ONLY."""
+class KleinEditRequest(BaseModel):
+    """Tu foto + texto → foto editada (Klein local, o Hugging Face si remote_hf)."""
     image_url: str
-    reference_image_url: str = ""
-    evolution_stage: str = "mature"
-    intensity: int = Field(50, ge=0, le=100)
-    preserve_identity: bool = True
-    preserve_pose: bool = True
-    preserve_clothing: bool = True
-    prompt: str = ""
-    negative_prompt: str = ""
-    lora_name: str = ""
-    lora_strength: float | None = Field(None, ge=-3.0, le=3.0)
-    checkpoint: str = ""
+    identity_urls: list[str] = Field(default_factory=list)
+    guide_url: str = ""
+    partner_urls: list[str] = Field(default_factory=list)
+    anatomy_url: str = ""
+    prompt: str = Field("", max_length=4000)
+    act: str = Field("libre", max_length=40)
+    pairing: str = Field("", max_length=20)
+    partner: str = Field("auto", max_length=20)
+    pene_size: str = Field("grande", pattern="^(normal|grande)$")
+    nipple_size: str = Field("enormes", pattern="^(grandes|enormes|gigantes)$")
+    nipple_points: list[list[float]] = Field(default_factory=list)
+    role: str = Field("receive", pattern="^(give|receive)$")
+    quality: str = Field("calidad", pattern="^(rapida|calidad)$")
+    remote_hf: bool = False
+
+
+class KleinEditSeriesRequest(KleinEditRequest):
+    """Sesión de 2–30 fotos con la misma cara, a partir de 1–2 originales."""
+    title: str = "Sesión"
+    output_count: int = Field(8, ge=2, le=30)
+    prompt_mode: Literal["shared", "per_frame"] = "shared"
+    frames: list[str] = Field(default_factory=list)
 
 
 class IdentityEditRequest(BaseModel):
@@ -366,6 +419,7 @@ class KohyaLaunchBody(BaseModel):
     mixed_precision: str = Field("fp16", pattern="^(fp16|bf16)$")
     run_caption_first: bool = True
     caption_overwrite: bool = False
+    learning_rate: float = Field(1e-4, ge=1e-5, le=1e-3)
 
 
 class SculptorBindingsBody(BaseModel):
@@ -707,16 +761,40 @@ async def _create_job(job_type: str, prompt: str, params: dict) -> dict:
 
 
 async def _update_job(job_id: str, **fields) -> None:
+    import comfyui_worker as cw
+
+    if cw.is_cancelled(job_id) and fields.get("status") != "cancelled":
+        return
     fields["updated_at"] = now_iso()
     await db.jobs.update_one({"id": job_id}, {"$set": fields})
 
 
-def _publish_video_url_for_job(job_id: str, raw: str) -> str:
+async def _fail_job(job_id: str, message: str, **fields) -> None:
+    msg = (message or "").strip() or "Generación fallida (el motor no devolvió detalle)."
+    await _update_job(
+        job_id,
+        status="failed",
+        stage="error",
+        message=msg,
+        error=msg,
+        progress=int(fields.pop("progress", 100)),
+        **fields,
+    )
+
+
+async def _reconcile_stale_job(doc: dict) -> dict:
+    async def _find(jid: str) -> dict | None:
+        return await db.jobs.find_one({"id": jid}, {"_id": 0})
+
+    return await jr.reconcile_stale_job(doc, fail_job=_fail_job, find_job=_find)
+
+
+async def _publish_video_url_for_job(job_id: str, raw: str) -> str:
     """Publica salida de generación (vídeo o imagen) en /static para el navegador."""
-    return _publish_generation_asset(job_id, raw)
+    return await _publish_generation_asset(job_id, raw)
 
 
-def _publish_generation_asset(job_id: str, raw: str) -> str:
+async def _publish_generation_asset(job_id: str, raw: str) -> str:
     """Copia o descarga a /static/uploads o /static/videos; nunca rutas C:\\ ni view ComfyUI crudo."""
     raw = (raw or "").strip()
     if not raw:
@@ -733,8 +811,8 @@ def _publish_generation_asset(job_id: str, raw: str) -> str:
             return raw
         import httpx
 
-        with httpx.Client(timeout=120.0, follow_redirects=True) as cli:
-            r = cli.get(raw)
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as cli:
+            r = await cli.get(raw)
             r.raise_for_status()
             ct = (r.headers.get("content-type") or "").lower()
             data = r.content
@@ -776,7 +854,60 @@ def _publish_generation_asset(job_id: str, raw: str) -> str:
     return f"/static/videos/{dest.name}"
 
 
+async def _dispatch_generation(
+    job_id: str,
+    job_type: str,
+    params: dict,
+    background: BackgroundTasks | None = None,
+) -> None:
+    """Encola en worker ComfyUI o usa BackgroundTasks si el worker está desactivado."""
+    import comfyui_worker as cw
+
+    if cw.worker_enabled():
+        if not cw.is_started():
+            cw.start(_run_generation)
+        await cw.enqueue(job_id, job_type, params)
+    elif background is not None:
+        background.add_task(_run_generation, job_id, job_type, params)
+    else:
+        asyncio.create_task(_run_generation(job_id, job_type, params))
+
+
+def _halt_series(s_meta: dict, from_index: int) -> None:
+    """Para la sesión: lo ya hecho se queda, el resto no se lanza."""
+    from series_batch_engine import save_series
+
+    frames = s_meta.setdefault("frame_results", {})
+    total = int(s_meta.get("output_count") or 0)
+    for i in range(max(0, from_index), total):
+        row = dict(frames.get(str(i)) or {})
+        if row.get("status") in {"done", "completed"}:
+            continue
+        row["status"] = "cancelled"
+        row["image_url"] = None
+        row["error"] = ""
+        frames[str(i)] = row
+    s_meta["status"] = "cancelled"
+    save_series(s_meta)
+
+
+async def _wait_job_terminal(job_id: str, timeout_s: float = 2400.0) -> dict | None:
+    """Una foto de la sesión: espera a que termine antes de lanzar la siguiente."""
+    terminal = {"done", "completed", "error", "failed", "cancelled"}
+    deadline = time.monotonic() + timeout_s
+    last = None
+    while time.monotonic() < deadline:
+        last = await db.jobs.find_one({"id": job_id})
+        if last and last.get("status") in terminal:
+            return last
+        await asyncio.sleep(1.5)
+    return last
+
+
 async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
+    params["_job_id"] = job_id
+    comfy_base = (engines.config.comfyui_url or "http://127.0.0.1:8188").strip().rstrip("/")
+
     async def progress_cb(stage: str, message: str, progress: int):
         await _update_job(job_id, status="running", stage=stage, message=message, progress=progress)
 
@@ -798,6 +929,9 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             # no el usuario (independiente del ENGINE_MODE global).
             # Privado local / refs / adulto: NUNCA cloud ni fallback HF
             _photo_meta = params.get("_photo_meta") or {}
+            if (engines.config.mode or "").strip() == "local_comfyui":
+                params["_force_comfyui"] = True
+                params["_local_only"] = True
             _must_stay_local = (
                 params.get("_local_only")
                 or (params.get("visual_profile") or "").strip().lower() == "privado_local"
@@ -805,18 +939,13 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                 or _photo_meta.get("local_refs_mode")
                 or _has_visual_refs_in_params(params)
             )
-            if _must_stay_local:
+            if _must_stay_local or params.get("_force_comfyui"):
                 if not await _comfyui_is_reachable():
                     raise RuntimeError(
-                        "Privado local requiere ComfyUI activo. Abre Génesis desde Abrir-Génesis.bat "
+                        "ComfyUI local no responde. Abre Génesis desde Abrir-Génesis.bat "
                         "y espera «ComfyUI OK» en el launcher (ventana ComfyUI · Génesis)."
                     )
                 params["_force_comfyui"] = True
-                result = await engines.generate(job_type, params, progress_cb)
-                await _finalize_flux_comfy_job(job_id, params, result)
-                return
-
-            if engines.config.mode == "local_comfyui" or params.get("_force_comfyui"):
                 result = await engines.generate(job_type, params, progress_cb)
                 await _finalize_flux_comfy_job(job_id, params, result)
                 return
@@ -894,12 +1023,12 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
         raw_video = (result.get("video_url") or "").strip()
         raw_image = (result.get("image_url") or "").strip()
         pub_video = ""
-        if raw_video and job_type in {"i2v", "t2v", "extend", "sculptor"}:
+        if raw_video and job_type in {"i2v", "t2v", "extend", "motion", "sculptor"}:
             try:
                 if engines.config.mode == "mock" and raw_video.startswith(("http://", "https://")):
                     pub_video = raw_video
                 else:
-                    pub_video = _publish_video_url_for_job(job_id, raw_video)
+                    pub_video = await _publish_video_url_for_job(job_id, raw_video)
             except Exception as e:
                 logger.exception("publish video asset job=%s", job_id)
                 await _update_job(
@@ -916,7 +1045,7 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             img_src = raw_image or (raw_video if job_type == "upscale" else "")
             if img_src:
                 try:
-                    pub_image = _publish_generation_asset(job_id, img_src)
+                    pub_image = await _publish_generation_asset(job_id, img_src)
                 except Exception as e:
                     logger.warning("publish image asset job=%s: %s", job_id, e)
                     pub_image = img_src if img_src.startswith("/static/") else ""
@@ -938,9 +1067,10 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             if meta.get("extend_method"):
                 merged_params["extend_method"] = meta["extend_method"]
             done["params"] = merged_params
-        if job_type in {"sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "character_evolution"} and not (done.get("image_url") or done.get("video_url") or "").strip():
+        if job_type in {"sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "character_evolution", "klein_edit"} and not (done.get("image_url") or done.get("video_url") or "").strip():
             label = (
-                "Cambio de rostro ReActor" if job_type == "identity_face_reactor"
+                "Tu foto + texto (Klein)" if job_type == "klein_edit"
+                else "Cambio de rostro ReActor" if job_type == "identity_face_reactor"
                 else "Cambio de rostro automático" if job_type == "identity_face_auto"
                 else "Edición corporal" if job_type == "identity_body_edit"
                 else "Evolución de personaje" if job_type == "character_evolution"
@@ -956,7 +1086,7 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                 progress=100,
             )
             return
-        if job_type in {"i2v", "t2v", "extend"} and not (done.get("video_url") or "").strip():
+        if job_type in {"i2v", "t2v", "extend", "motion"} and not (done.get("video_url") or "").strip():
             if job_type == "i2v":
                 print("[I2V] result empty_video_url job=", job_id, flush=True)
             await _update_job(
@@ -1007,37 +1137,80 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                 visible_score = ifa.compute_visible_change_score(base_path, out_path_obj)
                 too_similar, sim_reason = _identity_edit_images_too_similar(base_path, out_path_obj)
                 output_black = ifa.is_output_mostly_black(out_path_obj)
+                import identity_face_reactor as ifr
+
+                reactor_nsfw_block = (
+                    job_type == "identity_face_reactor"
+                    and ifr.is_reactor_nsfw_block_output(out_path_obj)
+                )
                 fail = output_black or too_similar or visible_score < ifa.MIN_VISIBLE_CHANGE_SCORE
                 if fail:
                     if output_black:
-                        err_code = "face_swap_black_output"
-                        hint = (
-                            "ReActor devolvió una imagen negra. "
-                            "Comprueba que la base tenga una cara frontal clara y que ReActor detecte el rostro."
-                        )
+                        err_code = "generation_black_output"
+                        if reactor_nsfw_block:
+                            err_code = "reactor_nsfw_blocked"
+                            hint = (
+                                "ReActor bloqueó la imagen con su filtro NSFW interno "
+                                "(salida 512×512 negra). Ejecuta scripts/Patch-ReActor-DisableNSFW.ps1 "
+                                "y reinicia ComfyUI (Abrir-Génesis.bat)."
+                            )
+                        elif job_type == "identity_face_reactor":
+                            hint = (
+                                "ReActor devolvió una imagen negra. "
+                                "Comprueba que la base tenga una cara frontal clara, que la referencia tenga rostro "
+                                "y que ReActor detecte ambas caras (prueba detección automática o selección manual)."
+                            )
+                        elif job_type == "character_evolution":
+                            hint = (
+                                "ComfyUI devolvió una imagen negra en espejo de edad. "
+                                "Revisa VRAM/GPU, la consola de ComfyUI y que la foto base sea válida (JPG/PNG, rostro visible)."
+                            )
+                        else:
+                            hint = (
+                                "El motor devolvió una imagen negra. "
+                                "Revisa ComfyUI, la imagen base y que el workflow haya terminado sin error."
+                            )
+                        fail_message = f"Salida inválida: imagen negra. {hint}"
                     elif job_type == "identity_face_reactor":
                         err_code = "face_swap_no_visible_change"
                         hint = "Sube una referencia de rostro más distinta o revisa los índices de cara."
+                        fail_message = (
+                            f"El cambio de rostro no produjo diferencia visible suficiente "
+                            f"(score={visible_score}, {sim_reason or 'low_change'}). {hint}"
+                        )
                     elif job_type == "identity_face_auto":
                         err_code = "identity_face_auto_no_visible_change"
                         hint = "Sube referencia más distinta o sube intensidad/denoise."
+                        fail_message = (
+                            f"El cambio de rostro no produjo diferencia visible suficiente "
+                            f"(score={visible_score}, {sim_reason or 'low_change'}). {hint}"
+                        )
                     elif job_type == "identity_body_zone_replace":
                         err_code = "body_zone_no_visible_change"
                         hint = "Prueba otra parte, selección manual o imagen fuente más distinta."
+                        fail_message = (
+                            f"El cambio no produjo diferencia visible suficiente "
+                            f"(score={visible_score}, {sim_reason or 'low_change'}). {hint}"
+                        )
                     elif job_type == "identity_body_edit":
                         err_code = "identity_body_edit_no_visible_change"
                         hint = "Pinta una zona corporal más amplia o sube referencia corporal distinta."
+                        fail_message = (
+                            f"El cambio no produjo diferencia visible suficiente "
+                            f"(score={visible_score}, {sim_reason or 'low_change'}). {hint}"
+                        )
                     else:
                         err_code = "identity_edit_no_visible_change"
                         hint = "Sube referencia más distinta o sube intensidad/denoise."
+                        fail_message = (
+                            f"El cambio no produjo diferencia visible suficiente "
+                            f"(score={visible_score}, {sim_reason or 'low_change'}). {hint}"
+                        )
                     await _update_job(
                         job_id,
                         status="failed",
                         stage="error",
-                        message=(
-                            "El cambio de rostro no produjo diferencia visible suficiente "
-                            f"(score={visible_score}, {sim_reason or 'low_change'}). {hint}"
-                        ),
+                        message=fail_message,
                         error=err_code,
                         progress=100,
                         image_url=done.get("image_url"),
@@ -1055,15 +1228,26 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                     merged_params["visible_change_score"] = visible_score
                     done["params"] = merged_params
         await _update_job(job_id, **done)
+    except asyncio.CancelledError:
+        raise
     except Exception as e:
         logger.exception("Job %s failed", job_id)
+        err_msg = cum.format_exception_message(e)
         if job_type == "i2v":
-            print("[I2V] result exception job=", job_id, "err=", str(e)[:300], flush=True)
+            print("[I2V] result exception job=", job_id, "err=", err_msg[:300], flush=True)
         if job_type == "sculptor":
-            print("[SCULPTOR] result exception", job_id, str(e)[:400], flush=True)
+            print("[SCULPTOR] result exception", job_id, err_msg[:400], flush=True)
         if job_type in {"identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution"}:
-            print(f"[{job_type.upper()}] result exception", job_id, str(e)[:400], flush=True)
-        await _update_job(job_id, status="failed", stage="error", message=str(e), error=str(e))
+            print(f"[{job_type.upper()}] result exception", job_id, err_msg[:400], flush=True)
+        fail_params = params
+        if params.get("_comfy_prompt_id"):
+            fail_params = {**params, "engine_meta": {"prompt_id": params["_comfy_prompt_id"]}}
+        await _fail_job(job_id, err_msg, params=fail_params)
+    finally:
+        try:
+            await cum.release_vram_for_job(job_type, comfy_base, wait_sec=5.0)
+        except Exception as vram_exc:
+            logger.warning("release_vram_for_job(%s) falló: %s", job_type, vram_exc)
 
 
 # ---------------------------------------------------------------------------
@@ -1105,6 +1289,40 @@ async def update_engine_config(payload: EngineConfigUpdate):
     return engines.config.to_dict()
 
 
+@api.post("/engine/comfyui/start")
+async def engine_comfyui_start(restart: bool = False, wait_sec: int = 120):
+    """Arranca o reinicia ComfyUI local (Windows) y espera a que responda en :8188."""
+    wait_sec = max(30, min(int(wait_sec or 120), 300))
+    result = await cum.start_or_restart(
+        engines.config.comfyui_url,
+        restart=restart,
+        max_wait_sec=wait_sec,
+    )
+    comfy_ok = await _comfyui_is_reachable()
+    if not result.get("ok"):
+        raise HTTPException(
+            422,
+            detail={
+                "code": "comfyui_start_failed",
+                "message": result.get("message") or "ComfyUI no arrancó.",
+                "comfyui_url": result.get("comfyui_url") or _comfyui_base_url(),
+                "reachable": comfy_ok,
+            },
+        )
+    return {
+        **result,
+        "reachable": comfy_ok,
+        "comfyui_reachable": comfy_ok,
+    }
+
+
+@api.get("/model-updates")
+async def model_updates():
+    import model_updates as mu
+
+    return mu.list_model_updates()
+
+
 @api.get("/engine/status")
 async def engine_status():
     # Also reload from DB in case another worker updated it
@@ -1119,15 +1337,29 @@ async def engine_status():
         checkpoints, loras = await _fetch_comfyui_model_names()
     mode = (status.get("mode") or engines.config.mode or "mock").strip()
     cloud_available = mode == "hf_space" and bool(status.get("connected"))
+    import comfyui_queue as cq
+    import comfyui_worker as cw
+    import flux_image_service as fis
+
+    hf_tok = bool((engines.config.hf_token or os.environ.get("HF_TOKEN") or "").strip())
     return {
         **status,
         **engines.config.to_dict(),
+        "comfyui_url": _comfyui_base_url(),
         "comfyui_reachable": comfy_ok,
-        "cloud_available": cloud_available,
+        "comfyui_queue": cq.queue_status(),
+        "comfyui_worker": cw.worker_status(),
+        "cloud_available": cloud_available or hf_tok,
         "privado_local_available": comfy_ok,
         "loras_available": comfy_ok and len(loras) > 0,
         "lora_count": len(loras) if comfy_ok else 0,
         "checkpoint_count": len(checkpoints) if comfy_ok else 0,
+        "flux_ready": hf_tok or fis._local_flux_ready(),
+        "flux_model": fis.DEFAULT_HF_MODEL,
+        "flux_fallback": fis.DEFAULT_HF_FALLBACK,
+        "hf_token_present": hf_tok,
+        "flux_local_ready": fis._local_flux_ready(),
+        "flux_local_dir": str(fis._local_flux_dir()),
     }
 
 
@@ -1233,6 +1465,72 @@ async def models_catalog_refresh():
 # ---------------------------------------------------------------------------
 
 
+@api.get("/illustration/catalog")
+async def illustration_catalog():
+    """LoRAs de ilustración histórica SDXL, separadas del menú Nude."""
+    import illustration_catalog as illus
+
+    return await asyncio.to_thread(illus.build_illustration_catalog)
+
+
+@api.post("/illustration/download")
+async def illustration_download():
+    """Descarga el pack de ilustración (lápiz, grabado, medieval) en segundo plano."""
+    import illustration_catalog as illus
+
+    return illus.start_pack_job("illustration", illus.download_illustration_pack)
+
+
+@api.get("/space/catalog")
+async def space_catalog():
+    """LoRAs SDXL de extraterrestres y planetas, aparte de Nude y de la historia."""
+    import space_catalog as space
+
+    return await asyncio.to_thread(space.build_space_catalog)
+
+
+@api.post("/space/download")
+async def space_download():
+    """Descarga el pack de universo en segundo plano."""
+    import illustration_catalog as illus
+    import space_catalog as space
+
+    return illus.start_pack_job("space", space.download_space_pack)
+
+
+@api.get("/future/catalog")
+async def future_catalog():
+    """LoRAs SDXL de ciudad futurista y mechas, aparte de Nude, historia y universo."""
+    import future_catalog as future
+
+    return await asyncio.to_thread(future.build_future_catalog)
+
+
+@api.post("/future/download")
+async def future_download():
+    """Descarga el pack de futuro en segundo plano."""
+    import future_catalog as future
+    import illustration_catalog as illus
+
+    return illus.start_pack_job("future", future.download_future_pack)
+
+
+@api.get("/nude/catalog")
+async def nude_catalog():
+    """Modelos y LoRAs del menú Nude, ya filtrados por familia (SDXL, Z-Image, Wan)."""
+    import nude_catalog as nude_menu
+
+    return await asyncio.to_thread(nude_menu.build_nude_catalog)
+
+
+@api.post("/nude/z-image/install")
+async def nude_z_image_install():
+    """Descarga Z-Image Turbo int8 + codificador FP8 + VAE si faltan."""
+    import nude_catalog as nude_menu
+
+    return await asyncio.to_thread(nude_menu.start_z_image_install)
+
+
 @api.get("/loras/library")
 async def loras_library(enrich_civitai: bool = False):
     """Escanea GENESIS_LORA_SCAN_DIRS y devuelve display_name, trigger, categoría, preview_rel."""
@@ -1246,6 +1544,26 @@ async def loras_library(enrich_civitai: bool = False):
         "Si existe backend/data/loras/library se escanea también (bootstrap LoRA anatomía FLUX). "
         "Opcional: CIVITAI_API_KEY + enrich_civitai=true para enriquecer sin metadatos.",
     }
+
+
+@api.get("/loras/example")
+async def loras_example(filename: str):
+    """Miniatura de lo que hace una LoRA, junto a su archivo."""
+    import nude_catalog
+
+    target = lora_inspector.locate_lora_example(
+        filename,
+        [nude_catalog.comfy_models_dir() / "loras"],
+    )
+    if not target:
+        raise HTTPException(404, "Esta LoRA no tiene foto de ejemplo")
+    media = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+    }.get(target.suffix.lower(), "application/octet-stream")
+    return FileResponse(target, media_type=media)
 
 
 @api.get("/loras/preview")
@@ -1298,6 +1616,34 @@ async def loras_flux_anatomy_bootstrap_status():
 async def loras_flux_anatomy_bootstrap_refresh():
     """Fuerza re-descarga del LoRA de anatomía (informe en cuerpo de respuesta)."""
     r = await asyncio.to_thread(flux_anatomy_lora_bootstrap.ensure_flux_anatomy_lora_downloaded, True)
+    lora_inspector.clear_lora_basename_index()
+    return r
+
+
+@api.get("/loras/age-mirror-bootstrap/status")
+async def loras_age_mirror_bootstrap_status():
+    """Estado del Age Slider LoRA (Espejo de edad / Escultor)."""
+    comfy = age_mirror_lora_bootstrap._comfy_loras_dir()
+    lib = age_mirror_lora_bootstrap.LORA_LIBRARY_DIR
+    found = age_mirror_lora_bootstrap._find_existing_age_lora(comfy, lib)
+    return {
+        "bootstrap_enabled": age_mirror_lora_bootstrap.age_mirror_bootstrap_enabled(),
+        "url": os.environ.get("GENESIS_AGE_MIRROR_LORA_URL")
+        or age_mirror_lora_bootstrap.DEFAULT_AGE_LORA_URL,
+        "comfy_loras_dir": str(comfy),
+        "library_dir": str(lib),
+        "installed": found is not None,
+        "path": str(found) if found else None,
+        "size_bytes": found.stat().st_size if found else None,
+        "basename": found.name if found else None,
+        "canonical_names": list(age_mirror_lora_bootstrap.CANONICAL_FILENAMES),
+    }
+
+
+@api.post("/loras/age-mirror-bootstrap/refresh")
+async def loras_age_mirror_bootstrap_refresh():
+    """Instala o re-enlaza Age Slider LoRA en ComfyUI + biblioteca."""
+    r = await asyncio.to_thread(age_mirror_lora_bootstrap.ensure_age_mirror_lora_installed, True)
     lora_inspector.clear_lora_basename_index()
     return r
 
@@ -1750,7 +2096,7 @@ async def training_kohya_status():
         **check,
         "output_dir": str(out_dir),
         "datasets_dir": str(DATASETS_DIR.resolve()),
-        "hint": "Define GENESIS_SD_SCRIPTS_DIR apuntando al clon de kohya-ss/sd-scripts donde está train_network.py.",
+        "hint": "Entrena un LoRA SDXL (Juggernaut) con fotos tuyas de cara y cuerpo. Kohya está en D:\\kohya\\sd-scripts si no defines GENESIS_SD_SCRIPTS_DIR.",
     }
 
 
@@ -1791,6 +2137,7 @@ async def training_kohya_launch(body: KohyaLaunchBody):
         mixed_precision=body.mixed_precision,
         run_tagging_first=body.run_caption_first,
         caption_overwrite=body.caption_overwrite,
+        learning_rate=f"{body.learning_rate:.8f}".rstrip("0").rstrip("."),
     )
     result = await asyncio.to_thread(run_train)
     if not result.get("ok"):
@@ -1798,20 +2145,78 @@ async def training_kohya_launch(body: KohyaLaunchBody):
     return result
 
 
-@api.post("/upload")
-async def upload(file: UploadFile = File(...)):
-    suffix = Path(file.filename or "").suffix or ".bin"
-    if suffix.lower() not in {
-        ".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".heif",
-        ".mp4", ".mov", ".webm",
-    }:
-        raise HTTPException(400, "Tipo de archivo no soportado")
-    fname = f"{uuid.uuid4().hex}{suffix.lower()}"
-    dest = UPLOAD_DIR / fname
-    with dest.open("wb") as out:
-        shutil.copyfileobj(file.file, out)
-    public_url = f"/static/uploads/{fname}"
-    return {"url": public_url, "filename": fname, "path": str(dest)}
+@api.post("/training/dataset-images")
+async def training_dataset_images(
+    files: list[UploadFile] = File(...),
+    folder: str = Form("yo"),
+):
+    """Guarda las fotos del trainer en su propia carpeta, sin mezclar otros datasets."""
+    import re
+
+    slug = re.sub(r"[^a-z0-9_]+", "_", (folder or "yo").lower()).strip("_")[:40] or "yo"
+    if slug in {"isa", "entrenamiento"}:
+        raise HTTPException(400, "Esa carpeta pertenece a otro dataset. Usa otro nombre.")
+    dest = _datasets_resolve_subpath(f"entrenamiento/{slug}/50_{slug}")
+    dest.mkdir(parents=True, exist_ok=True)
+    image_ext = {".png", ".jpg", ".jpeg", ".webp"}
+    saved = 0
+    skipped = 0
+
+    def _store(raw: bytes, suffix: str) -> None:
+        nonlocal saved, skipped
+        if saved >= 25:
+            skipped += 1
+            return
+        if suffix not in image_ext or not raw or len(raw) > 25 * 1024 * 1024:
+            skipped += 1
+            return
+        (dest / f"{uuid.uuid4().hex[:12]}{suffix}").write_bytes(raw)
+        saved += 1
+
+    for upload in files:
+        suffix = (Path(upload.filename or "").suffix or "").lower()
+        raw = await upload.read()
+        if suffix == ".zip":
+            if not raw or len(raw) > 100 * 1024 * 1024:
+                skipped += 1
+                continue
+            try:
+                archive = zipfile.ZipFile(io.BytesIO(raw))
+            except zipfile.BadZipFile:
+                skipped += 1
+                continue
+            with archive:
+                for info in archive.infolist():
+                    if info.is_dir():
+                        continue
+                    ext = Path(Path(info.filename).name).suffix.lower()
+                    if ext not in image_ext or info.file_size > 25 * 1024 * 1024:
+                        continue
+                    _store(archive.read(info), ext)
+            continue
+        _store(raw, suffix)
+    if saved == 0:
+        raise HTTPException(400, "Sube imágenes PNG, JPEG o WebP, o un ZIP con esas fotos.")
+    return {
+        "folder": f"entrenamiento/{slug}",
+        "saved": saved,
+        "skipped": skipped,
+        "root": str(dest),
+    }
+
+
+@api.post("/training/publish-lora")
+async def training_publish_lora():
+    """Copia o enlaza el último LoRA entrenado a la carpeta loras de ComfyUI."""
+    result = await asyncio.to_thread(trainer_engine.publish_latest_lora_to_comfy)
+    if not result.get("ok"):
+        raise HTTPException(400, result.get("error", "No hay LoRA para instalar"))
+    return result
+
+
+register_upload_routes(api, upload_dir=UPLOAD_DIR)
+register_ollama_routes(api, static_root=STATIC_DIR, chat_body_model=OllamaProxyChatBody)
+register_assistant_routes(api, static_root=STATIC_DIR)
 
 
 @api.get("/process/image-capabilities")
@@ -2080,10 +2485,13 @@ async def character_generation_profile(character_id: str):
     slug = (doc.get("character_slug") or "").strip()
     trigger = (doc.get("trigger_word") or slug.replace("_", " ")).strip()
     lora_fn = (doc.get("lora_library_filename") or "").strip()
+    import character_evolution as cev
+
+    _, comfy_loras = await _fetch_comfyui_model_names()
     if lora_fn and "\\" not in lora_fn and "/" not in lora_fn:
-        lora_comfy = f"characters\\{lora_fn}"
+        lora_comfy = cev.match_comfy_lora_name(f"characters\\{lora_fn}", comfy_loras)
     else:
-        lora_comfy = lora_fn
+        lora_comfy = cev.match_comfy_lora_name(lora_fn, comfy_loras)
     ckpt = trainer_engine.resolve_sdxl_checkpoint_path()
     thumb = ((doc.get("image_urls") or []) + [""])[0]
     return {
@@ -2599,73 +3007,8 @@ async def camera_angle_attach(job_id: str, body: CameraAngleAttachBody):
 
 
 # ---------------------------------------------------------------------------
-# Routes — Ollama (Copiloto / Gemma vía hf.co en Ollama)
-# ---------------------------------------------------------------------------
-
-
-@api.get("/ollama/status")
-async def ollama_status():
-    """Config por defecto y enlace a la tarjeta HF del modelo recomendado."""
-    return {
-        "default_base_url": ollama_bridge.DEFAULT_OLLAMA,
-        "default_model": ollama_bridge.default_chat_model(),
-        "hf_model_card": ollama_bridge.GEMMA_HF_CARD,
-        "ollama_run_hint": f"ollama run {ollama_bridge.DEFAULT_OLLAMA_HF_MODEL}",
-        "note": "Instala el modelo en tu PC con Ollama (descarga desde Hugging Face vía registro hf.co). Génesis solo hace de proxy a localhost.",
-    }
-
-
-@api.get("/ollama/tags")
-async def ollama_tags_route(base_url: Optional[str] = None):
-    try:
-        b = ollama_bridge.normalize_base(base_url or "")
-        ollama_bridge.assert_safe_ollama_base(b)
-        data = await ollama_bridge.fetch_tags(b)
-        return {"base_url": b, **data}
-    except ValueError as e:
-        raise HTTPException(400, str(e)) from e
-    except httpx.HTTPError as e:
-        raise HTTPException(502, f"No se pudo contactar con Ollama: {e}") from e
-
-
-@api.post("/ollama/chat")
-async def ollama_chat_route(body: OllamaProxyChatBody):
-    if not body.messages:
-        raise HTTPException(400, "messages no puede estar vacío")
-    try:
-        b = ollama_bridge.normalize_base(body.base_url or "")
-        ollama_bridge.assert_safe_ollama_base(b)
-    except ValueError as e:
-        raise HTTPException(400, str(e)) from e
-    model = (body.model or "").strip() or ollama_bridge.default_chat_model()
-    msgs = [m.model_dump() for m in body.messages]
-    try:
-        raw = await ollama_bridge.chat_completion(
-            base=b,
-            model=model,
-            messages=msgs,
-            reference_image_urls=list(body.reference_image_urls or []),
-            target_image_urls=list(body.target_image_urls or []),
-            static_root=STATIC_DIR,
-        )
-    except ValueError as e:
-        raise HTTPException(400, str(e)) from e
-    except RuntimeError as e:
-        raise HTTPException(502, str(e)) from e
-    except httpx.HTTPError as e:
-        raise HTTPException(502, f"Error de red con Ollama: {e}") from e
-    except Exception as e:
-        logger.exception("ollama chat")
-        raise HTTPException(502, str(e)) from e
-    return {
-        "message": ollama_bridge.extract_message_text(raw),
-        "model": ollama_bridge.extract_model(raw) or model,
-        "done": bool(raw.get("done")),
-    }
-
-
-# ---------------------------------------------------------------------------
 # Routes — Asistente IA canónico (AssistantTripleMenu → motor real)
+# age-mirror-prompt → routes/assistant.py
 # ---------------------------------------------------------------------------
 
 class AssistantChatRequest(BaseModel):
@@ -2723,38 +3066,26 @@ async def assistant_chat(req: AssistantChatRequest):
 
     system = ac.build_system_prompt(view_label, ctx)
 
-    _ASSISTANT_MODELS = [
-        (os.environ.get("ASSISTANT_MODEL") or "").strip() or None,
-        "llama3.2:latest",
-        ollama_bridge.default_chat_model(),
-    ]
-    candidate_models = [m for m in _ASSISTANT_MODELS if m]
-
     base = ollama_bridge.normalize_base("")
-    raw_response = None
     used_model = "fallback"
     engine = "mock"
+    raw_response = None
 
-    for _model in candidate_models:
-        try:
-            ollama_bridge.assert_safe_ollama_base(base)
-            raw_response = await ollama_bridge.chat_completion(
-                base=base,
-                model=_model,
-                messages=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user_msg},
-                ],
-                reference_image_urls=[],
-                target_image_urls=[],
-                static_root=STATIC_DIR,
-            )
-            used_model = ollama_bridge.extract_model(raw_response) or _model
-            engine = "ollama"
-            break
-        except Exception as _exc:
-            logger.warning("assistant/chat: modelo %s fallido — probando siguiente. %s", _model, _exc)
-            continue
+    try:
+        ollama_bridge.assert_safe_ollama_base(base)
+        raw_response, used_model = await ollama_bridge.chat_completion_with_fallback(
+            base=base,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user_msg},
+            ],
+            reference_image_urls=[],
+            target_image_urls=[],
+            static_root=STATIC_DIR,
+        )
+        engine = "ollama"
+    except Exception as _exc:
+        logger.warning("assistant/chat: Gemma uncensored no respondió — %s", _exc)
 
     if raw_response is not None:
         text = ollama_bridge.extract_message_text(raw_response)
@@ -3150,9 +3481,10 @@ async def generate_i2v(req: GenerateI2VRequest, background: BackgroundTasks):
     params["image_urls"] = image_urls
     params["image_path"] = _abs_path_from_url(req.image_url)
     params["image_paths"] = [_abs_path_from_url(u) for u in image_urls]
+    engines._apply_clips_asked(params)
     job = await _create_job("i2v", req.prompt, params)
     print("[I2V] job created", job["id"], "engine_mode=", engines.config.mode, flush=True)
-    background.add_task(_run_generation, job["id"], "i2v", params)
+    await _dispatch_generation(job["id"], "i2v", params, background)
     return JobOut(**job)
 
 
@@ -3164,7 +3496,7 @@ async def generate_t2v(req: GenerateT2VRequest, background: BackgroundTasks):
     prime_continuity_video_reference_metadata(params, "t2v")
     params["prompt"] = "\n".join(req.prompts) if req.prompts else ""
     job = await _create_job("t2v", params["prompt"], params)
-    background.add_task(_run_generation, job["id"], "t2v", params)
+    await _dispatch_generation(job["id"], "t2v", params, background)
     return JobOut(**job)
 
 
@@ -3185,7 +3517,23 @@ async def generate_extend(req: GenerateExtendRequest, background: BackgroundTask
             "Usa un MP4 real desde Historial o sube de nuevo.",
         )
     job = await _create_job("extend", req.prompt, params)
-    background.add_task(_run_generation, job["id"], "extend", params)
+    await _dispatch_generation(job["id"], "extend", params, background)
+    return JobOut(**job)
+
+
+@api.post("/generate/motion", response_model=JobOut)
+async def generate_motion(req: GenerateMotionRequest, background: BackgroundTasks):
+    await _reload_engine_from_db()
+    params = lora_params.merge_lora_params(req.model_dump())
+    params["image_path"] = _abs_path_from_url(req.image_url)
+    params["video_path"] = _abs_path_from_url(req.video_url)
+    if not Path(params["image_path"]).is_file():
+        raise HTTPException(400, "Foto de partida no encontrada. Súbela de nuevo.")
+    vp = Path(params["video_path"])
+    if not vp.is_file() or vp.stat().st_size < 1024:
+        raise HTTPException(400, "Vídeo de movimiento no encontrado o vacío. Sube un MP4 válido.")
+    job = await _create_job("motion", req.prompt, params)
+    await _dispatch_generation(job["id"], "motion", params, background)
     return JobOut(**job)
 
 
@@ -3256,7 +3604,7 @@ async def upscale_image(req: UpscaleRequest, background: BackgroundTasks):
         raise HTTPException(400, "No se encontró imagen local para upscale. Sube la imagen primero.")
 
     job = await _create_job("upscale", req.image_url, params)
-    background.add_task(_run_generation, job["id"], "upscale", params)
+    await _dispatch_generation(job["id"], "upscale", params, background)
     return JobOut(**job)
 
 
@@ -3289,6 +3637,11 @@ from series_batch_engine import (
     load_series as _load_series,
     update_series as _update_series,
     list_series as _list_series,
+    session_frame_user_prompts as _session_frame_user_prompts,
+    klein_frame_request_kwargs as _klein_frame_request_kwargs,
+    seed_frame_results as _seed_frame_results,
+    series_is_complete as _series_is_complete,
+    MAX_SERIES_COUNT,
 )
 
 
@@ -3298,9 +3651,10 @@ class FrameNote(BaseModel):
 
 class PhotoSeriesRequest(BaseModel):
     title: str = "Serie sin título"
-    master_brief: str
+    master_brief: str = ""
     mode: Literal["variations", "narrative", "shot_list", "pose_gallery"] = "variations"
-    output_count: int = Field(4, ge=1, le=24)
+    output_count: int = Field(4, ge=1, le=30)
+    prompt_mode: Literal["shared", "per_frame"] = "shared"
     continuity_strength: float = Field(0.8, ge=0.0, le=1.0)
     variation_strength: float = Field(0.5, ge=0.0, le=1.0)
     frames: list[FrameNote] = Field(default_factory=list)
@@ -3320,6 +3674,7 @@ class PhotoSeriesRequest(BaseModel):
     quality_mode: Literal["fast", "quality", "ultra"] = "quality"
     checkpoint: str = ""
     visual_profile: str = "auto"
+    allow_auto_privado_routing: bool = False
     # Para integración futura con personajes/director
     character_id: Optional[str] = None
     director_output: Optional[dict] = None
@@ -3332,15 +3687,11 @@ _VALID_VISUAL_PROFILES = frozenset({
 
 
 async def _comfyui_is_reachable() -> bool:
-    _comfy_base = (engines.config.comfyui_url or "").strip().rstrip("/")
-    if not _comfy_base:
-        return False
-    try:
-        async with httpx.AsyncClient(timeout=3.0) as _cli:
-            _ping = await _cli.get(f"{_comfy_base}/system_stats")
-            return _ping.status_code == 200
-    except Exception:
-        return False
+    return await cum.is_reachable(engines.config.comfyui_url, timeout=8.0)
+
+
+def _comfyui_base_url() -> str:
+    return cum.normalize_base(engines.config.comfyui_url)
 
 
 async def _fetch_comfyui_model_names() -> tuple[list[str], list[str]]:
@@ -3431,7 +3782,7 @@ async def _finalize_flux_comfy_job(
     pub = ""
     if raw_url:
         try:
-            pub = _publish_generation_asset(job_id, raw_url)
+            pub = await _publish_generation_asset(job_id, raw_url)
         except Exception as _pub_err:
             logger.warning("flux_image comfyui publish failed: %s", _pub_err)
             pub = raw_url
@@ -3439,6 +3790,8 @@ async def _finalize_flux_comfy_job(
     msg = fallback_note or "Listo"
     photo_meta = params.get("_photo_meta") or {}
     warn = (photo_meta.get("privado_local_warning") or "").strip()
+    if "no se aplica" in warn.lower():
+        warn = ""
     if not warn:
         summary = photo_meta.get("pipeline_summary") or {}
         warn = (summary.get("warning") or "").strip()
@@ -3487,20 +3840,20 @@ def _apply_ref_engine_hints(params: dict, *, has_subject: bool, has_pose: bool) 
     if params.get("quality_mode") == "fast":
         params["quality_mode"] = "quality"
         meta["quality_bumped_for_refs"] = True
-    if not (params.get("checkpoint") or "").strip():
+    if not (params.get("checkpoint") or "").strip() and not params.get("_keep_adult_checkpoint"):
         params["_profile_checkpoint_hint"] = "juggernaut"
     if has_subject and has_pose:
         wf = "flux_image_ref_pose.json"
         stack = (
-            "SDXL Juggernaut XL v9 · IP-Adapter PLUS (tu identidad) · "
-            "IP-Adapter StyleComposition (escena/pose)"
+            "SDXL Juggernaut XL v9 · img2img escena · PuLID (cara) · "
+            "PLUS cuerpo · ReActor"
         )
     elif has_subject:
         wf = "flux_image_ref.json"
-        stack = "SDXL Juggernaut XL v9 · IP-Adapter PLUS (tu identidad)"
+        stack = "SDXL Juggernaut XL v9 · PuLID (tu identidad)"
     elif has_pose:
         wf = "flux_image_pose.json"
-        stack = "SDXL Juggernaut XL v9 · IP-Adapter StyleComposition (solo escena/pose)"
+        stack = "SDXL Juggernaut XL v9 · img2img de la escena"
     else:
         wf = "flux_image_ref.json"
         stack = "SDXL Juggernaut XL v9 · IP-Adapter"
@@ -3513,6 +3866,66 @@ def _has_visual_refs_in_params(params: dict) -> bool:
     return bool(
         refs.get("subject") or refs.get("pose") or refs.get("location") or refs.get("style")
     )
+
+
+def _snap_sdxl_wh(width: int, height: int, long_edge: int = 1024) -> tuple[int, int]:
+    w, h = max(1, int(width)), max(1, int(height))
+    scale = long_edge / max(w, h)
+    nw = max(64, int(round(w * scale / 8.0) * 8))
+    nh = max(64, int(round(h * scale / 8.0) * 8))
+    return min(nw, 1536), min(nh, 1536)
+
+
+def _fit_photo_canvas_to_subject_ref(params: dict) -> None:
+    """Lienzo 1:1 por defecto: usa la escena a imitar si hay; si no, tu foto."""
+    try:
+        w = int(params.get("width") or 1024)
+        h = int(params.get("height") or 1024)
+    except (TypeError, ValueError):
+        return
+    if (w, h) != (1024, 1024):
+        return
+    refs_all = params.get("_photo_refs") or {}
+    pose_refs = list(refs_all.get("pose") or []) or list(refs_all.get("location") or [])
+    subject_refs = list(refs_all.get("subject") or [])
+    refs = pose_refs or subject_refs
+    from_pose = bool(pose_refs)
+    if not refs:
+        return
+    url = str(refs[0] or "")
+    name = url.rsplit("/", 1)[-1]
+    if not name or ".." in name:
+        return
+    src = UPLOAD_DIR / name
+    if not src.is_file():
+        return
+    try:
+        from PIL import Image
+
+        with Image.open(src) as im:
+            iw, ih = im.size
+    except Exception:
+        return
+    if iw < 16 or ih < 16:
+        return
+    nw, nh = _snap_sdxl_wh(iw, ih)
+    params["width"] = nw
+    params["height"] = nh
+    params["aspect_ratio"] = f"{nw}:{nh}"
+    meta = params.setdefault("_photo_meta", {})
+    meta["canvas_from_subject_ref"] = not from_pose
+    meta["canvas_from_pose_ref"] = from_pose
+    meta["canvas_source"] = f"{iw}x{ih}"
+    if (
+        not from_pose
+        and ih >= iw * 1.12
+        and not (params.get("composition_hint") or "").strip()
+    ):
+        params["composition_hint"] = "full_body"
+        meta["composition_from_subject"] = "full_body"
+        prompt = (params.get("prompt") or "").strip()
+        if prompt and "full body" not in prompt.lower() and "full length" not in prompt.lower():
+            params["prompt"] = f"full body shot, full length photo, {prompt}"
 
 
 async def _apply_local_model_selection(
@@ -3600,18 +4013,25 @@ async def _apply_visual_profile_routing(
     style_refs: list,
     lora_name: str,
     params: dict,
+    allow_auto_privado_routing: bool = False,
 ) -> None:
     """Aplica reglas de routing por perfil visual (Fase 1). Mutates params in-place."""
     from adult_local_detection import resolve_effective_visual_profile
 
     has_refs = bool(subject_refs or pose_refs or location_refs or style_refs)
     prompt_text = (params.get("prompt") or params.get("narrative") or "").strip()
+    allow_kw = bool(
+        allow_auto_privado_routing
+        or params.get("allow_auto_privado_routing")
+    )
 
     effective, promoted, reason = resolve_effective_visual_profile(
         visual_profile,
         prompt=prompt_text,
         narrative=(params.get("narrative") or "").strip(),
         has_refs=has_refs,
+        allow_keyword_promotion=allow_kw,
+        local_engine=(engines.config.mode or "").strip() == "local_comfyui",
     )
     profile = effective if effective in _VALID_VISUAL_PROFILES else "auto"
     if profile not in _VALID_VISUAL_PROFILES:
@@ -3807,17 +4227,31 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         style_refs=req.style_refs,
         lora_name=req.lora_name,
         params=routing_params,
+        allow_auto_privado_routing=req.allow_auto_privado_routing,
     )
 
+    from adult_prompt_boost import apply_adult_prompt_boost as _series_adult_boost
+    from photo_ref_slots import keep_reference_clothes as _keep_series_clothes
+    from series_batch_engine import lora_act_line as _series_lora_act
+
+    _, series_boost = _series_adult_boost(req.master_brief or "")
+    keep_series_clothes = _keep_series_clothes(
+        prompt_boosted=bool(series_boost) or bool(_series_lora_act(req.lora_name or "")),
+        checkpoint=req.checkpoint or "",
+        lora_name=req.lora_name or "",
+    )
     master_prompt = _build_master_prompt(
         base_brief=req.master_brief,
         style_suffix=style_suffix,
         continuity_strength=req.continuity_strength,
         color_mode=req.color_mode,
         ref_hints=ref_hints,
+        has_subject=bool(req.subject_refs),
+        lora_name=req.lora_name or "",
+        keep_clothes=keep_series_clothes,
     )
 
-    output_count = req.output_count
+    output_count = min(MAX_SERIES_COUNT, max(1, int(req.output_count)))
     frame_pose_refs: list[str] = []
     if req.mode == "pose_gallery":
         if not req.pose_refs:
@@ -3826,22 +4260,61 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
                 "El modo Álbum de poses requiere al menos una imagen en Pose/Composición.",
             )
         frame_pose_refs = list(req.pose_refs)
-        output_count = len(frame_pose_refs)
+        output_count = min(MAX_SERIES_COUNT, len(frame_pose_refs))
 
     frame_notes = [f.note for f in req.frames]
-    frame_prompts = _build_frame_prompts(
-        master_prompt=master_prompt,
-        mode=req.mode,
-        frame_notes=frame_notes,
-        variation_strength=req.variation_strength,
-        output_count=output_count,
-    )
+    if req.prompt_mode == "per_frame":
+        user_prompts = _session_frame_user_prompts(
+            req.master_brief, "per_frame", frame_notes, output_count
+        )
+        if (
+            not any((p or "").strip() for p in user_prompts)
+            and not req.master_brief.strip()
+            and not (req.lora_name or "").strip()
+        ):
+            raise HTTPException(
+                400,
+                "Escribe un prompt, o marca un LoRA. Con fotos y LoRA el recuadro puede ir vacío.",
+            )
+        frame_prompts = [
+            _build_master_prompt(
+                base_brief=up,
+                style_suffix=style_suffix,
+                continuity_strength=req.continuity_strength,
+                color_mode=req.color_mode,
+                ref_hints=ref_hints,
+                has_subject=bool(req.subject_refs),
+                lora_name=req.lora_name or "",
+                keep_clothes=keep_series_clothes,
+            )
+            + f", [FRAME {i + 1} of {output_count}]"
+            for i, up in enumerate(user_prompts)
+        ]
+    else:
+        if (
+            not req.master_brief.strip()
+            and not any((n or "").strip() for n in frame_notes)
+            and not (req.lora_name or "").strip()
+        ):
+            raise HTTPException(
+                400,
+                "Escribe el prompt de la sesión, o marca un LoRA. Con fotos y LoRA el recuadro puede ir vacío.",
+            )
+        frame_prompts = _build_frame_prompts(
+            master_prompt=master_prompt,
+            mode=req.mode,
+            frame_notes=frame_notes,
+            variation_strength=req.variation_strength,
+            output_count=output_count,
+        )
 
     series_id = uuid.uuid4().hex
     series_meta = {
         "id": series_id,
         "title": req.title,
         "mode": req.mode,
+        "job_type": "flux_image",
+        "prompt_mode": req.prompt_mode,
         "output_count": output_count,
         "frame_pose_refs": frame_pose_refs,
         "master_brief": req.master_brief,
@@ -3861,6 +4334,7 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         "quality_mode": req.quality_mode,
         "checkpoint": routing_params.get("checkpoint") or req.checkpoint,
         "visual_profile": routing_params.get("visual_profile", "auto"),
+        "allow_auto_privado_routing": req.allow_auto_privado_routing,
         "_force_comfyui": routing_params.get("_force_comfyui", False),
         "_local_only": routing_params.get("_local_only", False),
         "_profile_checkpoint_hint": routing_params.get("_profile_checkpoint_hint", ""),
@@ -3872,25 +4346,41 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         "ref_hints": ref_hints,
         "character_id": req.character_id,
         "job_ids": [],
-        "frame_results": {},  # frame_index → {job_id, status, image_url}
+        "frame_results": _seed_frame_results(len(frame_prompts)),
         "status": "generating",
         "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
     }
     _save_series(series_meta)
 
-    # Lanzar un job por frame en background
+    # Foto tras foto: lanza una, espera a que salga, luego la siguiente.
     async def _run_series(s_id: str, prompts: list[str], s_meta: dict):
         from series_batch_engine import save_series as _sv
+        from series_batch_engine import series_cancel_requested
         job_ids: list[str] = []
         for i, fp in enumerate(prompts):
-            params = _make_frame_job_params(s_meta, i, fp)
-            job = await _create_job("flux_image", fp, params)
-            job_ids.append(job["id"])
-            s_meta["job_ids"] = job_ids
-            s_meta["frame_results"][str(i)] = {"job_id": job["id"], "status": "pending", "image_url": None}
-            _sv(s_meta)
-            # Un frame a la vez (8 GB VRAM): evita cola/timeout en ComfyUI
-            await _run_generation(job["id"], "flux_image", params)
+            if series_cancel_requested(s_id):
+                _halt_series(s_meta, i)
+                return
+            try:
+                params = _make_frame_job_params(s_meta, i, fp)
+                job = await _create_job("flux_image", fp, params)
+                job_ids.append(job["id"])
+                s_meta["job_ids"] = job_ids
+                s_meta["frame_results"][str(i)] = {"job_id": job["id"], "status": "pending", "image_url": None}
+                _sv(s_meta)
+                await _dispatch_generation(job["id"], "flux_image", params)
+                await _wait_job_terminal(job["id"])
+                if series_cancel_requested(s_id):
+                    _halt_series(s_meta, i + 1)
+                    return
+            except Exception as e:
+                s_meta["frame_results"][str(i)] = {
+                    "job_id": s_meta["frame_results"].get(str(i), {}).get("job_id") or "",
+                    "status": "error",
+                    "image_url": None,
+                    "error": str(getattr(e, "detail", None) or e)[:400],
+                }
+                _sv(s_meta)
 
     background.add_task(_run_series, series_id, frame_prompts, series_meta)
 
@@ -3898,7 +4388,7 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         "series_id": series_id,
         "title": req.title,
         "mode": req.mode,
-        "output_count": req.output_count,
+        "output_count": output_count,
         "frame_count": len(frame_prompts),
         "master_prompt": master_prompt,
         "frame_prompts": frame_prompts,
@@ -3915,6 +4405,41 @@ async def get_photo_series(series_id: str):
     return s
 
 
+@api.post("/photo-series/{series_id}/cancel")
+async def cancel_photo_series(series_id: str):
+    """Para la sesión y la foto que esté saliendo ahora."""
+    import comfyui_worker as cw
+
+    from series_batch_engine import request_series_cancel
+
+    s = _load_series(series_id)
+    if not s:
+        raise HTTPException(404, f"Serie {series_id} no encontrada")
+    request_series_cancel(series_id)
+    active = {"running", "queued", "starting"}
+    for fr in (s.get("frame_results") or {}).values():
+        job_id = str((fr or {}).get("job_id") or "")
+        if not job_id:
+            continue
+        job = await db.jobs.find_one({"id": job_id}, {"_id": 0})
+        if not job or (job.get("status") or "") not in active:
+            continue
+        where = cw.cancel(job_id)
+        if where == "running" or not cw.is_started():
+            base = _comfyui_base_url()
+            if await cum.is_reachable(base, timeout=5.0):
+                await cum.interrupt_running(base)
+        await _update_job(
+            job_id,
+            status="cancelled",
+            stage="cancelled",
+            message="Cancelado por ti",
+            error="",
+        )
+    _halt_series(s, 0)
+    return {"cancelled": True, "series_id": series_id}
+
+
 @api.get("/photo-series/{series_id}/results")
 async def get_photo_series_results(series_id: str):
     """Estado y resultados actualizados de la serie (polling endpoint)."""
@@ -3923,60 +4448,78 @@ async def get_photo_series_results(series_id: str):
         raise HTTPException(404, f"Serie {series_id} no encontrada")
 
     # Actualizar estado de cada frame consultando jobs
-    job_ids = s.get("job_ids", [])
     frame_results = s.get("frame_results", {})
-    all_done = True
     any_error = False
 
     _TERMINAL_OK = ("done", "completed")
-    _TERMINAL_FAIL = ("error", "failed")
-    _TERMINAL = _TERMINAL_OK + _TERMINAL_FAIL
+    _TERMINAL_FAIL = ("error", "failed", "cancelled")
 
     for idx_str, fr in frame_results.items():
         job_id = fr.get("job_id")
         if not job_id:
-            all_done = False
             continue
         job_doc = await db.jobs.find_one({"id": job_id})
         if not job_doc:
-            all_done = False
             continue
         st = job_doc.get("status", "pending")
         fr["status"] = st
-        img = (
-            job_doc.get("image_url")
-            or job_doc.get("thumbnail_url")
-            or job_doc.get("video_url")
-            or (job_doc.get("result") or {}).get("image_url")
-            or (job_doc.get("result") or {}).get("video_url")
-            or ""
-        )
-        fr["image_url"] = img
+        fr["message"] = job_doc.get("message") or ""
+        fr["progress"] = int(job_doc.get("progress") or 0)
+        if st in _TERMINAL_OK:
+            fr["image_url"] = (
+                job_doc.get("image_url")
+                or (job_doc.get("result") or {}).get("image_url")
+                or job_doc.get("video_url")
+                or (job_doc.get("result") or {}).get("video_url")
+                or ""
+            )
+        else:
+            # No usar thumbnail: es la foto original y parece que ya salió el resultado.
+            fr["image_url"] = None
         if st in _TERMINAL_FAIL:
             any_error = True
             fr["error"] = job_doc.get("error") or job_doc.get("message") or ""
-        elif st not in _TERMINAL:
-            all_done = False
 
-    if all_done and frame_results:
+    expected = int(s.get("output_count") or 0) or len(frame_results)
+    from series_batch_engine import series_cancel_requested
+    if series_cancel_requested(series_id) or s.get("status") == "cancelled":
+        s["status"] = "cancelled"
+    elif _series_is_complete(frame_results, expected):
         done_count_tmp = sum(1 for fr in frame_results.values() if fr.get("status") in _TERMINAL_OK)
-        if done_count_tmp == 0 and any_error:
-            s["status"] = "error"
-        elif any_error:
-            s["status"] = "done"
-        else:
-            s["status"] = "done"
+        s["status"] = "error" if (done_count_tmp == 0 and any_error) else "done"
+    else:
+        s["status"] = "generating"
     s["frame_results"] = frame_results
     _save_series(s)
 
     done_count = sum(1 for fr in frame_results.values() if fr.get("status") in ("done", "completed"))
+    running_idx = None
+    running_progress = 0
+    running_message = ""
+    _busy = ("running", "pending", "queued", "waiting")
+    for idx_str, fr in sorted(frame_results.items(), key=lambda kv: int(kv[0]) if str(kv[0]).isdigit() else 0):
+        st = fr.get("status") or "waiting"
+        if st not in _busy:
+            continue
+        running_idx = int(idx_str) if str(idx_str).isdigit() else None
+        running_progress = int(fr.get("progress") or 0)
+        if st == "running":
+            running_message = fr.get("message") or "Generando…"
+        elif st in ("pending", "queued") and fr.get("job_id"):
+            running_message = "En cola…"
+        else:
+            running_message = "Siguiente"
+        break
     return {
         "series_id": series_id,
         "title": s.get("title"),
         "mode": s.get("mode"),
         "status": s.get("status", "generating"),
         "done_count": done_count,
-        "total_count": len(frame_results),
+        "total_count": int(s.get("output_count") or 0) or len(frame_results),
+        "current_index": running_idx,
+        "current_progress": running_progress,
+        "current_message": running_message,
         "frame_results": frame_results,
         "master_prompt": s.get("master_prompt", ""),
     }
@@ -3992,14 +4535,24 @@ async def rerun_series_frame(series_id: str, frame_index: int, background: Backg
     if frame_index >= len(prompts):
         raise HTTPException(400, f"Frame {frame_index} fuera de rango (serie tiene {len(prompts)} frames)")
     fp = prompts[frame_index]
-    params = _make_frame_job_params(s, frame_index, fp)
-    job = await _create_job("flux_image", fp, params)
+    job_type = (s.get("job_type") or "flux_image").strip() or "flux_image"
+    if job_type == "klein_edit":
+        frame_req = KleinEditRequest(**_klein_frame_request_kwargs(s, frame_index))
+        if not frame_req.prompt.strip():
+            frame_req.prompt = fp
+        params = await _prepare_klein_edit_params(frame_req)
+        params["_series_id"] = series_id
+        params["_frame_index"] = frame_index
+    else:
+        params = _make_frame_job_params(s, frame_index, fp)
+    job = await _create_job(job_type, fp, params)
     job_ids = s.get("job_ids", [])
     job_ids.append(job["id"])
     s["job_ids"] = job_ids
+    s["status"] = "generating"
     s["frame_results"][str(frame_index)] = {"job_id": job["id"], "status": "pending", "image_url": None}
     _save_series(s)
-    background.add_task(_run_generation, job["id"], "flux_image", params)
+    await _dispatch_generation(job["id"], job_type, params, background)
     return {"job_id": job["id"], "frame_index": frame_index, "status": "pending"}
 
 
@@ -4018,11 +4571,23 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
     directamente; por ahora enruta a FLUX con prompt aumentado.
     """
     params = req.model_dump()
+    if (req.series_id or "").strip():
+        params["_series_id"] = req.series_id.strip()
 
     # Construir prompt final fusionando narrative + prompt + refs + preset
-    base = _clean_generation_prompt(req.narrative.strip() or req.prompt.strip())
+    from series_batch_engine import compose_photo_prompt as _compose_photo_prompt
+    from series_batch_engine import lora_act_line as _lora_act_line
+
+    user_text = _clean_generation_prompt(req.narrative.strip() or req.prompt.strip())
+    user_wrote = bool(user_text)
+    base = _compose_photo_prompt(user_text, req.lora_name or "")
+    if not base and (req.lora_name or "").strip():
+        base = "same person as the uploaded photo"
     if not base:
-        raise HTTPException(400, "Escribe un prompt o relato antes de generar.")
+        raise HTTPException(
+            400,
+            "Escribe un prompt, o marca un LoRA. Con fotos y LoRA el recuadro puede ir vacío.",
+        )
 
     # Prefijo de composición: guía al modelo sin sustituir el prompt del usuario
     _COMPOSITION_PREFIX: dict[str, str] = {
@@ -4032,9 +4597,20 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         "product":     "product photo, object centered, clean background,",
         "landscape":   "wide scene photo, environment shot, no face required,",
     }
-    comp_prefix = _COMPOSITION_PREFIX.get((req.composition_hint or "").strip().lower(), "")
-    if comp_prefix:
-        base = f"{comp_prefix} {base}"
+    hint_raw = (req.composition_hint or "").strip().lower()
+    has_scene_refs = bool(req.pose_refs or req.location_refs)
+    if user_wrote:
+        hint_raw = ""
+    if hint_raw == "landscape" and (has_scene_refs or req.subject_refs):
+        # «Escena» no debe anular cara/pose ni el acto que pide el usuario
+        if req.location_refs:
+            base = f"same environment as the location reference, {base}"
+        else:
+            base = f"full scene, {base}"
+    else:
+        comp_prefix = _COMPOSITION_PREFIX.get(hint_raw, "")
+        if comp_prefix:
+            base = f"{comp_prefix} {base}"
 
     ref_hints: list[str] = []
     if req.subject_refs:
@@ -4085,13 +4661,41 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
     PHOTO_TECHNICAL_NEG = (
         "wax skin, plastic skin, doll face, overprocessed, uncanny valley, "
         "deformed face, distorted eyes, bad anatomy, fake skin texture, "
-        "airbrushed, oversmoothed, low quality, blurry, watermark, text, jpeg artifacts"
+        "airbrushed, oversmoothed, low quality, blurry, watermark, text, jpeg artifacts, "
+        "different person, generic pretty woman, celebrity lookalike, "
+        "holding a camera, photographer, camera in hands, dslr, taking a photograph"
         + (", " + _composition_neg if _composition_neg else "")
     )
     neg_parts = [p for p in [req.painting_negative_prompt, PHOTO_TECHNICAL_NEG] if p]
     merged_negative = ", ".join(neg_parts)
 
     params["prompt"] = ", ".join(p for p in parts if p)
+    from adult_prompt_boost import apply_adult_prompt_boost
+    from photo_ref_slots import (
+        NUDE_OUTPUT_NEGATIVE,
+        identity_follow_weights,
+        identity_prompt_lock,
+        illustration_intent,
+        keep_reference_clothes,
+        prepare_illustration_plate,
+        resolve_photo_ref_slots,
+    )
+
+    plate = illustration_intent(req.guided_intent)
+    if plate:
+        boost_note = ""
+    else:
+        boosted, boost_note = apply_adult_prompt_boost(params["prompt"])
+        params["prompt"] = boosted
+        act = _lora_act_line(req.lora_name or "")
+        if act:
+            boost_note = boost_note or act
+        if user_wrote:
+            boost_note = boost_note or user_text
+    if req.style_refs and req.pose_refs and req.location_refs:
+        params["prompt"] = (
+            f"{params['prompt']}, match the artistic look of the style reference"
+        )
     params["flux_mode"] = req.flux_mode or "hf_api"
     params["width"] = req.width
     params["height"] = req.height
@@ -4107,14 +4711,35 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         "fooocus_style": req.fooocus_style_name,
         "style_preset": req.style_preset,
         "painting_style_prompt_used": bool(req.painting_style_prompt),
+        "adult_action_boost": boost_note or "",
     }
+    adult_selfie_as_pose = (
+        bool(req.subject_refs)
+        and not req.pose_refs
+        and (
+            bool(act)
+            or any(
+                tok in f"{req.lora_name or ''} {req.checkpoint or ''}".lower()
+                for tok in ("nsfw", "nude", "nudif", "lustify", "explicito", "naked", "xxx")
+            )
+        )
+    )
     params["_photo_refs"] = {
         "subject": req.subject_refs,
-        "pose": req.pose_refs,
+        "pose": [req.subject_refs[0]] if adult_selfie_as_pose else req.pose_refs,
         "location": req.location_refs,
         "style": req.style_refs,
         "hints": ref_hints,
     }
+    has_identity_or_scene = bool(
+        req.subject_refs or req.pose_refs or req.location_refs or req.style_refs
+    )
+    if (
+        (req.image_engine or "").strip() == "z_image_turbo"
+        and has_identity_or_scene
+        and "nsfw" in (req.zimage_unet or "").lower()
+    ):
+        params["_keep_adult_checkpoint"] = True
 
     # ── ROUTING por perfil visual (Fase 1) ─────────────────────────────────
     await _apply_visual_profile_routing(
@@ -4125,24 +4750,122 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         style_refs=req.style_refs,
         lora_name=req.lora_name,
         params=params,
+        allow_auto_privado_routing=req.allow_auto_privado_routing,
     )
+
+    _fit_photo_canvas_to_subject_ref(params)
+    slots = resolve_photo_ref_slots(params.get("_photo_refs") or {})
+    follow = identity_follow_weights(
+        has_subject=slots["has_subject"],
+        has_pose=slots["has_pose"],
+        has_style=slots["has_style"],
+        action_prompt=bool(boost_note),
+    )
+    params.update(follow)
+    if adult_selfie_as_pose:
+        # La selfie no puede clavar la pose: el LoRA hace el acto y el texto rectifica.
+        params["denoise_strength"] = 0.70 if user_wrote else 0.58
+        follow["denoise_strength"] = params["denoise_strength"]
+    if follow:
+        params.setdefault("_photo_meta", {})["identity_follow_weights"] = follow
+    keep_clothes = keep_reference_clothes(
+        prompt_boosted=bool(boost_note),
+        checkpoint=(params.get("checkpoint") or req.checkpoint or ""),
+        lora_name=req.lora_name or "",
+        image_engine_note=req.zimage_unet or "",
+    )
+    lock = identity_prompt_lock(
+        has_subject=slots["has_subject"],
+        has_pose=slots["has_pose"],
+        keep_clothes=keep_clothes,
+    )
+    if plate:
+        params["face_detailer"] = False
+        params.setdefault("_photo_meta", {})["clothes_not_copied"] = False
+    elif not keep_clothes:
+        neg_now = (params.get("negative_prompt") or "").strip()
+        if NUDE_OUTPUT_NEGATIVE not in neg_now:
+            params["negative_prompt"] = ", ".join(
+                p for p in [neg_now, NUDE_OUTPUT_NEGATIVE] if p
+            )
+        params.setdefault("_photo_meta", {})["clothes_not_copied"] = True
+    if lock:
+        prompt_now = (params.get("prompt") or "").strip()
+        if lock[:40].lower() not in prompt_now.lower():
+            params["prompt"] = f"{prompt_now}, {lock}" if prompt_now else lock
+        params.setdefault("_photo_meta", {})["identity_prompt_lock"] = True
+
+    if (req.image_engine or "").strip() == "z_image_turbo" and has_identity_or_scene:
+        params["image_engine"] = ""
+        params.setdefault("_photo_meta", {})["z_image_skipped"] = (
+            "Z-Image no mira las fotos de identidad ni de escena; se usa SDXL."
+        )
+        if "nsfw" in (req.zimage_unet or "").lower():
+            params["_keep_adult_checkpoint"] = True
+            params.setdefault("_photo_meta", {})["nude_checkpoint_kept"] = True
+    elif (req.image_engine or "").strip() == "z_image_turbo":
+        import nude_catalog as nude_menu
+
+        zi = nude_menu.z_image_status()
+        if not zi.get("installed"):
+            detail = zi.get("detail") or "Pulsa Preparar en el menú Nude."
+            raise HTTPException(
+                422,
+                f"Z-Image Turbo aún no está en ComfyUI. {detail}",
+            )
+        params["image_engine"] = "z_image_turbo"
+        params["_force_comfyui"] = True
+        params["_local_only"] = True
+        params["steps"] = 8
+        params["cfg"] = 1.0
+        chosen_unet = (req.zimage_unet or "").strip() or nude_menu.active_zimage_unet()
+        if not (req.zimage_unet or "").strip():
+            params["zimage_unet"] = chosen_unet
+        if "nsfw" in chosen_unet.lower():
+            stack = "LOCAL · Z-Image NSFW · 8 pasos"
+        elif "bf16" in chosen_unet.lower():
+            stack = "LOCAL · Z-Image Turbo bf16 · 8 pasos"
+        else:
+            stack = "LOCAL · Z-Image Turbo int8 · 8 pasos"
+        meta = params.setdefault("_photo_meta", {})
+        meta["workflow_template"] = "z_image_turbo.json"
+        meta["engine_stack"] = stack
+        meta["visual_profile"] = "privado_local"
+        params["visual_profile"] = "privado_local"
 
     attach_continuity_from_dict(params)
     apply_continuity_reference_to_photo_params(params)
-    # Batch: si output_count > 1 se crean N jobs
+    if plate:
+        cont = params.get("continuity")
+        if not isinstance(cont, dict) or cont.get("seed") is None:
+            cont = dict(cont) if isinstance(cont, dict) else {}
+            cont["seed"] = random.randint(1, 2**31 - 1)
+            params["continuity"] = cont
+
+    def _page_params(index: int, count: int) -> dict:
+        p = dict(params)
+        cont = p.get("continuity")
+        if isinstance(cont, dict):
+            p["continuity"] = dict(cont)
+        p["_batch_index"] = index
+        if plate:
+            prepare_illustration_plate(p, page_index=index, page_count=count)
+        return p
+
+    # Batch: si output_count > 1 se crean N jobs de la misma serie
     if req.output_count > 1:
         jobs_created = []
         for i in range(req.output_count):
-            p = dict(params)
-            p["_batch_index"] = i
-            j = await _create_job("flux_image", params["prompt"], p)
-            background.add_task(_run_generation, j["id"], "flux_image", p)
+            p = _page_params(i, req.output_count)
+            j = await _create_job("flux_image", p["prompt"], p)
+            await _dispatch_generation(j["id"], "flux_image", p, background)
             jobs_created.append(j)
-        # Devolver el primero como job principal
         return JobOut(**jobs_created[0])
 
+    if plate:
+        params = _page_params(0, 1)
     job = await _create_job("flux_image", params["prompt"], params)
-    background.add_task(_run_generation, job["id"], "flux_image", params)
+    await _dispatch_generation(job["id"], "flux_image", params, background)
     return JobOut(**job)
 
 
@@ -4161,7 +4884,7 @@ async def generate_flux_image(req: GenerateFluxImageRequest, background: Backgro
             "fooocus_style_names": merged.get("fooocus_style_names") or [],
         }
     job = await _create_job("flux_image", req.prompt.strip(), params)
-    background.add_task(_run_generation, job["id"], "flux_image", params)
+    await _dispatch_generation(job["id"], "flux_image", params, background)
     return JobOut(**job)
 
 
@@ -4257,6 +4980,142 @@ def _identity_body_zone_workflow_ready() -> bool:
 
 def _character_evolution_workflow_ready() -> bool:
     return (Path(__file__).parent / "workflows" / "character_evolution.json").is_file()
+
+
+def _character_evolution_subject_workflow_ready() -> bool:
+    return (Path(__file__).parent / "workflows" / "character_evolution_subject.json").is_file()
+
+
+def _age_mirror_segmentation_available() -> bool:
+    try:
+        import cv2  # noqa: F401
+        import identity_face_auto as ifa
+        return ifa.face_detector_available()
+    except ImportError:
+        return False
+    except Exception:
+        return False
+
+
+def _resolve_batch_item_settings(source_url: str, settings: dict) -> dict:
+    """Por foto: solo enmascarar si hay 2+ caras; en solitario usar foto completa (más fiable)."""
+    item_settings = dict(settings or {})
+    scope = (item_settings.get("age_mirror_scope") or "full_image").strip()
+    if scope != "subject_select":
+        return item_settings
+    path = Path(_abs_path_from_url(source_url))
+    if not path.is_file():
+        return item_settings
+    try:
+        import identity_face_auto as ifa
+
+        faces = ifa.detect_faces_on_image(path).get("faces") or []
+        if len(faces) <= 1:
+            item_settings = {**item_settings, "age_mirror_scope": "full_image"}
+            item_settings.pop("target_face_box", None)
+            item_settings["_batch_scope_auto"] = "single_face_full_image"
+    except Exception:
+        pass
+    return item_settings
+
+
+def _downscale_age_mirror_assets(params: dict) -> None:
+    """Reduce píxeles de entrada (SDXL ~O(n²)); acelera mucho en GPU 8 GB."""
+    max_side = int(params.get("age_mirror_max_side") or 0)
+    if max_side <= 0:
+        return
+    from PIL import Image
+
+    img_path = Path(params.get("image_path") or "")
+    if not img_path.is_file():
+        return
+    with Image.open(img_path) as im:
+        w, h = im.size
+        if max(w, h) <= max_side:
+            params.setdefault("_photo_meta", {})["generation_size"] = {
+                "scaled": False,
+                "width": w,
+                "height": h,
+                "max_side": max_side,
+            }
+            return
+        scale = max_side / max(w, h)
+        nw = max(512, (int(w * scale) // 8) * 8)
+        nh = max(512, (int(h * scale) // 8) * 8)
+        resized = im.convert("RGB").resize((nw, nh), Image.LANCZOS)
+        tmp_name = f"age_mirror_work_{uuid.uuid4().hex}{img_path.suffix.lower() or '.jpg'}"
+        dest = UPLOAD_DIR / tmp_name
+        resized.save(dest, quality=92)
+        params["image_path"] = str(dest)
+        params["image_url"] = f"/static/uploads/{tmp_name}"
+        meta = params.setdefault("_photo_meta", {})
+        meta["generation_size"] = {
+            "scaled": True,
+            "original_width": w,
+            "original_height": h,
+            "width": nw,
+            "height": nh,
+            "max_side": max_side,
+        }
+    mask_path = (params.get("mask_path") or "").strip()
+    if mask_path:
+        mp = Path(mask_path)
+        if mp.is_file():
+            with Image.open(mp) as mask_im:
+                mask_resized = mask_im.resize((nw, nh), Image.NEAREST)
+                mask_name = f"age_mirror_mask_work_{uuid.uuid4().hex}.png"
+                mask_dest = UPLOAD_DIR / mask_name
+                mask_resized.save(mask_dest)
+                params["mask_path"] = str(mask_dest)
+                params["mask_url"] = f"/static/uploads/{mask_name}"
+
+
+def _apply_age_mirror_subject_mask(req: CharacterEvolutionRequest, params: dict) -> None:
+    """Genera máscara automática de cuerpo si age_mirror_scope=subject_select."""
+    scope = (getattr(req, "age_mirror_scope", None) or "full_image").strip()
+    params["age_mirror_scope"] = scope
+    if scope != "subject_select":
+        return
+    if not _character_evolution_subject_workflow_ready():
+        raise HTTPException(
+            422,
+            detail={
+                "code": "age_mirror_subject_workflow_missing",
+                "message": "Falta workflow character_evolution_subject.json para selección de persona.",
+            },
+        )
+    if not _age_mirror_segmentation_available():
+        raise HTTPException(
+            422,
+            detail={
+                "code": "age_mirror_segmentation_unavailable",
+                "message": "Contorno automático requiere opencv y detector facial.",
+            },
+        )
+    import age_mirror_subject_mask as amsm
+
+    click_xy = None
+    box = req.target_face_box
+    if isinstance(box, dict) and box.get("_click_x") is not None:
+        click_xy = (float(box["_click_x"]), float(box["_click_y"]))
+        box = {k: v for k, v in box.items() if not str(k).startswith("_")}
+
+    try:
+        mask_meta = amsm.create_subject_mask(
+            Path(params["image_path"]),
+            face_index=req.target_face_index,
+            target_face_box=box,
+            click_xy=click_xy,
+            uploads_dir=UPLOAD_DIR,
+        )
+    except ValueError as e:
+        raise HTTPException(
+            400,
+            detail={"code": "age_mirror_subject_mask_failed", "message": str(e)},
+        ) from e
+    params["mask_path"] = mask_meta["mask_path"]
+    params["mask_url"] = mask_meta["mask_url"]
+    params.setdefault("_photo_meta", {})["age_mirror_subject_mask"] = mask_meta
 
 
 def _build_identity_edit_prompt(req: IdentityEditRequest) -> str:
@@ -4627,7 +5486,7 @@ async def generate_identity_face_auto(req: IdentityFaceAutoRequest, background: 
     )
     params = await _prepare_identity_face_auto_params(req)
     job = await _create_job("identity_face_auto", params["prompt"], params)
-    background.add_task(_run_generation, job["id"], "identity_face_auto", params)
+    await _dispatch_generation(job["id"], "identity_face_auto", params, background)
     return JobOut(**job)
 
 
@@ -4810,6 +5669,7 @@ async def identity_face_swap_preview():
         "facedetailer_available": refine_status.get("facedetailer_available"),
         "reactor_operational": reactor_status.get("operational"),
         "reactor_enabled": reactor_status.get("reactor_enabled"),
+        "nsfw_filter_disabled": reactor_status.get("nsfw_filter_disabled"),
         "node_used": reactor_status.get("node_used"),
         "reactor_status": reactor_status,
         "faceswap_nodes": nodes,
@@ -4834,7 +5694,7 @@ async def generate_identity_face_swap(req: IdentityFaceSwapRequest, background: 
     )
     params = await _prepare_identity_face_reactor_params(req)
     job = await _create_job("identity_face_reactor", params["prompt"], params)
-    background.add_task(_run_generation, job["id"], "identity_face_reactor", params)
+    await _dispatch_generation(job["id"], "identity_face_reactor", params, background)
     return JobOut(**job)
 
 
@@ -5110,7 +5970,7 @@ async def generate_identity_body_zone_replace(
     )
     params = await _prepare_identity_body_zone_params(req)
     job = await _create_job("identity_body_zone_replace", params["prompt"], params)
-    background.add_task(_run_generation, job["id"], "identity_body_zone_replace", params)
+    await _dispatch_generation(job["id"], "identity_body_zone_replace", params, background)
     return JobOut(**job)
 
 
@@ -5161,8 +6021,304 @@ async def generate_identity_body_edit(req: IdentityBodyEditRequest, background: 
     )
     params = await _prepare_identity_body_edit_params(req)
     job = await _create_job("identity_body_edit", params["prompt"], params)
-    background.add_task(_run_generation, job["id"], "identity_body_edit", params)
+    await _dispatch_generation(job["id"], "identity_body_edit", params, background)
     return JobOut(**job)
+
+
+@api.get("/klein-edit/status")
+async def klein_edit_status():
+    import klein_edit
+
+    return {**klein_edit.status(), "comfyui_reachable": await _comfyui_is_reachable()}
+
+
+async def _prepare_klein_edit_params(req: KleinEditRequest, *, require_comfy: bool = True) -> dict:
+    """Valida la petición de Klein y construye params de un job."""
+    import act_engine_router
+    import klein_edit
+
+    await _reload_engine_from_db()
+    st = klein_edit.status()
+    if req.act not in klein_edit.ACTS:
+        raise HTTPException(400, "Ese acto no existe.")
+    if req.partner not in klein_edit.PARTNERS:
+        raise HTTPException(400, "Esa pareja no existe.")
+    user_text = req.prompt.strip()
+    blocked = act_engine_router.animal_sex_blocked(user_text)
+    if blocked:
+        raise HTTPException(400, blocked)
+    act = req.act
+    pairing = klein_edit.normalize_pairing(req.pairing or "", act)
+    act, pairing = act_engine_router.apply_text_to_act_pairing(act, pairing, user_text)
+    allowed = klein_edit.act_pairings(act)
+    if pairing not in allowed:
+        if user_text:
+            pairing = allowed[0]
+        elif req.pairing.strip():
+            raise HTTPException(400, "Ese acto no va con este tipo de pareja.")
+    partner = req.partner
+    inferred_p = act_engine_router.infer_partner(user_text, act)
+    if inferred_p and inferred_p in klein_edit.PARTNERS:
+        partner = inferred_p
+    remote_hf = bool(req.remote_hf)
+    route = act_engine_router.resolve(
+        act, klein_ready=bool(st.get("ready")), text=user_text, keep_person=True
+    )
+    if (not remote_hf) and route["engine"] == "klein" and not st["ready"]:
+        raise HTTPException(
+            422,
+            detail={
+                "code": "klein_edit_models_missing",
+                "message": "Faltan ficheros de Klein: " + ", ".join(st["missing"])
+                + ". Se están descargando con D:\\AI_MODELS\\descargar_klein.ps1.",
+            },
+        )
+    if require_comfy and not remote_hf:
+        await _require_comfyui("klein_edit_requires_comfyui", "Tu foto + texto necesita ComfyUI local abierto.")
+    import identity_pack
+
+    identity_urls = identity_pack.collect_identity_urls(req.image_url, list(req.identity_urls or []))
+    identity_paths = identity_pack.resolve_identity_paths(identity_urls, _abs_path_from_url)
+    if not identity_paths:
+        raise HTTPException(400, "No encuentro tu foto. Súbela otra vez.")
+    image_path = identity_paths[0]
+    face_path = identity_pack.pick_best_identity_path(identity_paths) or image_path
+    partner_urls = identity_pack.collect_identity_urls(
+        req.guide_url, list(req.partner_urls or [])
+    )
+    partner_paths = identity_pack.resolve_identity_paths(partner_urls, _abs_path_from_url)
+    if (req.guide_url.strip() or req.partner_urls) and not partner_paths:
+        raise HTTPException(400, "No encuentro la foto de abajo. Súbela otra vez.")
+    partner_plan = identity_pack.partner_reference_plan(partner_paths)
+    guide_path = partner_plan["primary"]
+    pair_info = klein_edit.pairing_row(pairing, act)
+    if act == "libre" and len(user_text) < 2 and not guide_path:
+        raise HTTPException(400, "Sube la foto de abajo o escribe qué quieres cambiar.")
+    anatomy_path = ""
+    if req.anatomy_url.strip():
+        anatomy_path = _abs_path_from_url(req.anatomy_url.strip())
+        if not Path(anatomy_path).is_file():
+            raise HTTPException(400, "No encuentro la referencia anatómica. Súbela otra vez.")
+    klein_local = (not remote_hf) and route["engine"] == "klein"
+    identity_sheet_path = ""
+    if klein_local and len(identity_paths) > 1:
+        made_sheet = identity_pack.make_identity_sheet(identity_paths)
+        if made_sheet:
+            identity_sheet_path = str(made_sheet)
+    extra_identity = (
+        [identity_sheet_path]
+        if identity_sheet_path
+        else identity_pack.extra_klein_identity_paths(identity_paths, image_path)
+    )
+    identity_slots = 1 + len(extra_identity)
+    identity_photo_count = len(identity_paths) if identity_sheet_path else identity_slots
+    params = {
+        "image_url": identity_urls[0],
+        "identity_urls": identity_urls,
+        "image_path": image_path,
+        "identity_paths": identity_paths,
+        "identity_extra_paths": extra_identity,
+        "identity_sheet": bool(identity_sheet_path),
+        "face_path": face_path,
+        "guide_url": partner_urls[0] if partner_urls else "",
+        "guide_path": guide_path,
+        "partner_urls": partner_urls,
+        "partner_sheet_path": partner_plan["sheet"],
+        "partner_count": partner_plan["count"],
+        "anatomy_url": req.anatomy_url.strip(),
+        "anatomy_path": anatomy_path,
+        "user_prompt": user_text,
+        "prompt": klein_edit.build_prompt(
+            user_text,
+            act,
+            has_guide=bool(guide_path),
+            has_anatomy=bool(anatomy_path),
+            partner=partner,
+            pene_size=req.pene_size,
+            role=req.role,
+            identity_count=identity_slots,
+            identity_photo_count=identity_photo_count,
+            identity_sheet=bool(identity_sheet_path),
+            partner_count=partner_plan["count"],
+            pairing=pairing,
+            nipple_size=req.nipple_size,
+            nipple_points=req.nipple_points,
+        ),
+        "act": act,
+        "pairing": pairing,
+        "partner": partner,
+        "pene_size": req.pene_size,
+        "nipple_size": req.nipple_size,
+        "nipple_points": klein_edit.clamp_nipple_points(req.nipple_points),
+        "role": req.role,
+        "quality": req.quality,
+        "_force_comfyui": not remote_hf,
+        "_local_only": not remote_hf,
+        "_lock_face_after": (not remote_hf) and (
+            klein_edit.should_lock_face(
+                {"guide_path": guide_path, "act": act, "pairing": pairing}
+            )
+            or (pairing == "yo" and len(identity_paths) >= 2)
+            or act == "crece_pezones"
+        ),
+    }
+    if remote_hf:
+        params["_remote_engine"] = "qwen21_hf"
+        return params
+    if route["engine"] != "klein":
+        flux = act_engine_router.build_flux_params(
+            req=req,
+            choice=route,
+            image_path=image_path,
+            guide_path=guide_path,
+            prompt=params["prompt"],
+            anatomy_path=anatomy_path,
+        )
+        flux["face_path"] = face_path
+        flux["pairing"] = pairing
+        flux["partner"] = partner
+        flux["identity_urls"] = identity_urls
+        flux["identity_paths"] = identity_paths
+        flux["identity_extra_paths"] = extra_identity
+        if len(identity_paths) >= 2:
+            flux["_lock_face_after"] = True
+        params = flux
+    elif klein_edit.pairing_row(pairing, act)["bottom_role"] == "partner":
+        lock_user, lock_other = klein_edit.partner_face_locks(pairing, guide=bool(guide_path))
+        params["_lock_face_after"] = lock_user
+        params["_lock_second_face"] = lock_other
+    return params
+
+
+@api.post("/generate/klein-edit", response_model=JobOut)
+async def generate_klein_edit(req: KleinEditRequest, background: BackgroundTasks):
+    """Tu foto + texto. Klein local por defecto; Hugging Face solo si remote_hf."""
+    params = await _prepare_klein_edit_params(req)
+    job = await _create_job("klein_edit", req.prompt.strip(), params)
+    await _dispatch_generation(job["id"], "klein_edit", params, background)
+    return JobOut(**job)
+
+
+@api.post("/generate/klein-edit-series")
+async def generate_klein_edit_series(req: KleinEditSeriesRequest, background: BackgroundTasks):
+    """Sesión de fotos Klein: misma cara, 2–30 imágenes, una detrás de otra."""
+    count = min(MAX_SERIES_COUNT, max(2, int(req.output_count)))
+    frame_notes = [str(x or "") for x in (req.frames or [])]
+    user_prompts = _session_frame_user_prompts(
+        req.prompt, req.prompt_mode, frame_notes, count
+    )
+    if req.prompt_mode == "per_frame" and not any(p.strip() for p in user_prompts) and not req.prompt.strip() and not req.guide_url.strip():
+        raise HTTPException(400, "Escribe un prompt por foto, o un prompt común para toda la sesión.")
+    import identity_pack
+
+    probe = next((p for p in user_prompts if (p or "").strip()), req.prompt)
+    first = KleinEditRequest(
+        image_url=req.image_url,
+        identity_urls=list(req.identity_urls or []),
+        guide_url=req.guide_url,
+        partner_urls=list(req.partner_urls or []),
+        anatomy_url=req.anatomy_url,
+        prompt=probe,
+        act=req.act if req.prompt_mode != "per_frame" else "libre",
+        pairing=req.pairing,
+        partner=req.partner,
+        pene_size=req.pene_size,
+        nipple_size=req.nipple_size,
+        nipple_points=req.nipple_points,
+        role=req.role,
+        quality=req.quality,
+        remote_hf=req.remote_hf,
+    )
+    await _prepare_klein_edit_params(first)
+
+    series_id = uuid.uuid4().hex
+    series_meta = {
+        "id": series_id,
+        "title": (req.title or "").strip() or "Sesión",
+        "mode": "session",
+        "job_type": "klein_edit",
+        "prompt_mode": req.prompt_mode,
+        "output_count": count,
+        "master_brief": req.prompt.strip(),
+        "frame_user_prompts": user_prompts,
+        "frame_prompts": user_prompts,
+        "frame_notes": frame_notes,
+        "klein_base": {
+            "image_url": req.image_url,
+            "identity_urls": list(req.identity_urls or []),
+            "guide_url": req.guide_url.strip(),
+            "partner_urls": list(req.partner_urls or []),
+            "anatomy_url": req.anatomy_url.strip(),
+            "act": req.act,
+            "pairing": req.pairing,
+            "partner": req.partner,
+            "pene_size": req.pene_size,
+            "nipple_size": req.nipple_size,
+            "nipple_points": list(req.nipple_points or []),
+            "role": req.role,
+            "quality": req.quality,
+            "remote_hf": bool(req.remote_hf),
+        },
+        "subject_refs": identity_pack.collect_identity_urls(req.image_url, list(req.identity_urls or [])),
+        "pose_refs": [req.guide_url.strip()] if req.guide_url.strip() else [],
+        "job_ids": [],
+        "frame_results": _seed_frame_results(count),
+        "status": "generating",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    _save_series(series_meta)
+
+    async def _run_klein_series(s_meta: dict, prompts: list[str]):
+        from series_batch_engine import save_series as _sv
+        from series_batch_engine import series_cancel_requested
+
+        job_ids: list[str] = []
+        for i, up in enumerate(prompts):
+            if series_cancel_requested(s_meta["id"]):
+                _halt_series(s_meta, i)
+                return
+            try:
+                kw = _klein_frame_request_kwargs(s_meta, i)
+                if not str(kw.get("prompt") or "").strip():
+                    kw["prompt"] = up
+                frame_req = KleinEditRequest(**kw)
+                params = await _prepare_klein_edit_params(frame_req, require_comfy=(i == 0))
+                params["_series_id"] = s_meta["id"]
+                params["_frame_index"] = i
+                job = await _create_job("klein_edit", up, params)
+                job_ids.append(job["id"])
+                s_meta["job_ids"] = job_ids
+                s_meta["frame_results"][str(i)] = {"job_id": job["id"], "status": "pending", "image_url": None}
+                _sv(s_meta)
+                await _dispatch_generation(job["id"], "klein_edit", params)
+                await _wait_job_terminal(job["id"])
+                if series_cancel_requested(s_meta["id"]):
+                    _halt_series(s_meta, i + 1)
+                    return
+            except Exception as e:
+                detail = getattr(e, "detail", None)
+                if isinstance(detail, dict):
+                    msg = str(detail.get("message") or detail)
+                else:
+                    msg = str(detail or e)
+                s_meta["frame_results"][str(i)] = {
+                    "job_id": (s_meta.get("frame_results") or {}).get(str(i), {}).get("job_id") or "",
+                    "status": "error",
+                    "image_url": None,
+                    "error": msg[:400],
+                }
+                _sv(s_meta)
+
+    background.add_task(_run_klein_series, series_meta, user_prompts)
+    return {
+        "series_id": series_id,
+        "title": series_meta["title"],
+        "mode": "session",
+        "output_count": count,
+        "frame_count": count,
+        "frame_prompts": user_prompts,
+        "status": "generating",
+    }
 
 
 async def _prepare_character_evolution_params(req: CharacterEvolutionRequest) -> dict:
@@ -5194,30 +6350,37 @@ async def _prepare_character_evolution_params(req: CharacterEvolutionRequest) ->
             },
         )
 
-    stage_err = cev.validate_evolution_stage(req.evolution_stage)
-    if stage_err:
-        code = (
-            "blocked_age_stage"
-            if (req.evolution_stage or "").strip().lower() in cev.BLOCKED_UNDERAGE_STAGES
-            else "invalid_evolution_stage"
-        )
-        raise HTTPException(422, detail={"code": code, "message": stage_err})
+    age_mirror = cev.is_age_mirror_mode(req.current_age, req.target_age)
+    if not age_mirror:
+        stage_err = cev.validate_evolution_stage(req.evolution_stage)
+        if stage_err:
+            code = (
+                "blocked_age_stage"
+                if (req.evolution_stage or "").strip().lower() in cev.BLOCKED_UNDERAGE_STAGES
+                else "invalid_evolution_stage"
+            )
+            raise HTTPException(422, detail={"code": code, "message": stage_err})
 
     safety_err = cev.validate_adult_only(
         req.prompt,
         req.negative_prompt,
-        cev.EVOLUTION_STAGES.get(req.evolution_stage, {}).get("prompt", ""),
+        req.user_intent,
+        age_mirror=age_mirror,
     )
     if safety_err:
         raise HTTPException(
             422,
-            detail={"code": "adult_only_blocked", "message": safety_err},
+            detail={"code": "prompt_blocked", "message": safety_err},
         )
 
     params = req.model_dump()
     params["image_path"] = _abs_path_from_url(req.image_url)
     if not Path(params["image_path"]).is_file():
         raise HTTPException(400, "Imagen base no encontrada.")
+
+    if age_mirror:
+        _apply_age_mirror_subject_mask(req, params)
+        _downscale_age_mirror_assets(params)
 
     ref_url = (req.reference_image_url or "").strip()
     if ref_url:
@@ -5226,57 +6389,191 @@ async def _prepare_character_evolution_params(req: CharacterEvolutionRequest) ->
             raise HTTPException(400, "Referencia opcional no encontrada.")
         params["reference_image_url"] = ref_url
 
-    denoise = cev.intensity_to_denoise(req.intensity, req.evolution_stage)
-    params["denoise_strength"] = denoise
-    params["prompt"] = cev.build_prompt(
-        req.evolution_stage,
-        preserve_pose=req.preserve_pose,
-        preserve_clothing=req.preserve_clothing,
-        extra_prompt=req.prompt,
-    )
-    params["negative_prompt"] = (req.negative_prompt or "").strip() or cev.DEFAULT_NEGATIVE
-    params["subject_strength"] = (
-        max(0.45, min(0.95, 0.45 + (req.intensity / 200.0)))
-        if req.preserve_identity
-        else 0.18
-    )
+    ckpts, loras_installed = await _fetch_comfyui_model_names()
+    params["_comfy_lora_names"] = loras_installed
 
-    if req.lora_name and req.lora_strength is not None and req.lora_strength != 0.0:
-        params["loras"] = [{"name": req.lora_name.strip(), "strength": float(req.lora_strength)}]
+    if age_mirror:
+        cur_age = cev.clamp_age(req.current_age)
+        tgt_age = cev.clamp_age(req.target_age)
+        lora_strength = (
+            float(req.lora_strength)
+            if req.lora_strength is not None
+            else cev.ages_to_lora_strength(cur_age, tgt_age)
+        )
+        age_lora = cev.pick_age_lora(
+            loras_installed,
+            preferred=(req.age_lora_name or req.lora_name or "").strip(),
+        )
+        clothing_lock = cev.effective_preserve_clothing(
+            cur_age,
+            tgt_age,
+            preserve_clothing=req.preserve_clothing,
+        )
+        merged_extra = cev.combine_age_mirror_user_text(req.user_intent, req.prompt)
+        framing = cev.infer_age_mirror_framing(merged_extra, image_path=params["image_path"])
+        nipple_enlarge = cev.wants_nipple_enlargement(merged_extra)
+        nipple_reference_lock = cev.wants_nipple_reference_match(merged_extra) and not nipple_enlarge
+        anatomy_lock = (
+            cev.wants_anatomy_preservation(merged_extra)
+            or cev.wants_nipple_size_emphasis(merged_extra)
+            or nipple_reference_lock
+        ) and not nipple_enlarge
+        params["age_mirror_framing"] = framing
+        params["denoise_strength"] = cev.age_delta_to_denoise(
+            cur_age,
+            tgt_age,
+            framing=framing,
+            anatomy_lock=anatomy_lock,
+            nipple_enlarge=nipple_enlarge,
+            nipple_reference_lock=nipple_reference_lock,
+        )
+        params["nipple_reference_lock"] = nipple_reference_lock
+        params["prompt"] = cev.build_age_mirror_prompt(
+            cur_age,
+            tgt_age,
+            preserve_pose=req.preserve_pose,
+            preserve_clothing=clothing_lock,
+            adapt_clothing_era=req.adapt_clothing_era or (tgt_age < cur_age and tgt_age <= 17),
+            extra_prompt=merged_extra,
+            framing=framing,
+            image_path=params["image_path"],
+        )
+        params["negative_prompt"] = (
+            (req.negative_prompt or "").strip()
+            or f"{cev.DEFAULT_NEGATIVE}, {cev.age_mirror_negative_extra(merged_extra)}"
+        )
+        params["subject_strength"] = cev.age_mirror_subject_strength(
+            cur_age,
+            tgt_age,
+            preserve_identity=req.preserve_identity,
+        )
+        params["age_mirror_ip_bypass"] = cev.age_mirror_bypass_ipadapter()
+        params["ipadapter_end_at"] = cev.age_mirror_ipadapter_end_at(cur_age, tgt_age)
+        qmode = cev.normalize_age_mirror_quality(getattr(req, "quality_mode", None))
+        params.update(cev.age_mirror_engine_params(cur_age, tgt_age, quality_mode=qmode))
+        if age_lora and lora_strength != 0.0:
+            params["loras"] = [{
+                "name": cev.match_comfy_lora_name(age_lora, loras_installed),
+                "strength": lora_strength,
+                "role": "age",
+            }]
+        cev.attach_nipple_preservation_lora(params, loras_installed, merged_extra)
+        params["age_mirror"] = True
+        params["current_age"] = cur_age
+        params["target_age"] = tgt_age
+        params["age_lora_resolved"] = age_lora
+        params["age_lora_strength"] = lora_strength
+        params["preserve_clothing_effective"] = clothing_lock
+    else:
+        denoise = cev.intensity_to_denoise(req.intensity, req.evolution_stage)
+        params["denoise_strength"] = denoise
+        params["prompt"] = cev.build_prompt(
+            req.evolution_stage,
+            preserve_pose=req.preserve_pose,
+            preserve_clothing=req.preserve_clothing,
+            extra_prompt=req.prompt,
+        )
+        params["negative_prompt"] = (req.negative_prompt or "").strip() or cev.DEFAULT_NEGATIVE
+        params["subject_strength"] = (
+            max(0.45, min(0.95, 0.45 + (req.intensity / 200.0)))
+            if req.preserve_identity
+            else 0.18
+        )
+        if req.lora_name and req.lora_strength is not None and req.lora_strength != 0.0:
+            params["loras"] = [{"name": req.lora_name.strip(), "strength": float(req.lora_strength)}]
+
+    char_id = (req.character_id or "").strip()
+    if char_id:
+        doc = await _get_character_or_404(char_id)
+        lora_fn = (doc.get("lora_library_filename") or "").strip()
+        trigger = (doc.get("trigger_word") or doc.get("character_slug") or "").strip()
+        prompt_txt = params.get("prompt") or ""
+        if trigger and trigger.lower() not in prompt_txt.lower():
+            params["prompt"] = f"{trigger}, {prompt_txt}".strip(", ")
+        if lora_fn:
+            raw_identity = (
+                f"characters\\{lora_fn}"
+                if "\\" not in lora_fn and "/" not in lora_fn
+                else lora_fn
+            )
+            identity_lora = cev.match_comfy_lora_name(raw_identity, loras_installed)
+            if loras_installed and identity_lora not in loras_installed:
+                bare = identity_lora.replace("\\", "/").rsplit("/", 1)[-1].lower()
+                if not any(
+                    (n or "").replace("\\", "/").rsplit("/", 1)[-1].lower() == bare
+                    for n in loras_installed
+                ):
+                    raise HTTPException(
+                        422,
+                        detail={
+                            "code": "character_lora_not_in_comfyui",
+                            "message": (
+                                f"LoRA del personaje «{identity_lora}» no está en ComfyUI. "
+                                "Copia el .safetensors a models/loras/characters/ y reinicia ComfyUI, "
+                                "o desactiva «Usar LoRA de personaje»."
+                            ),
+                        },
+                    )
+            identity_entry = {
+                "name": identity_lora,
+                "strength": float(req.identity_lora_strength),
+                "role": "identity",
+            }
+            loras = list(params.get("loras") or [])
+            params["loras"] = [identity_entry] + loras
+            params["identity_lora"] = identity_lora
+        if not ref_url and req.preserve_identity:
+            thumb = ((doc.get("image_urls") or []) + [""])[0].strip()
+            if thumb:
+                params["reference_image_url"] = thumb
+        params["character_id"] = char_id
+        params["character_name"] = doc.get("name") or char_id
 
     params["visual_profile"] = "privado_local"
     params["_force_comfyui"] = True
     params["_local_only"] = True
-    params["quality_mode"] = "quality"
+    if age_mirror:
+        params["quality_mode"] = cev.normalize_age_mirror_quality(getattr(req, "quality_mode", None))
+        params["_profile_checkpoint_hint"] = "juggernaut"
+        ckpt = cev.pick_age_mirror_checkpoint(
+            ckpts,
+            preferred=(req.checkpoint or "").strip(),
+        )
+        if ckpt:
+            params["checkpoint"] = ckpt
+    else:
+        params["quality_mode"] = "quality"
+        import privado_local_routing
 
-    import privado_local_routing
-
-    ckpts, loras = await _fetch_comfyui_model_names()
-    resolution = privado_local_routing.resolve_privado_local_models(
-        installed_checkpoints=ckpts,
-        installed_loras=loras,
-        user_checkpoint=(req.checkpoint or "").strip(),
-        user_lora=(req.lora_name or "").strip(),
-        has_subject=bool(ref_url or req.preserve_identity),
-        has_pose=False,
-    )
-    if resolution.get("checkpoint"):
-        params["checkpoint"] = resolution["checkpoint"]
+        resolution = privado_local_routing.resolve_privado_local_models(
+            installed_checkpoints=ckpts,
+            installed_loras=loras_installed,
+            user_checkpoint=(req.checkpoint or "").strip(),
+            user_lora=(params.get("age_lora_resolved") or req.lora_name or "").strip(),
+            has_subject=bool(ref_url or req.preserve_identity),
+            has_pose=False,
+        )
+        if resolution.get("checkpoint"):
+            params["checkpoint"] = resolution["checkpoint"]
 
     stage_meta = cev.EVOLUTION_STAGES.get(req.evolution_stage, {})
-    age_lora_used = False
-    for item in params.get("loras") or []:
-        name = (item.get("name") or "").lower()
-        if any(k in name for k in ("age", "slider", "young", "old", "elder")):
-            age_lora_used = True
-            break
+    age_lora_used = bool(params.get("age_lora_resolved")) and bool(params.get("loras"))
     meta = params.setdefault("_photo_meta", {})
     meta.update({
-        "edit_mode": "character_evolution",
+        "edit_mode": "age_mirror" if age_mirror else "character_evolution",
         "base_image": req.image_url,
         "reference_image": ref_url or None,
-        "evolution_stage": req.evolution_stage,
-        "evolution_label": stage_meta.get("label"),
+        "current_age": params.get("current_age"),
+        "target_age": params.get("target_age"),
+        "age_lora": params.get("age_lora_resolved"),
+        "age_lora_strength": params.get("age_lora_strength"),
+        "character_id": params.get("character_id"),
+        "character_name": params.get("character_name"),
+        "identity_lora": params.get("identity_lora"),
+        "identity_lora_strength": float(req.identity_lora_strength) if char_id else None,
+        "adapt_clothing_era": req.adapt_clothing_era,
+        "evolution_stage": req.evolution_stage if not age_mirror else None,
+        "evolution_label": stage_meta.get("label") if not age_mirror else "Espejo de edad",
         "intensity": req.intensity,
         "preserve_identity": req.preserve_identity,
         "preserve_pose": req.preserve_pose,
@@ -5284,14 +6581,22 @@ async def _prepare_character_evolution_params(req: CharacterEvolutionRequest) ->
         "workflow": "character_evolution.json",
         "workflow_template": "character_evolution.json",
         "checkpoint": params.get("checkpoint"),
-        "lora": req.lora_name or None,
+        "lora": params.get("age_lora_resolved") or req.lora_name or None,
         "local_only": True,
         "cloud_allowed": False,
         "age_lora_used": age_lora_used,
         "experimental": True,
-        "motor_note": "img2img SDXL + IP-Adapter · prompt por etapa · LoRA edad opcional",
+        "motor_note": (
+            "img2img SDXL + IP-Adapter + Age Slider LoRA · edad actual → objetivo"
+            if age_mirror
+            else "img2img SDXL + IP-Adapter · prompt por etapa · LoRA edad opcional"
+        ),
     })
-    params["engine_stack"] = "LOCAL · evolución experimental (solo adultos)"
+    params["engine_stack"] = (
+        "LOCAL · Espejo de edad (Age Slider LoRA)"
+        if age_mirror
+        else "LOCAL · evolución experimental"
+    )
     return params
 
 
@@ -5299,29 +6604,27 @@ async def _prepare_character_evolution_params(req: CharacterEvolutionRequest) ->
 async def character_evolution_preview(checkpoint: str = ""):
     """Preview del módulo Evolución de personaje."""
     import character_evolution as cev
-    import privado_local_routing
 
     comfy_ok = await _comfyui_is_reachable()
     status = await cev.check_operational(engines.config.comfyui_url or "")
     ckpts, loras = await _fetch_comfyui_model_names()
-    resolution = privado_local_routing.resolve_privado_local_models(
-        installed_checkpoints=ckpts,
-        installed_loras=loras,
-        user_checkpoint=checkpoint.strip(),
-        user_lora="",
-        has_subject=True,
-        has_pose=False,
-    )
+    age_ckpt = cev.pick_age_mirror_checkpoint(ckpts, preferred=checkpoint.strip())
     age_loras = [
         n for n in loras
         if any(k in n.lower() for k in ("age", "slider", "young", "old", "elder"))
     ]
+    default_age_lora = cev.pick_age_lora(loras)
+    import identity_face_auto as ifa
+
     return {
-        "mode": "character_evolution",
+        "mode": "age_mirror",
         "local_only": True,
         "cloud_allowed": False,
         "comfyui_reachable": comfy_ok,
         "workflow_ready": _character_evolution_workflow_ready(),
+        "subject_select_workflow_ready": _character_evolution_subject_workflow_ready(),
+        "face_detector_available": ifa.face_detector_available(),
+        "subject_segmentation_available": _age_mirror_segmentation_available(),
         "workflow_template": "character_evolution.json",
         "operational": status.get("operational"),
         "evolution_status": status,
@@ -5329,13 +6632,19 @@ async def character_evolution_preview(checkpoint: str = ""):
             {"id": sid, "label": cfg["label"]}
             for sid, cfg in cev.EVOLUTION_STAGES.items()
         ],
-        "checkpoint": resolution.get("checkpoint") or resolution.get("checkpoint_hint"),
-        "age_lora_available": bool(age_loras),
-        "age_loras": age_loras[:8],
-        "adult_only": True,
+        "checkpoint": age_ckpt or "",
+        "age_lora_available": bool(default_age_lora),
+        "default_age_lora": default_age_lora,
+        "age_loras": age_loras[:12],
+        "age_lora_strength_range": {"min": -4, "max": 4},
+        "recommended_age_lora": cev.DEFAULT_AGE_LORA,
+        "age_mirror_quality_modes": cev.age_mirror_quality_labels(),
+        "default_quality_mode": cev.normalize_age_mirror_quality(None),
         "warning": (
-            "Experimental · evolución local del personaje. Solo adultos. "
-            "Puede requerir ajuste de prompt o LoRA de edad."
+            "Espejo de edad: sube tu foto, indica edad actual y edad objetivo (0–99). "
+            "Motor: img2img + Age Slider LoRA (−4 más joven … +4 más viejo). "
+            "Con varias personas en cuadro usa «Seleccionar persona» (detección automática). "
+            "Instala age_slider_sdxl.safetensors en ComfyUI/models/loras si falta. "
         ),
     }
 
@@ -5345,18 +6654,18 @@ async def generate_character_evolution(req: CharacterEvolutionRequest, backgroun
     """Evolución de personaje adulto. LOCAL ONLY."""
     await _reload_engine_from_db()
     print(
-        "[CHARACTER_EVOLUTION] request",
+        "[AGE_MIRROR] request",
         {
             "image_url": (req.image_url or "")[:80],
-            "stage": req.evolution_stage,
-            "intensity": req.intensity,
+            "current_age": req.current_age,
+            "target_age": req.target_age,
             "preserve_identity": req.preserve_identity,
         },
         flush=True,
     )
     params = await _prepare_character_evolution_params(req)
     job = await _create_job("character_evolution", params["prompt"], params)
-    background.add_task(_run_generation, job["id"], "character_evolution", params)
+    await _dispatch_generation(job["id"], "character_evolution", params, background)
     return JobOut(**job)
 
 
@@ -5431,7 +6740,7 @@ async def generate_identity_edit(req: IdentityEditRequest, background: Backgroun
     params = await _prepare_identity_edit_params(req)
     job = await _create_job("identity_edit", params["prompt"], params)
     print("[IDENTITY_EDIT] job created", job["id"], flush=True)
-    background.add_task(_run_generation, job["id"], "identity_edit", params)
+    await _dispatch_generation(job["id"], "identity_edit", params, background)
     return JobOut(**job)
 
 
@@ -5483,35 +6792,62 @@ async def generate_sculptor(req: SculptorRequest, background: BackgroundTasks):
     )
     job = await _create_job("sculptor", params["prompt"], params)
     print("[SCULPTOR] job created", job["id"], "engine=", engines.config.mode, flush=True)
-    background.add_task(_run_generation, job["id"], "sculptor", params)
+    await _dispatch_generation(job["id"], "sculptor", params, background)
     return JobOut(**job)
 
 
 # ---------------------------------------------------------------------------
-# Routes — jobs / gallery
+
+register_age_mirror_routes(
+    api,
+    AgeMirrorDeps(
+        db=db,
+        upload_dir=UPLOAD_DIR,
+        video_dir=VIDEO_DIR,
+        job_out_model=JobOut,
+        reconcile_stale_job=_reconcile_stale_job,
+        prepare_character_evolution_params=_prepare_character_evolution_params,
+        create_job=_create_job,
+        run_generation=_run_generation,
+        update_job=_update_job,
+        fail_job=_fail_job,
+        require_comfyui=_require_comfyui,
+        reload_engine_from_db=_reload_engine_from_db,
+        abs_path_from_url=_abs_path_from_url,
+        resolve_batch_item_settings=_resolve_batch_item_settings,
+        downscale_age_mirror_assets=_downscale_age_mirror_assets,
+        age_mirror_segmentation_available=_age_mirror_segmentation_available,
+    ),
+)
+
+
+# Routes — jobs / gallery (router en routes/jobs.py)
 # ---------------------------------------------------------------------------
 
-@api.get("/jobs", response_model=list[JobOut])
-async def list_jobs(limit: int = 50):
-    cursor = db.jobs.find({}, {"_id": 0}).sort("created_at", -1).limit(limit)
-    items = await cursor.to_list(length=limit)
-    return [JobOut(**i) for i in items]
+async def _find_job_doc(job_id: str) -> dict | None:
+    return await db.jobs.find_one({"id": job_id}, {"_id": 0})
 
 
-@api.get("/jobs/{job_id}", response_model=JobOut)
-async def get_job(job_id: str):
-    job = await db.jobs.find_one({"id": job_id}, {"_id": 0})
-    if not job:
-        raise HTTPException(404, "Job no encontrado")
-    return JobOut(**job)
+register_visual_profile_routes(api)
+
+register_queue_routes(
+    api,
+    db=db,
+    job_out_model=JobOut,
+    reconcile_stale_job=_reconcile_stale_job,
+    comfy_base_url=_comfyui_base_url,
+)
 
 
-@api.delete("/jobs/{job_id}")
-async def delete_job(job_id: str):
-    res = await db.jobs.delete_one({"id": job_id})
-    if not res.deleted_count:
-        raise HTTPException(404, "Job no encontrado")
-    return {"deleted": True}
+register_jobs_routes(
+    api,
+    db=db,
+    job_out_model=JobOut,
+    fail_job=_fail_job,
+    find_job=_find_job_doc,
+    update_job=_update_job,
+    comfy_base_url=_comfyui_base_url,
+)
 
 
 app.include_router(api)
@@ -5526,17 +6862,81 @@ app.add_middleware(
 
 
 @app.on_event("startup")
+async def _startup_comfyui_worker():
+    import comfyui_worker as cw
+
+    cw.start(_run_generation)
+
+
+@app.on_event("startup")
+async def _startup_comfyui_autostart():
+    """Si ComfyUI no responde al arrancar el backend, lanzar Start-ComfyUI.ps1 en segundo plano."""
+    if os.environ.get("GENESIS_COMFYUI_AUTOSTART", "1").strip().lower() in {"0", "false", "no", "off"}:
+        return
+
+    async def _boot() -> None:
+        await asyncio.sleep(1.5)
+        try:
+            doc = await db.engine_config.find_one({"_id": "singleton"}, {"_id": 0})
+            if doc:
+                engines.config.load_from(doc)
+            if await _comfyui_is_reachable():
+                logger.info("ComfyUI ya activo en %s", _comfyui_base_url())
+                return
+            if os.name != "nt":
+                return
+            logger.info("ComfyUI no responde — auto-arranque en %s", _comfyui_base_url())
+            result = await cum.start_or_restart(
+                engines.config.comfyui_url,
+                restart=False,
+                max_wait_sec=120,
+            )
+            if result.get("ok"):
+                logger.info("ComfyUI auto-arranque OK: %s", result.get("comfyui_url"))
+            else:
+                logger.warning("ComfyUI auto-arranque falló: %s", result.get("message"))
+        except Exception as exc:
+            logger.warning("ComfyUI auto-arranque: %s", exc)
+
+    asyncio.create_task(_boot())
+
+
+@app.on_event("startup")
 async def _startup_flux_anatomy_lora():
-    try:
-        flux_anatomy_lora_bootstrap.LORA_LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
-        r = flux_anatomy_lora_bootstrap.ensure_flux_anatomy_lora_downloaded(force=False)
-        if r.get("ok"):
-            lora_inspector.clear_lora_basename_index()
-    except Exception as e:
-        logger.warning("Startup LoRA anatomía FLUX: %s", e)
+    """Los LoRA de arranque no pueden bloquear la subida de fotos."""
+
+    async def _boot() -> None:
+        try:
+            flux_anatomy_lora_bootstrap.LORA_LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
+            r = await asyncio.to_thread(
+                flux_anatomy_lora_bootstrap.ensure_flux_anatomy_lora_downloaded, False
+            )
+            if r.get("ok"):
+                lora_inspector.clear_lora_basename_index()
+        except Exception as e:
+            logger.warning("Startup LoRA anatomía FLUX: %s", e)
+        try:
+            r_age = await asyncio.to_thread(age_mirror_lora_bootstrap.ensure_age_mirror_lora_installed, False)
+            if r_age.get("ok"):
+                lora_inspector.clear_lora_basename_index()
+                logger.info("Age Slider LoRA: %s", r_age.get("comfy_path") or r_age.get("library_path"))
+        except Exception as e:
+            logger.warning("Startup Age Slider LoRA: %s", e)
+        try:
+            await resume_interrupted_age_mirror_batches()
+        except Exception as e:
+            logger.warning("Startup reanudar series espejo de edad: %s", e)
+
+    asyncio.create_task(_boot())
 
 
 @app.on_event("shutdown")
 async def _shutdown():
+    try:
+        import comfyui_worker as cw
+
+        await cw.shutdown()
+    except Exception as exc:
+        logger.warning("ComfyUI worker shutdown: %s", exc)
     if mongo_client is not None:
         mongo_client.close()

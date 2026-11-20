@@ -7,13 +7,15 @@
  *   narrative        → secuencia de escenas con progresión narrativa
  *   shot_list        → lista de planos (general→detalle)
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
     ArrowUpToLine, CheckCircle2, ChevronDown, ChevronUp,
     Download, ExternalLink, Film, Layers, Loader2,
-    Play, RefreshCw, X, Zap, Plus, Trash2,
+    Play, RefreshCw, Zap, Plus, Trash2,
 } from "lucide-react";
 import { api, absUrl, formatAxiosDetail } from "../lib/api";
+import { detectAdultLocalIntent } from "../lib/visualProfiles";
+import { useResourcePoll } from "../lib/useResourcePoll";
 
 /* ── Constantes ─────────────────────────────────────────────── */
 const MODES = [
@@ -46,6 +48,8 @@ const MODES = [
         color: "#ec4899",
     },
 ];
+
+export const SERIES_COUNT_OPTIONS = [2, 4, 6, 8, 10, 12, 16, 20, 24, 30];
 
 const DEFAULT_SHOT_NOTES = [
     "Plano general — escena completa, todo el entorno visible",
@@ -98,6 +102,7 @@ function FrameList({ frames, onChange, mode, count }) {
 
     // Auto-fill desde shot list por defecto
     const placeholder = (i) => {
+        if (mode === "per_frame_prompts") return `Foto ${i + 1}: describe esta imagen…`;
         if (mode === "shot_list") return DEFAULT_SHOT_NOTES[i % DEFAULT_SHOT_NOTES.length];
         if (mode === "narrative") return `Escena ${i + 1}: describe qué pasa en este momento...`;
         if (mode === "pose_gallery") return `Pose ref ${i + 1}: opcional — detalle de acción o encuadre`;
@@ -107,7 +112,12 @@ function FrameList({ frames, onChange, mode, count }) {
     return (
         <div className="space-y-2">
             <div className="flex items-center justify-between">
-                <label className="label text-[11px]">Notas por frame <span style={{ color: "var(--text-muted)" }}>(opcional)</span></label>
+                <label className="label text-[11px]">
+                    {mode === "per_frame_prompts" ? "Prompt de cada foto" : "Notas por foto"}
+                    {mode !== "per_frame_prompts" && (
+                        <span style={{ color: "var(--text-muted)" }}> (opcional)</span>
+                    )}
+                </label>
                 <button
                     type="button"
                     onClick={addFrame}
@@ -150,39 +160,28 @@ function FrameList({ frames, onChange, mode, count }) {
     );
 }
 
+const SERIES_TERMINAL = new Set(["done", "completed", "error", "cancelled"]);
+
 /* ── Resultados de serie ─────────────────────────────────────── */
-function SeriesResults({ seriesId, title, totalCount, onClose, onOpenImage }) {
+export function SeriesResults({ seriesId, title, totalCount, onClose, onCancel, onOpenImage }) {
     const [results, setResults] = useState(null);
     const [rerunning, setRerunning] = useState(null);
-    const pollRef = useRef(null);
+    const [downloading, setDownloading] = useState(false);
+    const [pollReset, setPollReset] = useState(0);
 
-    useEffect(() => {
-        if (!seriesId) return;
-        const poll = async () => {
-            try {
-                const r = await api.get(`/photo-series/${seriesId}/results`);
-                setResults(r.data);
-                if (["done", "completed", "error"].includes(r.data.status)) {
-                    clearInterval(pollRef.current);
-                }
-            } catch (_) {}
-        };
-        poll();
-        pollRef.current = setInterval(poll, 3000);
-        return () => clearInterval(pollRef.current);
-    }, [seriesId]);
+    useResourcePoll(seriesId ? `/photo-series/${seriesId}/results` : null, {
+        enabled: Boolean(seriesId),
+        intervalMs: 1500,
+        resetKey: pollReset,
+        isTerminal: (data) => SERIES_TERMINAL.has(data.status),
+        onUpdate: (data) => setResults(data),
+    });
 
     async function rerunFrame(frameIndex) {
         setRerunning(frameIndex);
         try {
             await api.post(`/photo-series/${seriesId}/rerun-frame/${frameIndex}`);
-            // Reiniciar polling
-            if (pollRef.current) clearInterval(pollRef.current);
-            pollRef.current = setInterval(async () => {
-                const r = await api.get(`/photo-series/${seriesId}/results`);
-                setResults(r.data);
-                if (["done", "completed", "error"].includes(r.data.status)) clearInterval(pollRef.current);
-            }, 3000);
+            setPollReset((n) => n + 1);
         } catch (e) {
             console.error("Re-run error", e);
         } finally {
@@ -190,23 +189,56 @@ function SeriesResults({ seriesId, title, totalCount, onClose, onOpenImage }) {
         }
     }
 
-    if (!results) {
-        return (
-            <div className="flex flex-col items-center justify-center py-10 gap-3">
-                <Loader2 size={22} className="animate-spin" style={{ color: "var(--accent)" }} />
-                <span className="text-sm" style={{ color: "var(--text-muted)" }}>Iniciando serie…</span>
-            </div>
-        );
+    async function downloadAll() {
+        const urls = Object.entries(results?.frame_results || {})
+            .sort(([a], [b]) => Number(a) - Number(b))
+            .map(([i, fr]) => [Number(i), fr?.image_url])
+            .filter(([, u]) => u);
+        const base = (title || "serie").replace(/[^\w-]+/g, "_").slice(0, 40) || "serie";
+        setDownloading(true);
+        try {
+            for (const [i, u] of urls) {
+                const blob = await (await fetch(absUrl(u))).blob();
+                const ext = (u.split("?")[0].match(/\.(\w+)$/) || [, "png"])[1];
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(blob);
+                a.download = `${base}_${String(i + 1).padStart(2, "0")}.${ext}`;
+                a.click();
+                URL.revokeObjectURL(a.href);
+                await new Promise((r) => setTimeout(r, 250));
+            }
+        } catch (e) {
+            console.error("Download all error", e);
+        } finally {
+            setDownloading(false);
+        }
     }
 
-    const frames = results.frame_results || {};
-    const doneCount = results.done_count || 0;
-    const total = results.total_count || totalCount;
-    const pct = total ? Math.round((doneCount / total) * 100) : 0;
+    const frames = results?.frame_results || {};
+    const doneCount = results?.done_count || 0;
+    const total = results?.total_count || totalCount || 0;
+    const seriesStatus = results?.status || "generating";
+    const runningIdx = Number.isInteger(results?.current_index) ? results.current_index : -1;
+    const runningPct = Math.max(0, Math.min(100, Number(results?.current_progress) || 0));
+    const pct = total
+        ? Math.round(((doneCount + (runningIdx >= 0 ? runningPct / 100 : 0)) / total) * 100)
+        : 0;
+    const latestDone = Object.entries(frames)
+        .filter(([, fr]) => (fr?.status === "done" || fr?.status === "completed") && fr?.image_url)
+        .sort(([a], [b]) => Number(a) - Number(b))
+        .at(-1);
     const failedCount = Object.values(frames).filter(
         fr => fr?.status === "failed" || fr?.status === "error"
     ).length;
     const firstError = Object.values(frames).find(fr => fr?.error)?.error || "";
+    const stopped = seriesStatus === "cancelled";
+    const liveLine = stopped
+        ? "Parada. Lo que ya había salido se queda."
+        : (runningIdx >= 0
+            ? `Foto ${runningIdx + 1} de ${total} · ${results?.current_message || "Generando…"} · ${runningPct}%`
+            : (doneCount > 0 && doneCount < total
+                ? `${doneCount} de ${total} listas. La siguiente entra ahora.`
+                : `${doneCount}/${total} fotos`));
 
     return (
         <div className="space-y-4">
@@ -215,18 +247,28 @@ function SeriesResults({ seriesId, title, totalCount, onClose, onOpenImage }) {
                 <div>
                     <h3 className="font-semibold text-sm" style={{ color: "var(--text)" }}>{title}</h3>
                     <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                        {doneCount}/{total} frames completados · {results.mode}
+                        {liveLine}
+                    </p>
+                    <p className="text-[10px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                        Una por una. Cada foto aparece aquí en cuanto sale; no hace falta esperar a toda la sesión.
                     </p>
                 </div>
-                {onClose && (
-                    <button type="button" onClick={onClose} style={{ color: "var(--text-muted)" }}>
-                        <X size={14} />
-                    </button>
-                )}
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    {onCancel && !SERIES_TERMINAL.has(seriesStatus) && (
+                        <button type="button" onClick={onCancel} data-testid="series-stop" style={{ color: "var(--err)", fontWeight: 700, fontSize: 13 }}>
+                            Parar
+                        </button>
+                    )}
+                    {onClose && SERIES_TERMINAL.has(seriesStatus) && (
+                        <button type="button" onClick={onClose} style={{ color: "var(--text-muted)", fontSize: 12 }}>
+                            Ocultar
+                        </button>
+                    )}
+                </div>
             </div>
 
             {/* Barra de progreso */}
-            {!["done", "completed", "error"].includes(results.status) && (
+            {!SERIES_TERMINAL.has(seriesStatus) && (
                 <div className="rounded-full overflow-hidden h-1.5" style={{ background: "var(--border)" }}>
                     <div
                         className="h-full transition-all"
@@ -234,7 +276,7 @@ function SeriesResults({ seriesId, title, totalCount, onClose, onOpenImage }) {
                     />
                 </div>
             )}
-            {results.status === "error" && (
+            {seriesStatus === "error" && (
                 <div
                     className="rounded-lg px-3 py-2 text-[11px]"
                     style={{
@@ -253,10 +295,30 @@ function SeriesResults({ seriesId, title, totalCount, onClose, onOpenImage }) {
                     )}
                 </div>
             )}
-            {["done", "completed"].includes(results.status) && (
+            {["done", "completed"].includes(seriesStatus) && (
                 <div className="flex items-center gap-1.5 text-[11px]" style={{ color: "var(--ok)" }}>
-                    <CheckCircle2 size={12} /> Serie completada
+                    <CheckCircle2 size={12} /> Sesión lista · {doneCount} fotos
                 </div>
+            )}
+
+            {latestDone && (
+                <button
+                    type="button"
+                    onClick={() => onOpenImage?.(latestDone[1].image_url)}
+                    className="w-full rounded-xl overflow-hidden"
+                    style={{ border: "1px solid color-mix(in srgb, var(--ok) 40%, var(--border))", cursor: "zoom-in" }}
+                    title="Última foto lista"
+                >
+                    <img
+                        src={absUrl(latestDone[1].image_url)}
+                        alt={`Foto ${Number(latestDone[0]) + 1} lista`}
+                        style={{ display: "block", width: "100%", maxHeight: 420, objectFit: "contain", background: "var(--surface-2)" }}
+                    />
+                    <div className="text-[11px] px-2 py-1.5 text-left" style={{ color: "var(--ok)" }}>
+                        Foto {Number(latestDone[0]) + 1} lista
+                        {runningIdx >= 0 ? ` · generando la ${runningIdx + 1}` : ""}
+                    </div>
+                </button>
             )}
 
             {/* Grid de frames */}
@@ -266,14 +328,23 @@ function SeriesResults({ seriesId, title, totalCount, onClose, onOpenImage }) {
             >
                 {Array.from({ length: total }).map((_, i) => {
                     const fr = frames[String(i)] || {};
-                    const status = fr.status || "pending";
-                    const imgUrl = fr.image_url || "";
+                    const status = fr.status || "waiting";
+                    const done = status === "done" || status === "completed";
+                    const isRunning = status === "running" || i === runningIdx;
+                    const imgUrl = done ? (fr.image_url || "") : "";
+                    const cellBorder = done
+                        ? "var(--ok)"
+                        : (status === "error" || status === "failed")
+                            ? "var(--err)"
+                            : isRunning
+                                ? "var(--accent)"
+                                : "var(--border)";
 
                     return (
                         <div
                             key={i}
                             className="relative rounded-xl overflow-hidden group"
-                            style={{ border: `1px solid ${(status === "done" || status === "completed") ? "var(--ok)" : (status === "error" || status === "failed") ? "var(--err)" : "var(--border)"}` }}
+                            style={{ border: `1px solid ${cellBorder}` }}
                         >
                             {/* Número de frame */}
                             <div
@@ -356,8 +427,22 @@ function SeriesResults({ seriesId, title, totalCount, onClose, onOpenImage }) {
                                                 Reintentar
                                             </button>
                                         </>
+                                    ) : isRunning || status === "running" ? (
+                                        <>
+                                            <Loader2 size={16} className="animate-spin" style={{ color: "var(--accent)" }} />
+                                            <span className="text-[10px] px-2 text-center" style={{ color: "var(--text)" }}>
+                                                {fr.message || (status === "running" ? "Generando…" : "Siguiente")}
+                                            </span>
+                                            {runningPct > 0 && i === runningIdx && (
+                                                <span className="text-[10px] font-semibold" style={{ color: "var(--accent)" }}>
+                                                    {runningPct}%
+                                                </span>
+                                            )}
+                                        </>
                                     ) : (
-                                        <Loader2 size={16} className="animate-spin" style={{ color: "var(--text-muted)" }} />
+                                        <span className="text-[10px] px-2 text-center" style={{ color: "var(--text-muted)" }}>
+                                            Espera
+                                        </span>
                                     )}
                                 </div>
                             )}
@@ -368,9 +453,17 @@ function SeriesResults({ seriesId, title, totalCount, onClose, onOpenImage }) {
 
             {/* Descargar todo */}
             {doneCount > 0 && (
-                <p className="text-[10px]" style={{ color: "var(--text-muted)" }}>
-                    Abre cada imagen individualmente para descargarla. Exportación ZIP próximamente.
-                </p>
+                <button
+                    type="button"
+                    onClick={downloadAll}
+                    disabled={downloading}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium self-start"
+                    style={{ background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text)" }}
+                    data-testid="batch-download-all"
+                >
+                    {downloading ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+                    Descargar todas ({doneCount})
+                </button>
             )}
         </div>
     );
@@ -395,6 +488,7 @@ export default function BatchSeriesPanel({
     qualityMode = "quality",
     checkpoint = "",
     visualProfile = "auto",
+    allowAutoPrivadoRouting = false,
     defaultPoseGallery = false,
     onError,
     onOpenImage,
@@ -408,6 +502,7 @@ export default function BatchSeriesPanel({
     const [continuityStrength, setContinuityStrength] = useState(0.8);
     const [variationStrength, setVariationStrength] = useState(0.5);
     const [frameNotes, setFrameNotes] = useState([]);
+    const [promptMode, setPromptMode] = useState("shared");
     const [generating, setGenerating] = useState(false);
     const [activeSeries, setActiveSeries] = useState(null); // {seriesId, title, count}
 
@@ -418,8 +513,13 @@ export default function BatchSeriesPanel({
     }, [mode, poseRefs.length]);
 
     async function handleGenerate() {
-        if (!masterBrief.trim()) {
-            onError?.("Escribe el brief maestro de la serie antes de generar.");
+        const hasNotes = frameNotes.some((n) => (n || "").trim());
+        if (promptMode === "per_frame" && !hasNotes && !masterBrief.trim() && !loraName) {
+            onError?.("Escribe un prompt por foto, o marca un LoRA arriba.");
+            return;
+        }
+        if (promptMode !== "per_frame" && !masterBrief.trim() && !loraName) {
+            onError?.("Escribe el prompt de la sesión, o marca un LoRA. Con fotos y LoRA el recuadro puede ir vacío.");
             return;
         }
         if (mode === "pose_gallery" && poseRefs.length === 0) {
@@ -428,17 +528,20 @@ export default function BatchSeriesPanel({
         }
         const profileToSend =
             visualProfile === "referencias" && totalRefs === 0 ? "auto" : visualProfile;
+        const needsPrivadoLocal =
+            profileToSend === "privado_local"
+            || (allowAutoPrivadoRouting && profileToSend === "auto" && detectAdultLocalIntent(masterBrief));
         if (visualProfile === "personaje_lora" && !loraName) {
             onError?.("El perfil Personaje/LoRA requiere seleccionar un LoRA.");
             return;
         }
         if (
-            (profileToSend === "privado_local" || profileToSend === "personaje_lora" || profileToSend === "referencias")
+            (needsPrivadoLocal || profileToSend === "personaje_lora" || profileToSend === "referencias")
             && !comfyuiReachable
         ) {
             onError?.(
-                profileToSend === "privado_local"
-                    ? "Privado local nunca se envía a cloud. Arranca ComfyUI desde el launcher de Génesis."
+                needsPrivadoLocal
+                    ? "Privado local requiere ComfyUI activo. Abre Abrir-Génesis.bat y espera «ComfyUI OK»."
                     : profileToSend === "personaje_lora"
                         ? "Personaje/LoRA requiere ComfyUI local. No se envía a cloud."
                         : "ComfyUI no responde en :8188. Reinicia Abrir-Génesis.bat y espera «ComfyUI OK»."
@@ -459,6 +562,7 @@ export default function BatchSeriesPanel({
                 title: seriesTitle.trim() || "Serie sin título",
                 master_brief: masterBrief.trim(),
                 mode,
+                prompt_mode: promptMode,
                 output_count: outputCount,
                 continuity_strength: continuityStrength,
                 variation_strength: variationStrength,
@@ -477,6 +581,7 @@ export default function BatchSeriesPanel({
                 quality_mode: qualityMode,
                 checkpoint: checkpoint || "",
                 visual_profile: profileToSend,
+                allow_auto_privado_routing: allowAutoPrivadoRouting,
             });
             setActiveSeries({
                 seriesId: r.data.series_id,
@@ -517,6 +622,12 @@ export default function BatchSeriesPanel({
                     }}
                 >
                     {seriesRefsNote}
+                    {subjectRefs.length > 0 && (
+                        <div>
+                            Cada foto de la serie parte de la imagen que subiste. Cambia la pose, no la persona.
+                            Si marcas un LoRA arriba, entra en todas.
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -534,18 +645,50 @@ export default function BatchSeriesPanel({
 
             {/* Brief maestro */}
             <div>
-                <label className="label mb-1 block text-xs">Brief maestro</label>
+                <label className="label mb-1 block text-xs">
+                    {promptMode === "per_frame" ? "Texto común (si una foto va vacía)" : "Prompt de la sesión"}
+                </label>
                 <textarea
                     value={masterBrief}
                     onChange={e => setMasterBrief(e.target.value)}
                     rows={4}
-                    placeholder="Describe la identidad visual, el personaje, el estilo, el lugar, la atmósfera y la intención narrativa de toda la serie…"
+                    placeholder={promptMode === "per_frame"
+                        ? "Opcional. El LoRA hace el acto. Si escribes, ese texto rectifica cada foto."
+                        : "Opcional. El LoRA hace el acto. Si escribes, rectifica la sesión (boca, sitio, luz, encuadre)."}
                     className="input w-full text-sm resize-y"
                     style={{ minHeight: "90px" }}
+                    data-testid="batch-master-brief"
                 />
                 <p className="text-[10px] mt-1" style={{ color: "var(--text-muted)" }}>
-                    Este brief se convierte en el "ancla" de continuidad para todos los frames.
+                    Hasta 6 fotos tuyas arriba anclan cara y cuerpo. Aquí va lo que cambia: pose, ropa, sitio.
                 </p>
+            </div>
+
+            <div>
+                <label className="label mb-2 block text-xs">Prompts</label>
+                <div className="flex gap-2">
+                    {[
+                        { id: "shared", label: "Un texto para todas" },
+                        { id: "per_frame", label: "Un texto por foto" },
+                    ].map((opt) => (
+                        <button
+                            key={opt.id}
+                            type="button"
+                            data-testid={`batch-prompt-mode-${opt.id}`}
+                            onClick={() => setPromptMode(opt.id)}
+                            className="flex-1 py-2 rounded-xl text-[11px] font-semibold"
+                            style={{
+                                border: `1px solid ${promptMode === opt.id ? "var(--accent)" : "var(--border)"}`,
+                                background: promptMode === opt.id
+                                    ? "color-mix(in srgb, var(--accent) 12%, var(--surface-2))"
+                                    : "var(--surface-2)",
+                                color: promptMode === opt.id ? "var(--accent)" : "var(--text)",
+                            }}
+                        >
+                            {opt.label}
+                        </button>
+                    ))}
+                </div>
             </div>
 
             {/* Modo de serie */}
@@ -582,9 +725,9 @@ export default function BatchSeriesPanel({
             {/* Controles numéricos */}
             <div className="grid grid-cols-2 gap-4">
                 <div>
-                    <label className="label mb-1 block text-xs">Número de frames</label>
+                    <label className="label mb-1 block text-xs">Número de fotos</label>
                     <div className="flex flex-wrap gap-1">
-                        {[2, 3, 4, 6, 8, 10, 12].map(n => (
+                        {SERIES_COUNT_OPTIONS.map(n => (
                             <button
                                 key={n}
                                 type="button"
@@ -624,27 +767,38 @@ export default function BatchSeriesPanel({
             <FrameList
                 frames={frameNotes}
                 onChange={setFrameNotes}
-                mode={mode}
+                mode={promptMode === "per_frame" ? "per_frame_prompts" : mode}
                 count={outputCount}
             />
 
-            {/* Botón generar */}
-            <button
-                type="button"
-                className="w-full py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all"
-                style={{
-                    background: generating ? "var(--surface-3, var(--surface-2))" : modeObj.color,
-                    color: generating ? "var(--text-muted)" : "#fff",
-                    opacity: generating ? 0.75 : 1,
-                }}
-                onClick={handleGenerate}
-                disabled={generating}
-            >
-                {generating
-                    ? <><Loader2 size={15} className="animate-spin" /> Lanzando serie…</>
-                    : <><Zap size={15} /> Generar serie · {outputCount} frames</>
-                }
-            </button>
+            <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                Foto tras foto: ves cada una en cuanto sale. No hace falta esperar a las {outputCount}.
+            </p>
+
+            <div className="cf-foto-generate-bar cf-foto-generate-bar--inflow">
+                <span className="cf-foto-generate-bar__hint">
+                    {generating
+                        ? "Lanzando la serie. Cada foto sale aquí, no hace falta bajar."
+                        : "El botón de la sesión queda a la vista."}
+                </span>
+                <button
+                    type="button"
+                    className="w-full py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all"
+                    style={{
+                        background: generating ? "var(--surface-3, var(--surface-2))" : modeObj.color,
+                        color: generating ? "var(--text-muted)" : "#fff",
+                        opacity: generating ? 0.75 : 1,
+                    }}
+                    onClick={handleGenerate}
+                    disabled={generating}
+                    data-testid="batch-generate"
+                >
+                    {generating
+                        ? <><Loader2 size={15} className="animate-spin" /> Lanzando serie…</>
+                        : <><Zap size={15} /> Generar sesión · {outputCount} fotos</>
+                    }
+                </button>
+            </div>
 
             {/* Resultados */}
             {activeSeries && (
@@ -657,6 +811,7 @@ export default function BatchSeriesPanel({
                         title={activeSeries.title}
                         totalCount={activeSeries.count}
                         onClose={() => setActiveSeries(null)}
+                        onCancel={() => api.post(`/photo-series/${activeSeries.seriesId}/cancel`).catch((e) => console.error(e))}
                         onOpenImage={onOpenImage}
                     />
                 </div>

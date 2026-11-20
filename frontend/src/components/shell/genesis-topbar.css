@@ -114,6 +114,49 @@
     animation: studio-shell-pulse 1.4s ease-in-out infinite;
 }
 
+.lov-topbar__comfy-group {
+    display: none;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+@media (min-width: 768px) {
+    .lov-topbar__comfy-group {
+        display: inline-flex;
+    }
+}
+
+.lov-topbar__engine--status {
+    cursor: default;
+}
+
+.lov-topbar__comfy-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.35rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+    background: hsl(var(--lov-elev) / 0.35);
+    color: hsl(var(--lov-text));
+    font-size: 0.62rem;
+    font-family: ui-monospace, monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.lov-topbar__comfy-action:hover:not(:disabled) {
+    background: hsl(var(--lov-elev) / 0.55);
+    border-color: hsl(var(--lov-accent) / 0.45);
+}
+
+.lov-topbar__comfy-action:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+
 .lov-topbar__icon-btn {
     display: inline-flex;
     align-items: center;
@@ -144,6 +187,65 @@
     height: 6px;
     border-radius: 999px;
     background: hsl(var(--lov-accent));
+}
+
+.lov-topbar__notices {
+    position: relative;
+}
+
+.lov-topbar__notices-panel {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 40;
+    width: min(320px, 70vw);
+    padding: 0.75rem 0.85rem;
+    border-radius: 12px;
+    border: 1px solid hsl(var(--lov-border) / 0.45);
+    background: hsl(var(--lov-bg, 40 20% 97%));
+    color: hsl(var(--lov-text));
+    box-shadow: 0 12px 32px hsl(0 0% 0% / 0.18);
+    text-align: left;
+}
+
+.lov-topbar__notices-panel strong {
+    display: block;
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin-bottom: 0.45rem;
+}
+
+.lov-topbar__notices-panel article {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    margin-bottom: 0.55rem;
+}
+
+.lov-topbar__notices-panel article span {
+    font-size: 0.68rem;
+    opacity: 0.65;
+}
+
+.lov-topbar__notices-panel article b {
+    font-size: 0.82rem;
+}
+
+.lov-topbar__notices-panel p {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.35;
+}
+
+.lov-topbar__notices-panel button {
+    border: 0;
+    border-radius: 999px;
+    padding: 0.3rem 0.7rem;
+    background: hsl(var(--lov-accent));
+    color: white;
+    font-size: 0.72rem;
+    cursor: pointer;
 }
 
 .lov-topbar__cta {

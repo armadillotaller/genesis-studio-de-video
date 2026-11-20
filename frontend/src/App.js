@@ -1,21 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { api, absUrl, formatAxiosDetail, isUnserviceableLocalVideoPath, shouldShowJobInHistory } from "./lib/api";
+import { formatJobFailure } from "./lib/apiErrors";
+import { useJobPoll } from "./lib/useJobPoll";
 import { displayJobTitle } from "./lib/jobDisplay";
+import { canPreviewJob } from "./lib/jobMedia";
 import { saveLoraPack } from "./lib/genesisLoraPack";
 import EngineDialog from "./components/EngineDialog";
-import { Img2VidPanel, Text2VidPanel, ExtendPanel } from "./components/Panels";
+import { Img2VidPanel, Text2VidPanel, ExtendPanel, MotionPanel } from "./components/Panels";
 import CameraAnglePanel from "./components/CameraAnglePanel";
+import KleinEditPanel from "./components/KleinEditPanel";
 import PersonalizadorPanel from "./components/PersonalizadorPanel";
 import SculptorPanel from "./components/SculptorPanel";
 import IdentityEditPanel from "./components/IdentityEditPanel";
-import CharacterEvolutionPanel from "./components/CharacterEvolutionPanel";
+const CharacterEvolutionPanel = lazy(() => import("./components/CharacterEvolutionPanel"));
+const NarrativePromptDirectorPanel = lazy(() => import("./components/NarrativePromptDirectorPanel"));
+const TrainingPanel = lazy(() => import("./components/TrainingPanel"));
 import Gallery from "./components/Gallery";
 import ImageLabPanel from "./components/ImageLabPanel";
 import CrearFotografiaPanel from "./components/CrearFotografiaPanel";
+import CrearGuiadoPanel from "./components/CrearGuiadoPanel";
 import ImageLightbox from "./components/ImageLightbox";
-import NarrativePromptDirectorPanel from "./components/NarrativePromptDirectorPanel";
+import JobPreviewModal from "./components/JobPreviewModal";
 import CharactersWorkshop from "./components/CharacterPanel";
-import TrainingPanel from "./components/TrainingPanel";
 import ArtistStylePanel from "./components/ArtistStylePanel";
 import LoraMarketplace from "./components/LoraMarketplace";
 import ExportStudioPanel from "./components/ExportStudioPanel";
@@ -155,7 +161,7 @@ const NAV_ITEMS = [
 
 const MODE_TABS = [
     { id: "foto",  label: "Fotografía", icon: Camera,    match: ["foto"],                                                                                        target: "foto",  highlight: true },
-    { id: "video", label: "Vídeo",      icon: Video,     match: ["i2v", "t2v", "extend"],                                                                        target: "i2v" },
+    { id: "video", label: "Vídeo",      icon: Video,     match: ["i2v", "t2v", "extend", "motion"],                                                               target: "i2v" },
     { id: "image", label: "Imagen",     icon: ImageIcon, match: ["img_gen", "effects", "upscale", "gallery", "artist_styles"],                               target: "img_gen" },
     { id: "agent", label: "Agente",     icon: Bot,       match: ["characters", "personalizador", "sculptor", "camera_ia", "narrative_prompt", "training"],        target: "narrative_prompt" },
 ];
@@ -218,6 +224,7 @@ const TOOLS = [
     { id: "sculptor",    title: "Escultor de Cuerpo", desc: "Inpaint con sliders anatómicos", icon: Brush, view: "sculptor" },
     { id: "characters",  title: "Personajes",       desc: "Ficha maestra, dataset, Kohya y uso en generadores", icon: Users, view: "characters" },
     { id: "camera_ia",   title: "Cámara IA",        desc: "Nuevas vistas y ángulos desde una foto", icon: Camera, view: "camera_ia" },
+    { id: "klein_edit",  title: "Tu foto + texto",  desc: "Tu foto + botones: desnudo, mamada, trío, DP. Mantiene tu cara", icon: Wand2, view: "klein_edit" },
     { id: "n_prompt",    title: "Director de prompts", desc: "IA textual: narrativa, prompts y briefings para foto/serie/vídeo", icon: PenLine, view: "narrative_prompt" },
     { id: "extend",      title: "Extender clip",    desc: "Continúa una toma",      icon: Film,      view: "extend" },
     { id: "personalizador", title: "Personalizador", desc: "Prompts y carpetas locales", icon: SlidersHorizontal, view: "personalizador" },
@@ -227,6 +234,7 @@ const TOOLS = [
 ];
 
 const HERO_COPY = {
+    crear_guiado: { title: "Crear",                            sub: "Ilustración o fotografía. Una pregunta y el motor prepara el resto." },
     foto:        { title: "Crear Fotografía",                      sub: "Texto + modelo + pose + lugar + estilo → imagen real. FLUX y ComfyUI como motores invisibles." },
     foto_refs:   { title: "Tú en otra escena",                   sub: "Tus fotos (tu cara y cuerpo) + fotos de la escena a imitar · ComfyUI te coloca en esas poses y situaciones. Álbum: una imagen por cada escena." },
     i2v:         { title: "Crea a la velocidad del pensamiento",  sub: "Anima imágenes, escribe escenas o construye personajes — todo en un solo lugar." },
@@ -242,7 +250,7 @@ const HERO_COPY = {
     personalizador: { title: "Personalizador de prompts",          sub: "Arma prompts para imagen/vídeo, revisa la carpeta local de referencias y envía al generador." },
     sculptor:      { title: "Escultor de Cuerpo",                  sub: "Pinta la zona, ajusta los sliders y genera: inpaint + LoRA sliders aplicados solo a la máscara." },
     training:      { title: "Entrenamiento LoRA (Kohya)",          sub: "Prepara el dataset, lanza Kohya sd-scripts y ajusta los sliders de LoRA de identidad y edad." },
-    char_evolution: { title: "Evolución de personaje",           sub: "Variantes por etapa desde una foto base. Experimental · solo adultos · ComfyUI local." },
+    char_evolution: { title: "Evolución de personaje", sub: "Cambia la edad en una foto: sube imagen, elige edad objetivo y genera. Solo local · ComfyUI." },
     artist_styles: { title: "Colecciones de Artista",              sub: "Genera imágenes en el estilo de artistas seleccionados, convierte fotos a ese estilo o crea series completas." },
 };
 
@@ -332,6 +340,7 @@ export default function App() {
     const [currentJob,   setCurrentJob]   = useState(null);
     const [submitting,   setSubmitting]   = useState(false);
     const [apiError,     setApiError]     = useState(null);
+    const [comfyUiBusy,  setComfyUiBusy]  = useState(false);
     const [promptPrefill, setPromptPrefill] = useState({ text: "", nonce: 0 });
     const [fotoPrefill, setFotoPrefill] = useState({ characterId: null, nonce: 0 });
     const [fotoRefsPrefill, setFotoRefsPrefill] = useState({ nonce: 0 });
@@ -340,6 +349,7 @@ export default function App() {
     const [imageLabEffectId, setImageLabEffectId] = useState(null);
     const [illusStylePrefill, setIllusStylePrefill] = useState({ id: "", nonce: 0 });
     const [fluxPromptPrefill, setFluxPromptPrefill] = useState({ text: "", nonce: 0 });
+    const [directorScene, setDirectorScene] = useState({ text: "", nonce: 0 });
     const [continuityGuide, setContinuityGuide] = useState(null);
     const [continuityPrefill, setContinuityPrefill] = useState({
         target: null,
@@ -354,7 +364,7 @@ export default function App() {
     });
     const [previewMediaError, setPreviewMediaError] = useState(false);
     const [lightboxImageUrl, setLightboxImageUrl] = useState(null);
-    const pollRef = useRef(null);
+    const [previewJob, setPreviewJob] = useState(null);
     const localVideoPathWarnedRef = useRef(null);
 
     useEffect(() => {
@@ -368,6 +378,30 @@ export default function App() {
         } catch { /* ignore */ }
     }, []);
 
+    const handleComfyUiAction = useCallback(async (restart = false) => {
+        setComfyUiBusy(true);
+        setApiError(null);
+        try {
+            await api.post("/engine/comfyui/start", null, {
+                params: { restart: Boolean(restart), wait_sec: 120 },
+                timeout: 150000,
+            });
+            await refreshStatus();
+        } catch (err) {
+            const detail = err?.response?.data?.detail;
+            const msg = typeof detail === "object"
+                ? [
+                    detail.message || detail.error,
+                    detail.launch_detail,
+                    detail.comfyui_url,
+                ].filter(Boolean).join(" · ") || "ComfyUI no arrancó."
+                : (detail || err?.message || "ComfyUI no arrancó.");
+            setApiError(msg);
+        } finally {
+            setComfyUiBusy(false);
+        }
+    }, [refreshStatus]);
+
     const refreshJobs = useCallback(async () => {
         try {
             const r = await api.get("/jobs?limit=40");
@@ -376,8 +410,63 @@ export default function App() {
         } catch { /* ignore */ }
     }, []);
 
+    const activeJobId = currentJob?.id && !["completed", "failed", "cancelled"].includes(currentJob.status)
+        ? currentJob.id
+        : null;
+
+    useEffect(() => {
+        if (currentJob) return;
+        const fresh = jobs.filter((j) => {
+            if (j.status !== "running" && j.status !== "queued") return false;
+            const t = Date.parse(j.created_at || "");
+            return Number.isFinite(t) && Date.now() - t < 3 * 60 * 60 * 1000;
+        });
+        fresh.sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+        if (fresh[0]) setCurrentJob(fresh[0]);
+    }, [jobs, currentJob]);
+
+    useJobPoll(activeJobId, {
+        enabled: Boolean(activeJobId),
+        intervalMs: 1200,
+        onUpdate: (j) => {
+            setCurrentJob(j);
+            setJobs((prev) => [j, ...prev.filter((x) => x.id !== j.id)]);
+        },
+        onTerminal: async (j) => {
+            setSubmitting(false);
+            if (j.status === "completed") {
+                const pid = getActiveProjectId();
+                if (pid && !getJobProject(j.id)) {
+                    assignJobToProject(j.id, pid);
+                }
+            }
+            if (j.status === "failed") {
+                const msg = formatJobFailure(j);
+                setApiError(msg);
+                if (j.type === "i2v") {
+                    console.error("[I2V] job failed", { id: j.id, message: j.message, error: j.error });
+                }
+            }
+            await refreshJobs();
+        },
+        onError: (e) => {
+            setSubmitting(false);
+            setApiError(formatAxiosDetail(e) || "No se pudo leer el estado del trabajo (¿API caída?).");
+        },
+    });
+
     const goHome = useCallback(() => setView(HOME_VIEW), []);
     const goBack = useCallback(() => setView(parentViewFor(view)), [view]);
+
+    const openJobPreview = useCallback((job) => {
+        if (!job || !canPreviewJob(job)) return;
+        setCurrentJob(job);
+        setPreviewJob(job);
+    }, []);
+
+    const closeJobPreview = useCallback(() => {
+        setPreviewJob(null);
+    }, []);
 
     const openCharacters = useCallback((tab = "char_lib") => {
         setCharactersTab(tab);
@@ -495,9 +584,10 @@ export default function App() {
     useEffect(() => {
         refreshStatus();
         refreshJobs();
-        const t = setInterval(refreshStatus, 8000);
+        const intervalMs = comfyUiBusy ? 3000 : 8000;
+        const t = setInterval(refreshStatus, intervalMs);
         return () => clearInterval(t);
-    }, [refreshStatus, refreshJobs]);
+    }, [refreshStatus, refreshJobs, comfyUiBusy]);
 
     useEffect(() => {
         if (view !== "effects") setImageLabEffectId(null);
@@ -553,56 +643,6 @@ export default function App() {
         console.error("[I2V] unserviceable video_url", v);
     }, [currentJob?.id, currentJob?.status, currentJob?.type, currentJob?.video_url]);
 
-    useEffect(() => {
-        const job = currentJob;
-        if (!job?.id || ["completed", "failed"].includes(job.status)) return;
-        const jid = job.id;
-        let errCount = 0;
-        pollRef.current = setInterval(async () => {
-            try {
-                const r = await api.get(`/jobs/${jid}`);
-                errCount = 0;
-                const j = r.data;
-                setCurrentJob(j);
-                setJobs((prev) => [j, ...prev.filter((x) => x.id !== j.id)]);
-                if (["completed", "failed"].includes(j.status)) {
-                    if (pollRef.current) clearInterval(pollRef.current);
-                    pollRef.current = null;
-                    setSubmitting(false);
-                    // Auto-tag job al proyecto activo si no tiene asignación previa
-                    if (j.status === "completed") {
-                        const pid = getActiveProjectId();
-                        if (pid && !getJobProject(j.id)) {
-                            assignJobToProject(j.id, pid);
-                        }
-                    }
-                    if (j.type === "i2v") {
-                        console.info("[I2V] job poll", j);
-                    }
-                    if (j.status === "failed") {
-                        const msg = (j.message || j.error || "").trim() || "La generación falló.";
-                        setApiError(msg);
-                        if (j.type === "i2v") {
-                            console.error("[I2V] job failed", { id: j.id, message: j.message, error: j.error });
-                        }
-                    }
-                    await refreshJobs();
-                }
-            } catch (e) {
-                errCount += 1;
-                if (errCount >= 6) {
-                    if (pollRef.current) clearInterval(pollRef.current);
-                    pollRef.current = null;
-                    setSubmitting(false);
-                    setApiError(formatAxiosDetail(e) || "No se pudo leer el estado del trabajo (¿API caída?).");
-                }
-            }
-        }, 1200);
-        return () => {
-            if (pollRef.current) clearInterval(pollRef.current);
-            pollRef.current = null;
-        };
-    }, [currentJob?.id, currentJob?.status, refreshJobs]); // eslint-disable-line react-hooks/exhaustive-deps -- poll solo al cambiar id/estado de cola
     async function submit(endpoint, payload) {
         setApiError(null);
         setSubmitting(true);
@@ -631,42 +671,80 @@ export default function App() {
         }
     }
 
+    async function stopCurrentJob() {
+        const id = currentJob?.id;
+        if (!id) return;
+        try {
+            await api.post(`/jobs/${id}/cancel`);
+        } catch (e) {
+            if (e?.response?.status !== 409) setApiError(formatAxiosDetail(e));
+        }
+    }
+
     async function deleteJob(id) {
         await api.delete(`/jobs/${id}`);
         setJobs(prev => prev.filter(j => j.id !== id));
         if (currentJob?.id === id) setCurrentJob(null);
+        if (previewJob?.id === id) setPreviewJob(null);
     }
 
     async function submitPhoto(payload, onResult) {
         setApiError(null);
         setSubmitting(true);
         const body = mergeContinuityIntoPayload(payload, "foto");
+        const lockedSeed = payload?.continuity_seed;
+        if (lockedSeed != null && lockedSeed !== "") {
+            body.continuity_seed = lockedSeed;
+        }
         try {
             const r = await api.post("/generate/photo", body);
             const job = r.data;
             setCurrentJob(job);
             setJobs(prev => [job, ...prev]);
 
-            // Polling para entregar la URL de imagen de vuelta al panel
             if (onResult) {
-                const jobId = job.id;
+                const seriesId = body.series_id || body._series_id;
+                const want = Math.max(1, Number(body.output_count) || 1);
                 let attempts = 0;
                 const poll = async () => {
-                    while (attempts < 180) {
+                    const limit = want > 1 ? 400 : 180;
+                    while (attempts < limit) {
                         await new Promise(res => setTimeout(res, 3000));
                         try {
-                            const s = await api.get(`/jobs/${jobId}`);
-                            const j = s.data;
-                            if (j.status === "completed" || j.status === "done") {
-                                const url = j.image_url || j.thumbnail_url || j.result?.image_url || j.result?.video_url;
-                                if (url) onResult([url]);
-                                setSubmitting(false);
-                                return;
-                            }
-                            if (j.status === "error" || j.status === "failed") {
-                                setApiError(j.error || "Error generando fotografía.");
-                                setSubmitting(false);
-                                return;
+                            if (want > 1 && seriesId) {
+                                const list = await api.get("/jobs?limit=40");
+                                const mine = (list.data || []).filter((j) => j?.params?._series_id === seriesId);
+                                const done = mine.filter((j) => j.status === "completed" || j.status === "done" || j.status === "error" || j.status === "failed");
+                                if (mine.length >= want && done.length >= want) {
+                                    const urls = mine
+                                        .filter((j) => j.status === "completed" || j.status === "done")
+                                        .sort((a, b) => (a.params?._batch_index || 0) - (b.params?._batch_index || 0))
+                                        .map((j) => j.image_url || j.thumbnail_url)
+                                        .filter(Boolean);
+                                    if (urls.length) onResult(urls);
+                                    const failed = mine.find((j) => j.status === "error" || j.status === "failed");
+                                    if (failed) setApiError(failed.error || "Una página de la serie ha fallado.");
+                                    setJobs(prev => {
+                                        const ids = new Set(prev.map((j) => j.id));
+                                        return [...mine.filter((j) => !ids.has(j.id)), ...prev];
+                                    });
+                                    setSubmitting(false);
+                                    return;
+                                }
+                            } else {
+                                const s = await api.get(`/jobs/${job.id}`);
+                                const j = s.data;
+                                if (j.status === "completed" || j.status === "done") {
+                                    const url = j.image_url || j.thumbnail_url || j.result?.image_url || j.result?.video_url;
+                                    if (url) onResult([url]);
+                                    setSubmitting(false);
+                                    return;
+                                }
+                                if (j.status === "error" || j.status === "failed") {
+                                    setApiError(j.error || "Error generando fotografía.");
+                                    setSubmitting(false);
+                                    return;
+                                }
                             }
                         } catch (_) {}
                         attempts++;
@@ -729,8 +807,8 @@ export default function App() {
     }, [openCharacters, openFotoReferencias]);
 
     function applyNarrativeToImage(text) {
-        setPromptPrefill({ text, nonce: Date.now() });
-        setView("img_gen");
+        setDirectorScene({ text: String(text || ""), nonce: Date.now() });
+        setView("foto");
     }
     function applyNarrativeToVideo(text) {
         setPromptPrefill({ text, nonce: Date.now() });
@@ -762,17 +840,21 @@ export default function App() {
 
     const eMode  = engineStatus?.mode;
     const eColor = eMode === "hf_space" ? "var(--hf)" : eMode === "local_comfyui" ? "var(--ok)" : "var(--accent)";
-    const eLabel = eMode === "hf_space" ? "HF Space" : eMode === "local_comfyui" ? "ComfyUI" : "Demo";
+    const eLabel = eMode === "hf_space"
+        ? "HF Space"
+        : eMode === "local_comfyui"
+            ? (engineStatus?.connected ? "Local" : "Local OFF")
+            : "Demo";
     const EIcon  = eMode === "hf_space" ? Cloud : eMode === "local_comfyui" ? Cpu : Sparkles;
 
     const recent = jobs.filter(shouldShowJobInHistory).slice(0, 8);
     const historyJobCount = jobs.filter(shouldShowJobInHistory).length;
-    const isComposerView = ["i2v", "t2v", "extend", "img_gen"].includes(view);
+    const isComposerView = ["i2v", "t2v", "extend", "motion", "img_gen"].includes(view);
     const showPreviewRail = shouldShowPreviewRail(view);
     const videoActiveJob =
         submitting
         && currentJob
-        && ["i2v", "t2v", "extend"].includes(currentJob.type)
+        && ["i2v", "t2v", "extend", "motion"].includes(currentJob.type)
         && !["completed", "failed"].includes(currentJob.status)
             ? currentJob
             : null;
@@ -818,7 +900,9 @@ export default function App() {
         recentJobs: recent.map(j => ({
             ...j,
             thumbnail_url: j.thumbnail_url ? absUrl(j.thumbnail_url) : null,
+            image_url: j.image_url ? absUrl(j.image_url) : null,
         })),
+        onOpenRecentJob: openJobPreview,
     };
 
     return (
@@ -847,6 +931,8 @@ export default function App() {
                 EngineIcon={EIcon}
                 theme={theme}
                 onToggleTheme={() => setTheme(t => t === "dark" ? "light" : "dark")}
+                onComfyUiAction={handleComfyUiAction}
+                comfyUiBusy={comfyUiBusy}
             />
             </StudioTopbar>
 
@@ -919,6 +1005,16 @@ export default function App() {
                                         />
                                     </>
                                 )}
+                                {view === "motion" && (
+                                    <MotionPanel
+                                        onSubmit={p => submit("motion", p)}
+                                        submitting={submitting}
+                                        activeJob={videoActiveJob}
+                                        onUploadError={setApiError}
+                                        initialPrompt={promptPrefill.text}
+                                        initialPromptNonce={promptPrefill.nonce}
+                                    />
+                                )}
                                 {view === "img_gen" && (
                                     <>
                                         <ImageLabPanel
@@ -976,13 +1072,28 @@ export default function App() {
                                     variant="grid"
                                     jobs={jobs}
                                     selectedId={currentJob?.id}
-                                    onSelect={(j) => {
-                                        setCurrentJob(j);
-                                        setView(j.type === "flux_image" ? "img_gen" : "i2v");
-                                    }}
+                                    onSelect={openJobPreview}
                                     onDelete={deleteJob}
                                     onCopyPrompt={j => navigator.clipboard?.writeText(j.prompt || "")}
                                 />
+                            </section>
+                        )}
+
+                        {view === "crear_guiado" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-crear-guiado">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <div className="studio-workspace-card">
+                                <ActiveProjectBanner />
+                                <CrearGuiadoPanel
+                                    onSubmit={submitPhoto}
+                                    submitting={submitting}
+                                    engineStatus={engineStatus}
+                                    onError={setApiError}
+                                    onNavigate={handleNavigate}
+                                />
+                                </div>
                             </section>
                         )}
 
@@ -1005,9 +1116,12 @@ export default function App() {
                                     submitting={submitting}
                                     engineStatus={engineStatus}
                                     onError={setApiError}
+                                    onNavigate={handleNavigate}
                                     initialRefsModeNonce={fotoRefsPrefill.nonce}
                                     initialCharacterId={fotoPrefill.nonce > 0 ? fotoPrefill.characterId : null}
                                     initialCharacterNonce={fotoPrefill.nonce}
+                                    initialDirectorScene={directorScene.text}
+                                    initialDirectorSceneNonce={directorScene.nonce}
                                     initialContinuityNarrative={
                                         continuityPrefill.target === "foto" ? continuityPrefill.narrative : ""
                                     }
@@ -1031,7 +1145,7 @@ export default function App() {
                                             jobs={jobs.filter(j => j.type === "flux_image")}
                                             onDelete={deleteJob}
                                             selectedId={currentJob?.id}
-                                            onSelect={(j) => setCurrentJob(j)}
+                                            onSelect={openJobPreview}
                                             onCopyPrompt={(j) => navigator.clipboard?.writeText(j.prompt || "")}
                                         />
                                     </div>
@@ -1128,7 +1242,13 @@ export default function App() {
                                 <div className="page--lov-panel__nav">
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
-                                <CharacterEvolutionPanel onError={setApiError} engineStatus={engineStatus} />
+                                <Suspense fallback={<p className="p-4 text-muted">Cargando espejo de edad…</p>}>
+                                    <CharacterEvolutionPanel
+                                        onError={setApiError}
+                                        engineStatus={engineStatus}
+                                        onNavigateView={handleWorkshopNav}
+                                    />
+                                </Suspense>
                             </section>
                         )}
 
@@ -1138,6 +1258,15 @@ export default function App() {
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
                                 <CameraAnglePanel onError={setApiError} engineStatus={engineStatus} />
+                            </section>
+                        )}
+
+                        {view === "klein_edit" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-klein-edit">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <KleinEditPanel onError={setApiError} />
                             </section>
                         )}
 
@@ -1157,7 +1286,8 @@ export default function App() {
                                     />
                                 )}
                                 <ActiveProjectBanner />
-                                <NarrativePromptDirectorPanel
+                                <Suspense fallback={<p className="p-4 text-muted">Cargando director…</p>}>
+                                    <NarrativePromptDirectorPanel
                                     onError={setApiError}
                                     onSendToImage={applyNarrativeToImage}
                                     onSendToVideo={applyNarrativeToVideo}
@@ -1181,7 +1311,8 @@ export default function App() {
                                             ? continuityPrefill.profileId
                                             : ""
                                     }
-                                />
+                                    />
+                                </Suspense>
                             </section>
                         )}
 
@@ -1190,7 +1321,9 @@ export default function App() {
                                 <div className="page--lov-panel__nav">
                                     <PageNav onHome={goHome} onBack={() => setView("characters")} backLabel="Personajes" />
                                 </div>
-                                <TrainingPanel onError={setApiError} />
+                                <Suspense fallback={<p className="p-4 text-muted">Cargando entrenamiento…</p>}>
+                                    <TrainingPanel onError={setApiError} />
+                                </Suspense>
                             </section>
                         )}
 
@@ -1233,10 +1366,7 @@ export default function App() {
                                     onNavigate={setView}
                                     onRefreshParent={refreshJobs}
                                     onCopyPrompt={j => navigator.clipboard?.writeText(j.prompt || "")}
-                                    onOpenJob={(j) => {
-                                        setCurrentJob(j);
-                                        setView(j.type === "flux_image" ? "img_gen" : "gallery");
-                                    }}
+                                    onOpenJob={openJobPreview}
                                 />
                             </section>
                         )}
@@ -1358,10 +1488,7 @@ export default function App() {
                                     onNavigate={setView}
                                     onRefreshParent={refreshJobs}
                                     onCopyPrompt={j => navigator.clipboard?.writeText(j.prompt || "")}
-                                    onOpenJob={(j) => {
-                                        setCurrentJob(j);
-                                        setView(j.type === "flux_image" ? "img_gen" : "gallery");
-                                    }}
+                                    onOpenJob={openJobPreview}
                                 />
                             </section>
                         )}
@@ -1395,7 +1522,18 @@ export default function App() {
                             <div className="g2-aside__card">
                                 <header className="g2-aside__head">
                                     <span>Preview</span>
-                                    {currentJob && (
+                                    {jobInProgress && (
+                                        <button
+                                            type="button"
+                                            className="g2-btn g2-btn--ghost"
+                                            style={{ fontSize: "11px", padding: "0.25rem 0.5rem", color: "var(--err)", fontWeight: 700 }}
+                                            onClick={stopCurrentJob}
+                                            data-testid="preview-stop"
+                                        >
+                                            Parar
+                                        </button>
+                                    )}
+                                    {currentJob && !jobInProgress && (
                                         <button
                                             type="button"
                                             className="g2-btn g2-btn--ghost"
@@ -1403,7 +1541,7 @@ export default function App() {
                                             onClick={() => setCurrentJob(null)}
                                             title="Cerrar preview"
                                         >
-                                            <X size={13} /> Cerrar
+                                            Cerrar
                                         </button>
                                     )}
                                 </header>
@@ -1426,7 +1564,7 @@ export default function App() {
                                             src={fluxImageUrl}
                                             alt="FLUX"
                                             data-testid="preview-flux-image"
-                                            onClick={() => setLightboxImageUrl(fluxImageUrl)}
+                                            onClick={() => currentJob && openJobPreview(currentJob)}
                                             title="Ver en grande"
                                             style={{ width: "100%", height: "100%", objectFit: "contain", background: "#111", cursor: "zoom-in" }}
                                         />
@@ -1509,21 +1647,18 @@ export default function App() {
                                 ) : (
                                     <ul className="g2-mini-list">
                                         {jobs.slice(0, 5).map(j => {
-                                            const thumb = absUrl(j.thumbnail_url);
+                                            const thumb = absUrl(j.thumbnail_url || j.image_url);
                                             const url   = absUrl(j.video_url);
-                                            const isPhoto = j.type === "flux_image" && thumb && j.status === "completed";
+                                            const canPreview = canPreviewJob(j) && j.status === "completed";
                                             return (
                                                 <li key={j.id}>
                                                     <button
                                                         className={`g2-mini-row${currentJob?.id === j.id ? " g2-mini-row--active" : ""}`}
-                                                        onClick={() => {
-                                                            setCurrentJob(j);
-                                                            if (isPhoto) setLightboxImageUrl(thumb);
-                                                        }}
+                                                        onClick={() => openJobPreview(j)}
                                                         data-testid={`mini-${j.id}`}
                                                     >
                                                         <div className="g2-mini-row__thumb">
-                                                            {isPhoto ? (
+                                                            {canPreview && thumb ? (
                                                                 <img
                                                                     src={thumb}
                                                                     alt=""
@@ -1536,10 +1671,6 @@ export default function App() {
                                                                 <img
                                                                     src={thumb}
                                                                     alt=""
-                                                                    onClick={(e) => {
-                                                                        e.stopPropagation();
-                                                                        setLightboxImageUrl(thumb);
-                                                                    }}
                                                                     title="Ver en grande"
                                                                     style={{ cursor: "zoom-in" }}
                                                                 />
@@ -1620,6 +1751,11 @@ export default function App() {
                 onOpenEngineSettings={() => setDialogOpen(true)}
             />
             <ImageLightbox url={lightboxImageUrl} onClose={() => setLightboxImageUrl(null)} />
+            <JobPreviewModal
+                job={previewJob}
+                onClose={closeJobPreview}
+                onDelete={deleteJob}
+            />
         </>
     );
 }

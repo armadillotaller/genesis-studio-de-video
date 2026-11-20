@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, absUrl, formatAxiosError, formatAxiosDetail } from "../lib/api";
+import { filesFromInput, photoDropProps } from "../lib/photoDrop";
 import { loadLoraPack, saveLoraPack } from "../lib/genesisLoraPack";
 import {
     Upload, X, Plus, Image as ImageIcon, Wand2, Film,
@@ -7,6 +8,12 @@ import {
     Loader2, RotateCw, Type, ChevronRight,
 } from "lucide-react";
 import ModelPicker from "./ModelPicker";
+import NudeMenu from "./NudeMenu";
+import { GuideScript, GuideTip } from "./MenuGuide";
+import {
+    EXTEND_GUIDES, EXTEND_SCRIPT, I2V_GUIDES, I2V_SCRIPT, T2V_GUIDES, T2V_SCRIPT,
+    MOTION_GUIDES, MOTION_SCRIPT,
+} from "../lib/videoGuides";
 import GeneratorJobProgress from "./GeneratorJobProgress";
 import "./i2v-lovable.css";
 import "./t2v-lovable.css";
@@ -32,13 +39,11 @@ const I2V_MOTION_CHIPS = [
     { label: "Estático", prompt: "Cámara estática, micro-movimientos naturales, luz constante" },
 ];
 
-const I2V_ENGINE_META = {
-    OmniVideo:      { tag: "Calidad",         meta: "Multi-escena" },
-    "WanX 2.2":     { tag: "Cinematográfico", meta: "Alta fidelidad" },
-    "LTX-Video":    { tag: "Rápido",          meta: "Baja latencia" },
-    "SVD-XT":       { tag: "Estable",         meta: "Img2Vid clásico" },
-    "AnimateDiff v3": { tag: "Animación",     meta: "Motion LoRA" },
-};
+const VIDEO_ENGINES = [
+    { id: "wan5b",  name: "Rápido",  tag: "Wan 2.2 5B · 4 pasos", meta: "LoRA Turbo y CFG 1, solos" },
+    { id: "wan14b", name: "Calidad", tag: "Wan 2.2 14B · instalado", meta: "Lightx2v, 6 pasos. Acepta los LoRA Wan 14B. Tarda en 8 GB" },
+];
+const LOCAL_VIDEO_ENGINE_LABEL = "Wan 2.2 5B · local";
 
 const ASPECT_RATIOS = [
     { id: "auto", label: "Auto" },
@@ -50,7 +55,78 @@ const ASPECT_RATIOS = [
 
 const RESOLUTIONS  = [384, 512, 720];
 const HF_SAFE_SECONDS = [3, 5];
-const MODELS = ["OmniVideo", "WanX 2.2", "LTX-Video", "SVD-XT", "AnimateDiff v3"];
+const CHAIN_CLIP_OPTIONS = [1, 2, 3, 4, 5, 6, 8, 10];
+const MAX_CHAIN_CLIPS = 10;
+const I2V_MAX_IMAGES = MAX_CHAIN_CLIPS;
+
+function loadMediaImage(src) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("No se pudo leer la imagen."));
+        img.src = src;
+    });
+}
+
+function canvasToBlob(canvas, type = "image/jpeg") {
+    return new Promise((resolve) => canvas.toBlob(resolve, type, 0.95));
+}
+
+async function uploadBlob(blob, name) {
+    const fd = new FormData();
+    fd.append("file", blob, name);
+    const r = await api.post("/upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
+    return r.data.url;
+}
+
+async function rotateImageClockwise(url) {
+    const img = await loadMediaImage(absUrl(url));
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalHeight;
+    canvas.height = img.naturalWidth;
+    const ctx = canvas.getContext("2d");
+    ctx.translate(canvas.width, 0);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(img, 0, 0);
+    return uploadBlob(await canvasToBlob(canvas), "rotada.jpg");
+}
+
+async function captureLastFrame(videoUrl) {
+    const video = document.createElement("video");
+    video.crossOrigin = "anonymous";
+    video.muted = true;
+    video.preload = "auto";
+    video.src = absUrl(videoUrl);
+    await new Promise((resolve, reject) => {
+        video.onloadedmetadata = resolve;
+        video.onerror = () => reject(new Error("No se pudo leer el vídeo."));
+    });
+    await new Promise((resolve) => {
+        video.onseeked = resolve;
+        video.currentTime = Math.max(0, video.duration - 0.05);
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d").drawImage(video, 0, 0);
+    return canvasToBlob(canvas, "image/png");
+}
+
+function splitIntoScenes(text, max = 4) {
+    return (text || "")
+        .split(/\n+|(?<=[.!?;])\s+/)
+        .map(s => s.trim())
+        .filter(Boolean)
+        .slice(0, max);
+}
+
+function formatClipDuration(totalSeconds) {
+    if (totalSeconds < 60) return `${totalSeconds} s`;
+    const m = Math.floor(totalSeconds / 60);
+    const s = totalSeconds % 60;
+    return s ? `${m} min ${s} s` : `${m} min`;
+}
 
 /* ── Control bar chip — shared ─────────────────────────────────── */
 function CtrlChip({ active, onClick, children }) {
@@ -70,6 +146,10 @@ function SLabel({ children }) {
     return <span className="gs-label">{children}</span>;
 }
 
+function isDistilledVideoLora(name) {
+    return /turbo|lightx2v|4step|lightning/i.test(String(name || ""));
+}
+
 /* ══════════════════════════════════════════════════════════════════
    IMAGEN → VÍDEO
    ══════════════════════════════════════════════════════════════════ */
@@ -81,16 +161,43 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
     const [resolution,      setResolution]      = useState(512);
     const [seconds,         setSeconds]         = useState(3);
     const [scenes,          setScenes]          = useState(1);
+    const [perClipPrompts,  setPerClipPrompts]  = useState(false);
+    const [clipPrompts,     setClipPrompts]     = useState([]);
     const [aspect,          setAspect]          = useState("auto");
-    const [model,           setModel]           = useState("OmniVideo");
+    const [videoEngine,     setVideoEngine]     = useState("wan5b");
+    const [sceneIntent,     setSceneIntent]     = useState("move");
     const [loraName,        setLoraName]        = useState("");
     const [loraStrength,    setLoraStrength]    = useState(1.0);
     const [ageLoraName,     setAgeLoraName]     = useState("");
     const [ageLoraStrength, setAgeLoraStrength] = useState(0);
     const [unetHigh,        setUnetHigh]        = useState("");
     const [unetLow,         setUnetLow]         = useState("");
+    const [nudeModelId,     setNudeModelId]     = useState("");
     const [showAdv,         setShowAdv]         = useState(false);
     const fileRef = useRef();
+    const is14b = videoEngine === "wan14b";
+
+    function chooseEngine(id) {
+        if (id === videoEngine) return;
+        setVideoEngine(id);
+        if (id === "wan14b" && seconds < 5) setSeconds(5);
+        setNudeModelId("");
+        setUnetHigh("");
+        setUnetLow("");
+        setLoraName("");
+        setAgeLoraName("");
+        saveLoraPack({ loraName: "", ageLoraName: "" });
+        if (id === "wan14b" && resolution > 512) setResolution(512);
+    }
+
+    function chooseIntent(id) {
+        setSceneIntent(id);
+        if (id !== "add") return;
+        setVideoEngine("wan14b");
+        setSeconds(5);
+        if (resolution > 512) setResolution(512);
+    }
+    const maxImages = Math.max(3, scenes);
 
     useEffect(() => {
         const p = loadLoraPack();
@@ -116,12 +223,15 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
         if (initialPromptNonce && initialPrompt) setPrompt(initialPrompt);
     }, [initialPromptNonce, initialPrompt]);
 
-    async function handleFile(e) {
-        const selected = [...(e.target.files || [])];
+    async function handleFile(input) {
+        const selected = filesFromInput(input);
         if (!selected.length) return;
-        const remaining = Math.max(0, 3 - images.length);
+        const remaining = Math.max(0, maxImages - images.length);
         const files = selected.slice(0, remaining);
-        if (!files.length) { onUploadError?.("Máximo 3 imágenes por generación."); return; }
+        if (!files.length) {
+            onUploadError?.(`Máximo ${maxImages} imágenes: una por clip. Sube más clips en «Vídeo largo» para añadir más fotos.`);
+            return;
+        }
         setUploading(true);
         try {
             const uploaded = await Promise.all(files.map(async (f) => {
@@ -130,7 +240,7 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                 const r = await api.post("/upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
                 return { url: r.data.url, name: f.name };
             }));
-            setImages(prev => [...prev, ...uploaded].slice(0, 3));
+            setImages(prev => [...prev, ...uploaded].slice(0, I2V_MAX_IMAGES));
             onUploadError?.(null);
         } catch (e) {
             console.error(e);
@@ -141,22 +251,51 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
         }
     }
 
+    async function rotatePrimary() {
+        if (!images.length) return;
+        setUploading(true);
+        try {
+            const url = await rotateImageClockwise(images[0].url);
+            setImages(prev => [{ ...prev[0], url }, ...prev.slice(1)]);
+            onUploadError?.(null);
+        } catch (e) {
+            console.error(e);
+            onUploadError?.(e?.message || formatAxiosDetail(e));
+        } finally {
+            setUploading(false);
+        }
+    }
+
     function submit() {
         if (images.length < 1) { onUploadError?.("Sube al menos una imagen antes de pulsar Generar video."); return; }
+        const segmentPrompts = perClipPrompts && scenes > 1
+            ? Array.from({ length: scenes }, (_, i) => (clipPrompts[i] || "").trim())
+            : [];
+        const hasAnyClipPrompt = segmentPrompts.some(Boolean);
+        if (!autoPrompt && !prompt.trim() && !hasAnyClipPrompt) {
+            onUploadError?.("Escribe el prompt en el cuadro «Prompt del vídeo»: el movimiento o lo que debe pasar. También puedes pulsar un atajo (Push-in, Giro…).");
+            return;
+        }
+        if (perClipPrompts && scenes > 1 && !prompt.trim() && segmentPrompts.some(p => !p)) {
+            onUploadError?.("Hay clips sin texto. Rellena todos los clips o escribe un prompt general arriba; se usa en los clips vacíos.");
+            return;
+        }
         saveLoraPack({ identityStrength: loraStrength, ageLoraName, ageLoraStrength, loraName });
         onSubmit({
             image_url:        images[0].url,
-            image_urls:       images.map(img => img.url),
-            prompt,
+            image_urls:       images.slice(0, Math.max(scenes, 3)).map(img => img.url),
+            prompt:           prompt.trim() || segmentPrompts.find(Boolean) || "",
+            segment_prompts:  segmentPrompts,
             auto_prompt:      autoPrompt,
-            resolution,
-            seconds_per_scene: seconds,
+            resolution:       sceneIntent === "add" ? Math.min(resolution, 512) : resolution,
+            seconds_per_scene: sceneIntent === "add" ? 5 : seconds,
             scene_count:      scenes,
             aspect_ratio:     aspect,
-            model,
+            scene_intent:     sceneIntent === "add" ? "add" : "move",
+            video_engine:     sceneIntent === "add" ? "wan14b" : videoEngine,
             lora_name:        loraName    || undefined,
             lora_strength:    loraStrength,
-            age_lora_name:    ageLoraName || undefined,
+            age_lora_name:    (!is14b && ageLoraName) || undefined,
             age_lora_strength: ageLoraStrength,
             unet_high:        unetHigh    || undefined,
             unet_low:         unetLow     || undefined,
@@ -196,7 +335,7 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                                 type="button"
                                 className="cf-i2v-btn-ghost"
                                 onClick={() => fileRef.current?.click()}
-                                disabled={uploading || images.length >= 3}
+                                disabled={uploading || images.length >= maxImages}
                                 data-testid="i2v-upload-btn"
                             >
                                 <Upload size={14} /> {images.length > 0 ? "Cambiar imagen" : "Subir imagen"}
@@ -212,19 +351,34 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
 
             <div className="cf-i2v-grid">
                 {/* ── Imagen origen + viewfinder ── */}
-                <div className="cf-i2v-surface">
+                <div
+                    className="cf-i2v-surface"
+                    title="Arrastra fotos aquí o elige archivos"
+                    {...photoDropProps({
+                        disabled: uploading || images.length >= maxImages,
+                        onFiles: handleFile,
+                        onReject: () => onUploadError?.("Suelta fotografías (JPG, PNG o WebP)."),
+                    })}
+                >
                     <div className="cf-i2v-surface__head">
-                        <div className="cf-i2v-eyebrow">Imagen origen</div>
+                        <div className="cf-i2v-eyebrow cf-guide-label">Imagen origen<GuideTip guide={I2V_GUIDES.image} /></div>
                         <div className="cf-i2v-chip-row">
                             <button
                                 type="button"
                                 className="cf-i2v-chip"
                                 onClick={() => fileRef.current?.click()}
-                                disabled={uploading || images.length >= 3}
+                                disabled={uploading || images.length >= maxImages}
                             >
                                 <Upload size={11} /> {images.length > 0 ? "Cambiar" : "Subir"}
                             </button>
-                            <button type="button" className="cf-i2v-chip" disabled title="Próximamente">
+                            <button
+                                type="button"
+                                className="cf-i2v-chip"
+                                onClick={rotatePrimary}
+                                disabled={uploading || !images.length}
+                                title="Gira la primera foto 90° a la derecha"
+                                data-testid="i2v-rotate"
+                            >
                                 <RotateCw size={11} /> Rotar
                             </button>
                         </div>
@@ -238,7 +392,7 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                             <span className="cf-i2v-viewfinder__corner cf-i2v-viewfinder__corner--bl" />
                             <span className="cf-i2v-viewfinder__corner cf-i2v-viewfinder__corner--br" />
                             <span className="cf-i2v-viewfinder__meta">
-                                {resolution}p · {aspect} · {images.length}/3
+                                {resolution}p · {aspect} · {images.length}/{maxImages}
                             </span>
                         </div>
                     ) : (
@@ -250,15 +404,20 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                         >
                             <ImageIcon size={28} />
                             <strong>{uploading ? "Subiendo…" : "Arrastra o selecciona imágenes"}</strong>
-                            <span>JPG, PNG, WEBP · hasta 3 fotos</span>
+                            <span>JPG, PNG, WEBP · hasta {maxImages} fotos (una por clip)</span>
                         </button>
                     )}
 
                     {images.length > 0 && (
                         <div className="cf-i2v-thumbs gs-thumbs" data-testid="i2v-thumbs">
                             {images.map((img, i) => (
-                                <div className="gs-thumb" key={`${img.url}-${i}`}>
+                                <div className="gs-thumb" key={`${img.url}-${i}`} style={{ position: "relative" }}>
                                     <img src={absUrl(img.url)} alt={img.name} />
+                                    {scenes > 1 && (
+                                        <span className="cf-i2v-thumb-clip" title={i < scenes ? `Arranca el clip ${i + 1}` : "Sobra: hay más fotos que clips"}>
+                                            {i < scenes ? `Clip ${i + 1}` : "—"}
+                                        </span>
+                                    )}
                                     <button
                                         type="button"
                                         className="gs-thumb__del"
@@ -269,7 +428,7 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                                     </button>
                                 </div>
                             ))}
-                            {images.length < 3 && (
+                            {images.length < maxImages && (
                                 <button
                                     type="button"
                                     className="cf-i2v-chip"
@@ -290,9 +449,10 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
 
                 {/* ── Columna derecha: movimiento + parámetros ── */}
                 <div className="cf-i2v-sidebar">
+                    <GuideScript script={I2V_SCRIPT} testid="i2v-script" />
                     <div className="cf-i2v-glow">
                         <div className="cf-i2v-glow__head">
-                            <div className="cf-i2v-eyebrow">Movimiento</div>
+                            <div className="cf-i2v-eyebrow cf-guide-label">Prompt del vídeo<GuideTip guide={I2V_GUIDES.prompt} /></div>
                             <button
                                 type="button"
                                 className={`cf-i2v-chip${autoPrompt ? " gs-badge-btn--on" : ""}`}
@@ -302,16 +462,23 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                                 <Wand2 size={11} /> Auto
                             </button>
                         </div>
+                        <p className="cf-i2v-prompt-hint">
+                            {sceneIntent === "add"
+                                ? "Una sola acción. La persona de la foto conserva cara, ropa y sitio. El gesto concreto el modelo lo inventa y suele salir torpe."
+                                : autoPrompt
+                                ? "Auto está activo: el motor describe la foto. Desactívalo para escribir tú."
+                                : "Escribe aquí. La foto ya está puesta; este texto dice el movimiento."}
+                        </p>
                         <textarea
                             className="cf-i2v-textarea"
                             rows={4}
-                            placeholder={autoPrompt ? "El motor describirá la imagen automáticamente" : "Describe el movimiento, la atmósfera, el encuadre de cámara…"}
+                            placeholder={autoPrompt ? "El motor describirá la imagen automáticamente" : "Ej. se gira hacia la cámara, el pelo se mueve con el viento, plano corto…"}
                             value={prompt}
                             onChange={e => setPrompt(e.target.value)}
                             disabled={autoPrompt}
                             data-testid="i2v-prompt"
                         />
-                        <div className="cf-i2v-chip-row" style={{ marginTop: "0.75rem" }}>
+                        {sceneIntent === "move" && <div className="cf-i2v-chip-row" style={{ marginTop: "0.75rem" }}>
                             {I2V_MOTION_CHIPS.map(chip => (
                                 <button
                                     key={chip.label}
@@ -324,12 +491,56 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                                     {chip.label}
                                 </button>
                             ))}
-                        </div>
+                        </div>}
                     </div>
 
                     <div className="cf-i2v-surface">
+                        <div className="cf-i2v-param-block__label cf-guide-label">Qué quieres hacer</div>
+                        <div className="cf-i2v-chip-row">
+                            <button
+                                type="button"
+                                className="cf-i2v-chip"
+                                data-active={sceneIntent === "move" || undefined}
+                                onClick={() => chooseIntent("move")}
+                                data-testid="i2v-intent-move"
+                            >
+                                Mover la foto
+                            </button>
+                            <button
+                                type="button"
+                                className="cf-i2v-chip"
+                                data-active={sceneIntent === "add" || undefined}
+                                onClick={() => chooseIntent("add")}
+                                data-testid="i2v-intent-add"
+                            >
+                                Meter a alguien
+                            </button>
+                        </div>
+                        <p className="cf-i2v-prompt-hint" data-testid="i2v-can">
+                            {sceneIntent === "add"
+                                ? "Sí: motor Calidad, 5 s por clip, y un LoRA Wan 14B si quieres un acto. Cada clip tarda cerca de una hora. Mientras sigue, no es un error."
+                                : is14b
+                                    ? "Sí: mover a quien ya está en la foto, con el motor Calidad y sus LoRA. Un clip puede tardar cerca de una hora."
+                                    : "Sí: mover a quien ya está, 3 o 5 s, varios clips si subes una foto por clip, motor Rápido (unos minutos)."}
+                        </p>
+                        <p className="cf-i2v-prompt-hint" data-testid="i2v-cannot">
+                            {sceneIntent === "add"
+                                ? "No: motor Rápido ni 720p. El gesto lo inventa el modelo y suele salir torpe. Cinco clips son cinco veces ese tiempo."
+                                : is14b
+                                    ? "No: meter a otra persona con este modo. Para eso elige Meter a alguien. 720p en 8 GB se queda sin memoria."
+                                    : "No: inventar a otra persona ni usar los LoRA de sexo. Esos LoRA son del modelo Calidad. Si el texto pide a alguien nuevo, sale un borrón."}
+                        </p>
+                        <p className="cf-i2v-prompt-hint" data-testid="i2v-intent-hint">
+                            {sceneIntent === "add"
+                                ? "Calidad, 5 segundos, 512p. La persona de la foto conserva ropa y sitio."
+                                : is14b
+                                    ? "Calidad mueve la foto y acepta los LoRA Wan 14B."
+                                    : "Rápido mueve la foto en unos minutos."}
+                        </p>
+
+                        {sceneIntent === "move" && (
                         <div className="cf-i2v-surface__head">
-                            <div className="cf-i2v-eyebrow">Duración</div>
+                            <div className="cf-i2v-eyebrow cf-guide-label">Duración<GuideTip guide={I2V_GUIDES.duration} /></div>
                             <div className="cf-i2v-chip-row">
                                 {HF_SAFE_SECONDS.map(s => (
                                     <button
@@ -344,43 +555,107 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                                 ))}
                             </div>
                         </div>
+                        )}
 
+                        <div className="cf-i2v-chain" data-testid="i2v-chain">
+                            <div className="cf-i2v-chain__head">
+                                <div className="cf-i2v-eyebrow cf-guide-label">Vídeo largo · clips seguidos<GuideTip guide={I2V_GUIDES.chain} /></div>
+                                <span className="cf-i2v-chain__total" data-testid="i2v-chain-total">
+                                    {scenes} × {seconds} s ≈ {formatClipDuration(scenes * seconds)}
+                                </span>
+                            </div>
+                            <div className="cf-i2v-chip-row">
+                                {CHAIN_CLIP_OPTIONS.map(n => (
+                                    <button
+                                        key={n}
+                                        type="button"
+                                        className="cf-i2v-chip"
+                                        data-active={scenes === n || undefined}
+                                        onClick={() => setScenes(n)}
+                                        data-testid={`i2v-clips-${n}`}
+                                    >
+                                        {n === 1 ? "1 clip" : `${n} clips`}
+                                    </button>
+                                ))}
+                            </div>
+                            {scenes > 1 && (
+                                <>
+                                    <p className="cf-i2v-prompt-hint" style={{ marginTop: "0.6rem" }}>
+                                        {images.length > 1
+                                            ? `Fotos 1–${Math.min(images.length, scenes)} arrancan sus clips; el resto sigue desde el último fotograma. Cada clip tarda lo mismo que un vídeo normal.`
+                                            : "Con una sola foto, cada clip sigue el último fotograma del anterior. A partir del tercero el cuerpo puede irse deformando."}
+                                    </p>
+                                    <label className="cf-i2v-chain__toggle">
+                                        <input
+                                            type="checkbox"
+                                            checked={perClipPrompts}
+                                            onChange={e => setPerClipPrompts(e.target.checked)}
+                                            data-testid="i2v-per-clip-prompts"
+                                        />
+                                        Escribir qué pasa en cada clip (si no, todos usan el prompt de arriba)
+                                    </label>
+                                    {perClipPrompts && (
+                                        <div className="cf-i2v-chain__clips">
+                                            {Array.from({ length: scenes }, (_, i) => (
+                                                <label key={i} className="cf-i2v-chain__clip">
+                                                    <span>Clip {i + 1}</span>
+                                                    <textarea
+                                                        className="cf-i2v-textarea"
+                                                        rows={2}
+                                                        placeholder={prompt.trim() ? `Vacío = «${prompt.trim().slice(0, 40)}…»` : "Qué pasa en este clip"}
+                                                        value={clipPrompts[i] || ""}
+                                                        onChange={e => {
+                                                            const v = e.target.value;
+                                                            setClipPrompts(prev => {
+                                                                const next = [...prev];
+                                                                next[i] = v;
+                                                                return next;
+                                                            });
+                                                        }}
+                                                        data-testid={`i2v-clip-prompt-${i + 1}`}
+                                                    />
+                                                </label>
+                                            ))}
+                                        </div>
+                                    )}
+                                </>
+                            )}
+                        </div>
+
+                        {sceneIntent === "move" && (
+                        <>
+                        <div className="cf-i2v-param-block__label cf-guide-label" style={{ marginTop: "0.9rem" }}>Motor<GuideTip guide={I2V_GUIDES.engine} /></div>
                         <div className="cf-i2v-engines">
-                            {MODELS.map(m => {
-                                const meta = I2V_ENGINE_META[m] || { tag: "Motor", meta: "Vídeo" };
-                                const active = model === m;
+                            {VIDEO_ENGINES.map(eng => {
+                                const active = videoEngine === eng.id;
                                 return (
                                     <button
-                                        key={m}
+                                        key={eng.id}
                                         type="button"
                                         className="cf-i2v-engine"
                                         data-active={active || undefined}
-                                        onClick={() => setModel(m)}
+                                        onClick={() => chooseEngine(eng.id)}
                                     >
                                         <div className="cf-i2v-engine__name">
-                                            <span>{m}</span>
+                                            <span>{eng.name}</span>
                                             {active && <span className="cf-i2v-engine__dot" />}
                                         </div>
-                                        <div className="cf-i2v-engine__tag">{meta.tag}</div>
-                                        <div className="cf-i2v-engine__meta">{meta.meta}</div>
+                                        <div className="cf-i2v-engine__tag">{eng.tag}</div>
+                                        <div className="cf-i2v-engine__meta">{eng.meta}</div>
                                     </button>
                                 );
                             })}
                         </div>
-
-                        <select
-                            className="gs-select hidden"
-                            value={model}
-                            onChange={e => setModel(e.target.value)}
-                            data-testid="i2v-model"
-                            aria-hidden="true"
-                            tabIndex={-1}
-                        >
-                            {MODELS.map(m => <option key={m}>{m}</option>)}
-                        </select>
+                        {videoEngine === "wan14b" && resolution > 512 && (
+                            <p className="cf-i2v-prompt-hint" data-testid="i2v-14b-res-hint">
+                                Con Calidad usa 512p. A 720p en 8 GB tarda mucho más o se queda sin memoria.
+                            </p>
+                        )}
+                        </>
+                        )}
 
                         <div className="cf-i2v-param-block">
-                            <div className="cf-i2v-param-block__label">Aspecto</div>
+                            <div className="cf-i2v-param-block__label cf-guide-label">Aspecto<GuideTip guide={I2V_GUIDES.aspect} /></div>
                             <div className="cf-i2v-chip-row">
                                 {ASPECT_RATIOS.map(o => (
                                     <button
@@ -397,9 +672,9 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                         </div>
 
                         <div className="cf-i2v-param-block">
-                            <div className="cf-i2v-param-block__label">Resolución</div>
+                            <div className="cf-i2v-param-block__label cf-guide-label">Resolución<GuideTip guide={I2V_GUIDES.resolution} /></div>
                             <div className="cf-i2v-chip-row">
-                                {RESOLUTIONS.map(r => (
+                                {(sceneIntent === "add" ? [512] : RESOLUTIONS.filter((r) => r >= 512)).map(r => (
                                     <button
                                         key={r}
                                         type="button"
@@ -414,61 +689,92 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                         </div>
                     </div>
 
-                    <div className="gs-adv">
+                    {(sceneIntent === "add" || is14b) && (
+                    <NudeMenu
+                        medium="video"
+                        videoEngines={["wan14b"]}
+                        listLoras
+                        modelId={nudeModelId}
+                        loraName={loraName}
+                        loraStrength={loraStrength}
+                        onModel={(picked) => {
+                            const engine = picked?.video_engine === "wan14b" ? "wan14b" : "wan5b";
+                            if (sceneIntent === "add" && engine !== "wan14b") return;
+                            if (engine !== videoEngine) chooseEngine(engine);
+                            setNudeModelId(picked?.id || "");
+                            setUnetHigh(engine === "wan14b" ? "" : (picked?.filename || ""));
+                            setUnetLow("");
+                            setLoraName("");
+                            saveLoraPack({ loraName: "" });
+                        }}
+                        onLora={(name) => { setLoraName(name); saveLoraPack({ loraName: name }); }}
+                        onStrength={(v) => { setLoraStrength(v); saveLoraPack({ identityStrength: v }); }}
+                    />
+                    )}
+                    {isDistilledVideoLora(loraName) && (
+                        <p className="cf-i2v-prompt-hint">
+                            Esta LoRA es de 4 pasos. Génesis pone CFG 1 al generar, para que la foto no se deforme.
+                        </p>
+                    )}
+
+                    {sceneIntent === "move" && <div className="gs-adv">
                         <button
                             type="button"
                             className="gs-adv__toggle"
                             onClick={() => setShowAdv(v => !v)}
                         >
                             <Settings2 size={14} />
-                            Opciones avanzadas · LoRA, escenas, UNet
+                            Opciones avanzadas · LoRA de vídeo, edad, UNet
                             <ChevronDown size={14} className={showAdv ? "gs-adv__chevron--open" : "gs-adv__chevron"} />
                         </button>
 
                         {showAdv && (
                             <div className="gs-adv__body">
-                                <div className="gs-field">
-                                    <div className="gs-field__head">
-                                        <SLabel>Escenas: {scenes}</SLabel>
-                                    </div>
-                                    <input type="range" min={1} max={4} value={scenes} onChange={e => setScenes(+e.target.value)} data-testid="i2v-scenes" className="gs-range" />
-                                </div>
-
-                                <div className="gs-ctrl-sep gs-ctrl-sep--h" />
+                                <p className="cf-i2v-prompt-hint cf-guide-label" style={{ margin: 0 }}>
+                                    {is14b
+                                        ? "Solo aparecen LoRA de Wan 14B (motor Calidad). Los LoRA de foto o de Wan 5B no hacen efecto aquí."
+                                        : "Solo aparecen LoRA que encajan con tu modelo de vídeo (Wan 2.2 5B). Los LoRA de foto o de Wan 14B no hacen efecto aquí."}
+                                    <GuideTip guide={I2V_GUIDES.advanced} />
+                                </p>
 
                                 <div className="gs-field">
-                                    <SLabel>LoRA identidad (opcional)</SLabel>
+                                    <SLabel>LoRA de vídeo (opcional)</SLabel>
                                     <ModelPicker
-                                        kind="loras" label="LoRAs" icon={Sparkles}
+                                        key={videoEngine}
+                                        kind={is14b ? "video_loras_14b" : "video_loras"} label="LoRA de vídeo" icon={Sparkles}
                                         value={loraName} strength={loraStrength}
                                         onChange={v => { setLoraName(v); saveLoraPack({ loraName: v }); }}
                                         onStrengthChange={v => { setLoraStrength(v); saveLoraPack({ identityStrength: v }); }}
+                                        emptyText={is14b ? "No hay LoRA de vídeo para Wan 14B instalados." : "No hay LoRA de vídeo para Wan 5B instalados."}
                                         testid="i2v-lora"
                                     />
                                 </div>
 
-                                <div className="gs-field">
+                                {!is14b && <div className="gs-field">
                                     <SLabel>LoRA edad (opcional)</SLabel>
                                     <ModelPicker
-                                        kind="loras" label="LoRA edad" icon={UserCircle}
+                                        kind="video_age_loras" label="LoRA edad" icon={UserCircle}
                                         value={ageLoraName}
                                         onChange={v => { setAgeLoraName(v); saveLoraPack({ ageLoraName: v }); }}
+                                        emptyText="No hay ningún LoRA de edad para vídeo Wan 5B. El age_slider que tienes es de foto (SDXL): úsalo en Crear Fotografía o en Evolución de personaje. En vídeo se ignora."
                                         testid="i2v-age-lora"
                                     />
-                                    <div className="gs-range-row">
-                                        <SLabel>Fuerza edad: {ageLoraStrength}</SLabel>
-                                        <input type="range" min={-5} max={5} step={0.5} value={ageLoraStrength} onChange={e => { const v = parseFloat(e.target.value); setAgeLoraStrength(v); saveLoraPack({ ageLoraStrength: v }); }} data-testid="i2v-age-strength" className="gs-range" />
-                                    </div>
-                                </div>
+                                    {ageLoraName && (
+                                        <div className="gs-range-row">
+                                            <SLabel>Fuerza edad: {ageLoraStrength}</SLabel>
+                                            <input type="range" min={-5} max={5} step={0.5} value={ageLoraStrength} onChange={e => { const v = parseFloat(e.target.value); setAgeLoraStrength(v); saveLoraPack({ ageLoraStrength: v }); }} data-testid="i2v-age-strength" className="gs-range" />
+                                        </div>
+                                    )}
+                                </div>}
 
-                                <div className="gs-field">
+                                {!is14b && <div className="gs-field">
                                     <SLabel>UNet manual (avanzado)</SLabel>
                                     <ModelPicker kind="diffusion_models" label="UNet HIGH" icon={Cpu} value={unetHigh} onChange={setUnetHigh} testid="i2v-unet-high" />
                                     <ModelPicker kind="diffusion_models" label="UNet LOW" icon={Cpu} value={unetLow} onChange={setUnetLow} testid="i2v-unet-low" />
-                                </div>
+                                </div>}
                             </div>
                         )}
-                    </div>
+                    </div>}
 
                     <button
                         type="button"
@@ -479,7 +785,11 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                     >
                         {submitting
                             ? <><Loader2 size={16} className="animate-spin" /> Generando vídeo…</>
-                            : <><Film size={16} /> Generar vídeo</>
+                            : sceneIntent === "add"
+                                ? <><Film size={16} /> Generar 1 clip · cerca de 1 hora</>
+                            : scenes > 1
+                                ? <><Film size={16} /> Generar vídeo largo · {scenes} clips ≈ {formatClipDuration(scenes * seconds)}</>
+                                : <><Film size={16} /> Generar vídeo</>
                         }
                     </button>
                 </div>
@@ -496,13 +806,14 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
     const [resolution,      setResolution]      = useState(512);
     const [seconds,         setSeconds]         = useState(3);
     const [aspect,          setAspect]          = useState("16:9");
-    const [model,           setModel]           = useState("OmniVideo");
+    const model = LOCAL_VIDEO_ENGINE_LABEL;
     const [loraName,        setLoraName]        = useState("");
     const [loraStrength,    setLoraStrength]    = useState(1.0);
     const [ageLoraName,     setAgeLoraName]     = useState("");
     const [ageLoraStrength, setAgeLoraStrength] = useState(0);
     const [unetHigh,        setUnetHigh]        = useState("");
     const [unetLow,         setUnetLow]         = useState("");
+    const [nudeModelId,     setNudeModelId]     = useState("");
     const [showAdv,         setShowAdv]         = useState(false);
 
     useEffect(() => {
@@ -559,7 +870,7 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
         ? `${primaryPrompt.trim().slice(0, 52)}…`
         : primaryPrompt.trim() || "—";
     const formatLabel = aspect === "9:16" ? "Vertical" : aspect === "16:9" ? "Cinemascope" : aspect;
-    const engineMeta = I2V_ENGINE_META[model] || { tag: "motor", meta: "Vídeo" };
+    const engineMeta = { meta: "Wan 2.2 5B" };
 
     const directionBlocks = [
         { label: "Encuadre", value: aspect },
@@ -615,12 +926,20 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
 
             <div className="cf-t2v-grid">
                 <div className="cf-t2v-main">
+                    <GuideScript script={T2V_SCRIPT} testid="t2v-script" />
                     <div className="cf-t2v-glow">
                         <div className="cf-t2v-glow__head">
                             <Type size={13} style={{ color: "hsl(var(--lov-accent))" }} />
-                            <span className="cf-t2v-eyebrow cf-t2v-eyebrow--accent">Escena · {prompts.length}/4</span>
+                            <span className="cf-t2v-eyebrow cf-t2v-eyebrow--accent cf-guide-label">Escena · {prompts.length}/4<GuideTip guide={T2V_GUIDES.scenes} /></span>
                             <span className="cf-t2v-glow__head-spacer" />
-                            <button type="button" className="cf-t2v-chip" disabled title="Próximamente">
+                            <button
+                                type="button"
+                                className="cf-t2v-chip"
+                                onClick={() => setPrompts(splitIntoScenes(prompts.join("\n")))}
+                                disabled={splitIntoScenes(prompts.join("\n")).length <= prompts.filter(p => p.trim()).length}
+                                title="Parte el texto en escenas: una por frase o por línea (máximo 4)"
+                                data-testid="t2v-structure"
+                            >
                                 <Sparkles size={11} /> Estructurar
                             </button>
                         </div>
@@ -735,39 +1054,18 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
 
                 <aside className="cf-t2v-aside">
                     <div className="cf-t2v-surface">
-                        <div className="cf-t2v-eyebrow" style={{ marginBottom: "0.65rem" }}>Motor</div>
+                        <div className="cf-t2v-eyebrow cf-guide-label" style={{ marginBottom: "0.65rem" }}>Motor<GuideTip guide={T2V_GUIDES.engine} /></div>
                         <div className="cf-t2v-motors">
-                            {MODELS.map(m => {
-                                const meta = I2V_ENGINE_META[m] || { tag: "motor", meta: "Vídeo" };
-                                return (
-                                    <button
-                                        key={m}
-                                        type="button"
-                                        className="cf-t2v-motor"
-                                        data-active={model === m || undefined}
-                                        onClick={() => setModel(m)}
-                                    >
-                                        <span className="cf-t2v-motor__name">{m}</span>
-                                        <span className="cf-t2v-motor__tag">{meta.tag}</span>
-                                    </button>
-                                );
-                            })}
+                            <div className="cf-t2v-motor" data-active data-testid="t2v-engine">
+                                <span className="cf-t2v-motor__name">{LOCAL_VIDEO_ENGINE_LABEL}</span>
+                                <span className="cf-t2v-motor__tag">Único motor de texto → vídeo instalado</span>
+                            </div>
                         </div>
-                        <select
-                            className="gs-select hidden"
-                            value={model}
-                            onChange={e => setModel(e.target.value)}
-                            data-testid="t2v-model"
-                            aria-hidden="true"
-                            tabIndex={-1}
-                        >
-                            {MODELS.map(m => <option key={m}>{m}</option>)}
-                        </select>
                     </div>
 
                     <div className="cf-t2v-surface">
                         <div className="cf-t2v-param-block">
-                            <div className="cf-t2v-param-block__label">Resolución</div>
+                            <div className="cf-t2v-param-block__label cf-guide-label">Resolución<GuideTip guide={T2V_GUIDES.resolution} /></div>
                             <div className="cf-t2v-chip-row">
                                 {RESOLUTIONS.map(r => (
                                     <button
@@ -783,7 +1081,7 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
                             </div>
                         </div>
                         <div className="cf-t2v-param-block">
-                            <div className="cf-t2v-param-block__label">Duración / escena</div>
+                            <div className="cf-t2v-param-block__label cf-guide-label">Duración / escena<GuideTip guide={T2V_GUIDES.duration} /></div>
                             <div className="cf-t2v-chip-row">
                                 {HF_SAFE_SECONDS.map(s => (
                                     <button
@@ -800,6 +1098,28 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
                         </div>
                     </div>
 
+                    <NudeMenu
+                        medium="video"
+                        modelId={nudeModelId}
+                        loraName={loraName}
+                        loraStrength={loraStrength}
+                        videoEngines={["wan5b"]}
+                        onModel={(picked) => {
+                            setNudeModelId(picked?.id || "");
+                            setUnetHigh(picked?.filename || "");
+                            setUnetLow("");
+                            setLoraName("");
+                            saveLoraPack({ loraName: "" });
+                        }}
+                        onLora={(name) => { setLoraName(name); saveLoraPack({ loraName: name }); }}
+                        onStrength={(v) => { setLoraStrength(v); saveLoraPack({ identityStrength: v }); }}
+                    />
+                    {isDistilledVideoLora(loraName) && (
+                        <p className="cf-t2v-prompt-hint">
+                            Esta LoRA es de 4 pasos. Génesis pone CFG 1 al generar, para que la imagen no se deforme.
+                        </p>
+                    )}
+
                     <div className="gs-adv">
                         <button type="button" className="gs-adv__toggle" onClick={() => setShowAdv(v => !v)}>
                             <Settings2 size={14} />
@@ -808,12 +1128,18 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
                         </button>
                         {showAdv && (
                             <div className="gs-adv__body">
-                                <ModelPicker kind="loras" label="LoRAs" icon={Sparkles} value={loraName} strength={loraStrength} onChange={v => { setLoraName(v); saveLoraPack({ loraName: v }); }} onStrengthChange={v => { setLoraStrength(v); saveLoraPack({ identityStrength: v }); }} testid="t2v-lora" />
-                                <ModelPicker kind="loras" label="LoRA edad" icon={UserCircle} value={ageLoraName} onChange={v => { setAgeLoraName(v); saveLoraPack({ ageLoraName: v }); }} testid="t2v-age-lora" />
-                                <div className="gs-range-row">
-                                    <SLabel>Fuerza edad: {ageLoraStrength}</SLabel>
-                                    <input type="range" min={-5} max={5} step={0.5} value={ageLoraStrength} onChange={e => { const v = parseFloat(e.target.value); setAgeLoraStrength(v); saveLoraPack({ ageLoraStrength: v }); }} data-testid="t2v-age-strength" className="gs-range" />
-                                </div>
+                                <p className="cf-t2v-meta cf-guide-label" style={{ margin: 0 }}>
+                                    Solo salen LoRA para Wan 2.2 5B. Si dudas, deja todo en Auto.
+                                    <GuideTip guide={T2V_GUIDES.advanced} />
+                                </p>
+                                <ModelPicker kind="video_loras" label="LoRA de vídeo" icon={Sparkles} value={loraName} strength={loraStrength} onChange={v => { setLoraName(v); saveLoraPack({ loraName: v }); }} onStrengthChange={v => { setLoraStrength(v); saveLoraPack({ identityStrength: v }); }} emptyText="No hay LoRA de vídeo para Wan 5B instalados." testid="t2v-lora" />
+                                <ModelPicker kind="video_age_loras" label="LoRA edad" icon={UserCircle} value={ageLoraName} onChange={v => { setAgeLoraName(v); saveLoraPack({ ageLoraName: v }); }} emptyText="No hay LoRA de edad para vídeo Wan 5B. El age_slider es de foto (SDXL) y en vídeo se ignora." testid="t2v-age-lora" />
+                                {ageLoraName && (
+                                    <div className="gs-range-row">
+                                        <SLabel>Fuerza edad: {ageLoraStrength}</SLabel>
+                                        <input type="range" min={-5} max={5} step={0.5} value={ageLoraStrength} onChange={e => { const v = parseFloat(e.target.value); setAgeLoraStrength(v); saveLoraPack({ ageLoraStrength: v }); }} data-testid="t2v-age-strength" className="gs-range" />
+                                    </div>
+                                )}
                                 <ModelPicker kind="diffusion_models" label="UNet HIGH" icon={Cpu} value={unetHigh} onChange={setUnetHigh} testid="t2v-unet-high" />
                                 <ModelPicker kind="diffusion_models" label="UNet LOW"  icon={Cpu} value={unetLow}  onChange={setUnetLow}  testid="t2v-unet-low" />
                             </div>
@@ -843,17 +1169,18 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
 export function ExtendPanel({ onSubmit, submitting, activeJob = null, onUploadError, initialPrompt = "", initialPromptNonce = 0 }) {
     const [video,     setVideo]     = useState(null);
     const [uploading, setUploading] = useState(false);
+    const [savingFrame, setSavingFrame] = useState(false);
     const [prompt,    setPrompt]    = useState("");
     const [seconds,   setSeconds]   = useState(3);
-    const [model,     setModel]     = useState("OmniVideo");
+    const model = LOCAL_VIDEO_ENGINE_LABEL;
     const fileRef = useRef();
 
     useEffect(() => {
         if (initialPromptNonce && initialPrompt) setPrompt(initialPrompt);
     }, [initialPromptNonce, initialPrompt]);
 
-    async function handleFile(e) {
-        const f = e.target.files?.[0];
+    async function handleFile(input) {
+        const f = filesFromInput(input)[0];
         if (!f) return;
         setUploading(true);
         try {
@@ -871,9 +1198,28 @@ export function ExtendPanel({ onSubmit, submitting, activeJob = null, onUploadEr
         }
     }
 
+    async function saveLastFrame() {
+        if (!video) return;
+        setSavingFrame(true);
+        try {
+            const blob = await captureLastFrame(video.url);
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = `${(video.name || "clip").replace(/\.[^.]+$/, "")}_ultimo_fotograma.png`;
+            a.click();
+            URL.revokeObjectURL(a.href);
+            onUploadError?.(null);
+        } catch (e) {
+            console.error(e);
+            onUploadError?.(e?.message || formatAxiosDetail(e));
+        } finally {
+            setSavingFrame(false);
+        }
+    }
+
     function submitExtend() {
         if (!video) return;
-        onSubmit({ video_url: video.url, prompt, seconds_per_scene: seconds, model });
+        onSubmit({ video_url: video.url, prompt, seconds_per_scene: seconds });
     }
 
     const originSeconds = 8;
@@ -881,7 +1227,13 @@ export function ExtendPanel({ onSubmit, submitting, activeJob = null, onUploadEr
     const originPct = (originSeconds / totalSeconds) * 100;
     const extendPct = 100 - originPct;
     const fileLabel = video?.name || "Sin clip";
-    const engineMeta = I2V_ENGINE_META[model] || { tag: "motor", meta: "Vídeo" };
+    const engineMeta = { meta: "Wan 2.2 5B" };
+    const extendDrop = photoDropProps({
+        kind: "video",
+        disabled: uploading,
+        onFiles: handleFile,
+        onReject: () => onUploadError?.("Suelta un vídeo (MP4, MOV o WebM)."),
+    });
 
     return (
         <div className="cf-extend-lov gs-panel" data-testid="extend-panel">
@@ -929,12 +1281,12 @@ export function ExtendPanel({ onSubmit, submitting, activeJob = null, onUploadEr
             <div className="cf-extend-grid">
                 <div className="cf-extend-surface">
                     <div className="cf-extend-surface__head">
-                        <div className="cf-extend-eyebrow">Clip origen</div>
+                        <div className="cf-extend-eyebrow cf-guide-label">Clip origen<GuideTip guide={EXTEND_GUIDES.clip} /></div>
                         <div className="cf-extend-meta">{fileLabel}</div>
                     </div>
 
                     {video ? (
-                        <div className="cf-extend-viewfinder">
+                        <div className="cf-extend-viewfinder" title="Arrastra otro vídeo para cambiarlo" {...extendDrop}>
                             <video src={absUrl(video.url)} className="cf-extend-viewfinder__vid" controls />
                             <span className="cf-extend-viewfinder__corner cf-extend-viewfinder__corner--tl" />
                             <span className="cf-extend-viewfinder__corner cf-extend-viewfinder__corner--tr" />
@@ -960,6 +1312,7 @@ export function ExtendPanel({ onSubmit, submitting, activeJob = null, onUploadEr
                             className="cf-extend-viewfinder--empty"
                             onClick={() => fileRef.current?.click()}
                             disabled={uploading}
+                            {...extendDrop}
                         >
                             <Film size={28} />
                             <strong>{uploading ? "Subiendo…" : "Sube el vídeo a extender"}</strong>
@@ -990,15 +1343,23 @@ export function ExtendPanel({ onSubmit, submitting, activeJob = null, onUploadEr
                         >
                             <Upload size={13} /> Subir otro clip
                         </button>
-                        <button type="button" className="cf-extend-btn-ghost" disabled title="Próximamente">
-                            <Plus size={13} /> Frame final como ref
+                        <button
+                            type="button"
+                            className="cf-extend-btn-ghost"
+                            onClick={saveLastFrame}
+                            disabled={!video || savingFrame}
+                            title="Descarga el último fotograma como imagen: súbela en Imagen → Vídeo o como referencia de foto"
+                            data-testid="extend-last-frame"
+                        >
+                            {savingFrame ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Guardar último fotograma
                         </button>
                     </div>
                 </div>
 
                 <aside className="cf-extend-aside">
+                    <GuideScript script={EXTEND_SCRIPT} testid="extend-script" />
                     <div className="cf-extend-surface">
-                        <div className="cf-extend-eyebrow">Continuación</div>
+                        <div className="cf-extend-eyebrow cf-guide-label">Continuación<GuideTip guide={EXTEND_GUIDES.prompt} /></div>
                         <textarea
                             className="cf-extend-textarea"
                             rows={4}
@@ -1023,7 +1384,7 @@ export function ExtendPanel({ onSubmit, submitting, activeJob = null, onUploadEr
                     </div>
 
                     <div className="cf-extend-surface">
-                        <div className="cf-extend-eyebrow" style={{ marginBottom: "0.65rem" }}>Coherencia</div>
+                        <div className="cf-extend-eyebrow cf-guide-label" style={{ marginBottom: "0.65rem" }}>Coherencia · motor<GuideTip guide={EXTEND_GUIDES.engine} /></div>
                         <div className="cf-extend-rows">
                             <div className="cf-extend-row">
                                 <span className="cf-extend-row__label">Motion match</span>
@@ -1043,33 +1404,6 @@ export function ExtendPanel({ onSubmit, submitting, activeJob = null, onUploadEr
                             </div>
                         </div>
 
-                        <div className="cf-extend-motors">
-                            {MODELS.map(m => {
-                                const meta = I2V_ENGINE_META[m] || { tag: "motor", meta: "Vídeo" };
-                                return (
-                                    <button
-                                        key={m}
-                                        type="button"
-                                        className="cf-extend-motor"
-                                        data-active={model === m || undefined}
-                                        onClick={() => setModel(m)}
-                                    >
-                                        <span className="cf-extend-motor__name">{m}</span>
-                                        <span className="cf-extend-motor__tag">{meta.tag}</span>
-                                    </button>
-                                );
-                            })}
-                        </div>
-                        <select
-                            className="gs-select hidden"
-                            value={model}
-                            onChange={e => setModel(e.target.value)}
-                            data-testid="extend-model"
-                            aria-hidden="true"
-                            tabIndex={-1}
-                        >
-                            {MODELS.map(m => <option key={m}>{m}</option>)}
-                        </select>
                     </div>
 
                     <button
@@ -1085,6 +1419,245 @@ export function ExtendPanel({ onSubmit, submitting, activeJob = null, onUploadEr
                         }
                     </button>
                     <span className="cf-extend-meta" style={{ textAlign: "center" }}>{engineMeta.meta} · +{seconds}s</span>
+                </aside>
+            </div>
+        </div>
+    );
+}
+
+const MOTION_CONTROLS = [
+    { id: "pose", label: "Pose", hint: "Copia el esqueleto: bailes, gestos, paseos" },
+    { id: "canny", label: "Contornos", hint: "Copia las formas del vídeo entero" },
+];
+const MOTION_RESOLUTIONS = [384, 512];
+
+export function MotionPanel({ onSubmit, submitting, activeJob = null, onUploadError, initialPrompt = "", initialPromptNonce = 0 }) {
+    const [photo, setPhoto] = useState(null);
+    const [video, setVideo] = useState(null);
+    const [uploading, setUploading] = useState(null);
+    const [prompt, setPrompt] = useState("");
+    const [control, setControl] = useState("pose");
+    const [seconds, setSeconds] = useState(3);
+    const [resolution, setResolution] = useState(512);
+    const photoRef = useRef();
+    const videoRef = useRef();
+
+    useEffect(() => {
+        if (initialPromptNonce && initialPrompt) setPrompt(initialPrompt);
+    }, [initialPromptNonce, initialPrompt]);
+
+    async function handleFile(kind, input) {
+        const f = filesFromInput(input)[0];
+        if (!f) return;
+        setUploading(kind);
+        try {
+            const fd = new FormData();
+            fd.append("file", f);
+            const r = await api.post("/upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
+            const item = { url: r.data.url, name: f.name };
+            if (kind === "photo") setPhoto(item); else setVideo(item);
+            onUploadError?.(null);
+        } catch (err) {
+            console.error(err);
+            onUploadError?.(formatAxiosDetail(err));
+        } finally {
+            setUploading(null);
+            const ref = kind === "photo" ? photoRef : videoRef;
+            if (ref.current) ref.current.value = "";
+        }
+    }
+
+    const ready = Boolean(photo && video) && !submitting;
+
+    function submitMotion() {
+        if (!photo || !video) return;
+        onSubmit({
+            image_url: photo.url,
+            video_url: video.url,
+            prompt,
+            control_type: control,
+            seconds_per_scene: seconds,
+            resolution,
+        });
+    }
+
+    function renderSlot(kind) {
+        const item = kind === "photo" ? photo : video;
+        const ref = kind === "photo" ? photoRef : videoRef;
+        const clear = () => (kind === "photo" ? setPhoto(null) : setVideo(null));
+        const drop = photoDropProps({
+            kind: kind === "photo" ? "image" : "video",
+            disabled: Boolean(uploading),
+            onFiles: (files) => handleFile(kind, files),
+            onReject: () => onUploadError?.(kind === "photo"
+                ? "Suelta una fotografía (JPG, PNG o WebP)."
+                : "Suelta un vídeo (MP4, MOV o WebM)."),
+        });
+        if (item) {
+            return (
+                <div className="cf-extend-viewfinder" title="Arrastra otro archivo para cambiarlo" {...drop}>
+                    {kind === "photo"
+                        ? <img src={absUrl(item.url)} alt="" className="cf-extend-viewfinder__vid" style={{ objectFit: "contain" }} />
+                        : <video src={absUrl(item.url)} className="cf-extend-viewfinder__vid" controls muted loop />}
+                    <button
+                        type="button"
+                        className="cf-extend-viewfinder__del"
+                        onClick={clear}
+                        data-testid={`motion-${kind}-clear`}
+                        aria-label="Quitar"
+                    >
+                        <X size={14} />
+                    </button>
+                </div>
+            );
+        }
+        return (
+            <button
+                type="button"
+                className="cf-extend-viewfinder--empty"
+                onClick={() => ref.current?.click()}
+                disabled={Boolean(uploading)}
+                data-testid={`motion-${kind}-upload`}
+                {...drop}
+            >
+                {kind === "photo" ? <ImageIcon size={28} /> : <Film size={28} />}
+                <strong>
+                    {uploading === kind
+                        ? "Subiendo…"
+                        : kind === "photo" ? "Sube la foto del personaje" : "Sube el vídeo con el movimiento"}
+                </strong>
+                <span>{kind === "photo" ? "Arrastra aquí o elige · JPG, PNG, WEBP" : "Arrastra aquí o elige · MP4 corto"}</span>
+            </button>
+        );
+    }
+
+    return (
+        <div className="cf-extend-lov gs-panel" data-testid="motion-panel">
+            {activeJob ? <GeneratorJobProgress job={activeJob} /> : null}
+
+            <section className="cf-extend-hero">
+                <div className="cf-extend-hero__inner">
+                    <div className="cf-extend-hero__copy">
+                        <span className="cf-extend-hero__eyebrow"><Sparkles size={11} /> Crear · Control de movimiento</span>
+                        <h1 className="cf-extend-hero__title">Tu foto, con <em>otro movimiento</em>.</h1>
+                        <p className="cf-extend-hero__sub">
+                            Sube una foto y un vídeo de referencia: la persona de la foto repite el movimiento del vídeo
+                            manteniendo su cara, su ropa y su fondo.
+                        </p>
+                    </div>
+                    <div className="cf-extend-hero__art" aria-hidden="true">
+                        <img src={EXTEND_HERO_ART} alt="" />
+                        <span className="cf-extend-hero__halo" />
+                    </div>
+                </div>
+            </section>
+
+            <div className="cf-extend-grid">
+                <div className="cf-extend-surface">
+                    <div className="cf-extend-surface__head">
+                        <div className="cf-extend-eyebrow cf-guide-label">Foto del personaje<GuideTip guide={MOTION_GUIDES.photo} /></div>
+                        <div className="cf-extend-meta">{photo?.name || "Sin foto"}</div>
+                    </div>
+                    {renderSlot("photo")}
+
+                    <div className="cf-extend-surface__head" style={{ marginTop: "1rem" }}>
+                        <div className="cf-extend-eyebrow cf-guide-label">Vídeo de movimiento<GuideTip guide={MOTION_GUIDES.video} /></div>
+                        <div className="cf-extend-meta">{video?.name || "Sin vídeo"}</div>
+                    </div>
+                    {renderSlot("video")}
+
+                    <input ref={photoRef} type="file" accept="image/*" className="hidden" onChange={e => handleFile("photo", e)} data-testid="motion-photo-input" />
+                    <input ref={videoRef} type="file" accept="video/*" className="hidden" onChange={e => handleFile("video", e)} data-testid="motion-video-input" />
+                </div>
+
+                <aside className="cf-extend-aside">
+                    <GuideScript script={MOTION_SCRIPT} testid="motion-script" />
+
+                    <div className="cf-extend-surface">
+                        <div className="cf-extend-eyebrow cf-guide-label">Qué se copia<GuideTip guide={MOTION_GUIDES.control} /></div>
+                        <div className="cf-extend-chip-row" style={{ marginTop: "0.6rem" }}>
+                            {MOTION_CONTROLS.map(c => (
+                                <button
+                                    key={c.id}
+                                    type="button"
+                                    className="cf-extend-chip"
+                                    data-active={control === c.id || undefined}
+                                    onClick={() => setControl(c.id)}
+                                    title={c.hint}
+                                    data-testid={`motion-control-${c.id}`}
+                                >
+                                    {c.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="cf-extend-surface">
+                        <div className="cf-extend-eyebrow cf-guide-label">Descripción<GuideTip guide={MOTION_GUIDES.prompt} /></div>
+                        <textarea
+                            className="cf-extend-textarea"
+                            rows={3}
+                            placeholder="Escena, ropa y luz. El movimiento lo pone el vídeo."
+                            value={prompt}
+                            onChange={e => setPrompt(e.target.value)}
+                            data-testid="motion-prompt"
+                        />
+                        <div className="cf-extend-chip-row" style={{ marginTop: "0.75rem" }}>
+                            {HF_SAFE_SECONDS.map(s => (
+                                <button
+                                    key={s}
+                                    type="button"
+                                    className="cf-extend-chip"
+                                    data-active={seconds === s || undefined}
+                                    onClick={() => setSeconds(s)}
+                                >
+                                    {s}s
+                                </button>
+                            ))}
+                            {MOTION_RESOLUTIONS.map(r => (
+                                <button
+                                    key={r}
+                                    type="button"
+                                    className="cf-extend-chip"
+                                    data-active={resolution === r || undefined}
+                                    onClick={() => setResolution(r)}
+                                    data-testid={`motion-res-${r}`}
+                                >
+                                    {r}p
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="cf-extend-surface">
+                        <div className="cf-extend-eyebrow cf-guide-label" style={{ marginBottom: "0.65rem" }}>Motor<GuideTip guide={MOTION_GUIDES.engine} /></div>
+                        <div className="cf-extend-rows">
+                            <div className="cf-extend-row">
+                                <span className="cf-extend-row__label">Modelo</span>
+                                <span className="cf-extend-row__value">Wan 2.2 Fun Control 5B</span>
+                            </div>
+                            <div className="cf-extend-row">
+                                <span className="cf-extend-row__label">Control</span>
+                                <span className="cf-extend-row__value">{MOTION_CONTROLS.find(c => c.id === control)?.label}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button
+                        type="button"
+                        className="cf-extend-btn-primary cf-extend-btn-primary--wide"
+                        disabled={!ready}
+                        onClick={submitMotion}
+                        data-testid="motion-generate"
+                    >
+                        {submitting
+                            ? <><Loader2 size={16} className="animate-spin" /> Generando…</>
+                            : <><Film size={16} /> Generar vídeo</>
+                        }
+                    </button>
+                    <span className="cf-extend-meta" style={{ textAlign: "center" }}>
+                        {!photo || !video ? "Faltan la foto y el vídeo" : `${seconds}s · ${resolution}p`}
+                    </span>
                 </aside>
             </div>
         </div>

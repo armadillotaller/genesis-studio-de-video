@@ -29,6 +29,9 @@ html.light {
     --accent-soft: rgba(99, 102, 241, .12);
 
     --ok:    #16a34a;
+    --local: #14532d;
+    --local-fill: #14532d;
+    --proc:  #1e40af;
     --hf:    #f59e0b;
     --err:   #dc2626;
 
@@ -61,6 +64,13 @@ html.dark {
     --accent-h:  #a5b0ff;
     --accent-d:  #6366f1;
     --accent-soft: rgba(129, 140, 248, .18);
+
+    --ok:    #4ade80;
+    --local: #86efac;
+    --local-fill: #166534;
+    --proc:  #93c5fd;
+    --hf:    #fbbf24;
+    --err:   #f87171;
 
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
     --shadow:    0 1px 3px rgba(0, 0, 0, .35), 0 6px 18px rgba(0, 0, 0, .25);
@@ -1161,6 +1171,18 @@ html.dark .g2-tool__icon { color: var(--accent); }
 .btn-primary:hover:not(:disabled),
 .g2-btn--primary:hover:not(:disabled) { background: var(--accent-h); border-color: var(--accent-h); }
 
+.btn-secondary {
+    background: var(--bg-pane);
+    border-color: var(--border-2);
+    color: var(--text);
+    box-shadow: none;
+}
+.btn-secondary:hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: var(--border-3);
+    color: var(--text);
+}
+
 .btn-ghost,
 .g2-btn--ghost {
     background: var(--bg-pane);
@@ -1272,6 +1294,20 @@ html.dark .g2-link { color: var(--accent-h); }
     text-align: left;
     transition: background .15s, border-color .15s;
 }
+.gs-filedrop--over {
+    outline: 2px dashed var(--accent);
+    outline-offset: 2px;
+    background: var(--accent-soft);
+}
+button.gs-filedrop--over,
+.cf-camera-origin--empty.gs-filedrop--over,
+.cf-foto-refcard.gs-filedrop--over,
+.cf-guia-upload.gs-filedrop--over,
+.char-photo-grid.gs-filedrop--over,
+.npd-card.gs-filedrop--over {
+    border-color: var(--accent);
+}
+
 .media-dropzone:hover:not(:disabled) {
     background: var(--accent-soft);
     border-color: var(--accent);

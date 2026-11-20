@@ -1,6 +1,6 @@
-import { ArrowUpRight, Film, Palette, Sparkles, Video, Wand2, Wifi, WifiOff, Settings } from "lucide-react";
-import { absUrl } from "../lib/api";
+import { ArrowUpRight, Camera, Film, Palette, Sparkles, Users, Video, Wand2, Wifi, WifiOff, Settings } from "lucide-react";
 import { displayJobTitle } from "../lib/jobDisplay";
+import { getJobPreviewThumb, previewSrcIsImage } from "../lib/jobMedia";
 import HomeProjectOnboarding from "./HomeProjectOnboarding";
 import "./hub-lovable.css";
 
@@ -30,6 +30,7 @@ export default function HubHomePanel({
     illustrationPresets = [],
     quickActions = [],
     recentJobs = [],
+    onOpenRecentJob,
     jobCount = 0,
     onFirstImage,
     engineStatus,
@@ -55,7 +56,7 @@ export default function HubHomePanel({
                         </p>
                         <div className={`cf-hub-canon__motor-status ${motorOk ? "cf-hub-canon__motor-status--ok" : "cf-hub-canon__motor-status--off"}`}>
                             {motorOk
-                                ? <><Wifi size={11} /> Motor activo · {engineStatus?.mode || "local_comfyui"}</>
+                                ? <><Wifi size={11} /> Motor activo · {engineStatus?.mode === "hf_space" ? "nube" : engineStatus?.mode === "mock" ? "demo" : "ComfyUI local"}</>
                                 : <><WifiOff size={11} /> Motor no conectado{" "}
                                     <button type="button" className="cf-hub-motor-bar__cta" onClick={() => onNavigate?.("settings_hub")}>
                                         <Settings size={10} /> Configurar
@@ -87,17 +88,35 @@ export default function HubHomePanel({
             {/* ── Accesos principales ── */}
             <section className="cf-hub-main-access">
                 <div className="cf-hub-main-access__grid">
-                    <button type="button" className="cf-hub-access-card cf-hub-access-card--foto" onClick={() => onNavigate?.("foto")}>
+                    <button type="button" className="cf-hub-access-card cf-hub-access-card--foto" onClick={() => onNavigate?.("crear_guiado")}>
                         <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
                         <div className="cf-hub-access-card__icon"><Sparkles size={22} /></div>
+                        <strong>Crear</strong>
+                        <span>Ilustración o fotografía. El programa pregunta y el motor hace el resto</span>
+                    </button>
+                    <button type="button" className="cf-hub-access-card cf-hub-access-card--foto" onClick={() => onNavigate?.("foto")}>
+                        <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
+                        <div className="cf-hub-access-card__icon"><Camera size={22} /></div>
                         <strong>Crear Fotografía</strong>
-                        <span>Genera imágenes realistas con motor local</span>
+                        <span>Menú completo, el de siempre</span>
+                    </button>
+                    <button type="button" className="cf-hub-access-card cf-hub-access-card--video" onClick={() => onNavigate?.("i2v")}>
+                        <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
+                        <div className="cf-hub-access-card__icon"><Video size={22} /></div>
+                        <strong>Crear vídeo</strong>
+                        <span>Anima una fotografía. El texto dice cómo se mueve</span>
                     </button>
                     <button type="button" className="cf-hub-access-card cf-hub-access-card--foto" onClick={() => onNavigate?.("foto_refs")}>
                         <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
                         <div className="cf-hub-access-card__icon"><Wand2 size={22} /></div>
                         <strong>Tú en otra escena</strong>
                         <span>Tus fotos + escenas a imitar · te coloca en esas poses</span>
+                    </button>
+                    <button type="button" className="cf-hub-access-card cf-hub-access-card--foto" onClick={() => onNavigate?.("klein_edit")}>
+                        <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
+                        <div className="cf-hub-access-card__icon"><Camera size={22} /></div>
+                        <strong>Tu foto + texto</strong>
+                        <span>Tu foto + botones: desnudo, mamada, trío, DP, bukkake</span>
                     </button>
                     <button type="button" className="cf-hub-access-card cf-hub-access-card--effects" onClick={() => onNavigate?.("effects")}>
                         <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
@@ -107,15 +126,15 @@ export default function HubHomePanel({
                     </button>
                     <button type="button" className="cf-hub-access-card cf-hub-access-card--chars" onClick={() => onNavigate?.("characters")}>
                         <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
-                        <div className="cf-hub-access-card__icon"><Video size={22} /></div>
+                        <div className="cf-hub-access-card__icon"><Users size={22} /></div>
                         <strong>Personajes</strong>
                         <span>LoRA, identidad y coherencia visual</span>
                     </button>
-                    <button type="button" className="cf-hub-access-card cf-hub-access-card--demo" onClick={() => onNavigate?.("camera_ia")}>
-                        <span className="cf-hub-access-card__badge cf-hub-access-card__badge--demo">DEMO</span>
+                    <button type="button" className="cf-hub-access-card cf-hub-access-card--demo" onClick={() => onNavigate?.("motion")}>
+                        <span className="cf-hub-access-card__badge cf-hub-access-card__badge--demo">BETA</span>
                         <div className="cf-hub-access-card__icon"><Film size={22} /></div>
-                        <strong>Cámara IA</strong>
-                        <span>Variantes de encuadre · en desarrollo</span>
+                        <strong>Control de movimiento</strong>
+                        <span>Tu foto repite el movimiento de un vídeo</span>
                     </button>
                 </div>
             </section>
@@ -242,16 +261,24 @@ export default function HubHomePanel({
                 <>
                     <HubRule title="Reciente" count={`${String(recentJobs.length).padStart(2, "0")} TRABAJOS`} actionLabel="Historial" onAction={() => onNavigate?.("gallery")} />
                     <div className="cf-hub-grid">
-                        {recentJobs.slice(0, 4).map((j) => (
+                        {recentJobs.slice(0, 4).map((j) => {
+                            const thumb = getJobPreviewThumb(j);
+                            const isImage = previewSrcIsImage(thumb, j);
+                            return (
                             <button
                                 key={j.id}
                                 type="button"
                                 className="cf-hub-card"
-                                onClick={() => onNavigate?.(j.type === "flux_image" ? "img_gen" : "i2v")}
+                                onClick={() => onOpenRecentJob?.(j)}
+                                data-testid={`hub-recent-${j.id}`}
                             >
                                 <div className="cf-hub-card__img">
-                                    {j.thumbnail_url ? (
-                                        <img src={absUrl(j.thumbnail_url)} alt="" />
+                                    {thumb ? (
+                                        isImage ? (
+                                            <img src={thumb} alt="" />
+                                        ) : (
+                                            <video src={thumb} muted preload="metadata" playsInline />
+                                        )
                                     ) : null}
                                 </div>
                                 <div className="cf-hub-card__body">
@@ -259,7 +286,8 @@ export default function HubHomePanel({
                                     <div className="cf-hub-card__desc">{j.type} · {j.status}</div>
                                 </div>
                             </button>
-                        ))}
+                            );
+                        })}
                     </div>
                 </>
             )}

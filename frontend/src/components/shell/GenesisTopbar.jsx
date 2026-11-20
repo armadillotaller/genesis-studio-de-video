@@ -1,6 +1,19 @@
-import { Bell, Cloud, Cpu, Moon, Plus, Search, Settings2, SlidersHorizontal, Sparkles, Sun } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Bell, Cloud, Cpu, Moon, Plus, RefreshCw, Search, Settings2, SlidersHorizontal, Sparkles, Sun } from "lucide-react";
+import { api } from "../../lib/api";
 import BrandLogo from "./BrandLogo";
 import "./genesis-topbar.css";
+
+const SEEN_UPDATES_KEY = "genesis_model_updates_seen";
+
+function readSeenUpdates() {
+    try {
+        const raw = JSON.parse(localStorage.getItem(SEEN_UPDATES_KEY) || "[]");
+        return Array.isArray(raw) ? raw : [];
+    } catch {
+        return [];
+    }
+}
 
 /**
  * Topbar Lovable — marca + búsqueda + motor/tema/ajustes.
@@ -18,8 +31,52 @@ export default function GenesisTopbar({
     EngineIcon,
     theme,
     onToggleTheme,
+    onComfyUiAction,
+    comfyUiBusy = false,
 }) {
     const isLight = theme === "light";
+    const comfyReachable = engineStatus?.comfyui_reachable === true;
+    const [notices, setNotices] = useState([]);
+    const [seenIds, setSeenIds] = useState(readSeenUpdates);
+    const [noticesOpen, setNoticesOpen] = useState(false);
+    const noticesRef = useRef(null);
+    const unseen = notices.filter((item) => !seenIds.includes(item.id));
+
+    useEffect(() => {
+        let alive = true;
+        api.get("/model-updates")
+            .then((r) => {
+                if (alive) setNotices(Array.isArray(r.data?.items) ? r.data.items : []);
+            })
+            .catch(() => {
+                if (alive) setNotices([]);
+            });
+        return () => {
+            alive = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!noticesOpen) return undefined;
+        function onPointer(e) {
+            if (noticesRef.current && !noticesRef.current.contains(e.target)) setNoticesOpen(false);
+        }
+        document.addEventListener("pointerdown", onPointer);
+        return () => document.removeEventListener("pointerdown", onPointer);
+    }, [noticesOpen]);
+
+    function markNoticesRead() {
+        const ids = notices.map((item) => item.id);
+        const next = [...new Set([...seenIds, ...ids])];
+        setSeenIds(next);
+        try {
+            localStorage.setItem(SEEN_UPDATES_KEY, JSON.stringify(next));
+        } catch {
+            /* private mode */
+        }
+        setNoticesOpen(false);
+    }
+    const comfyUrl = engineStatus?.comfyui_url || "http://127.0.0.1:8188";
 
     return (
         <header className="lov-topbar" data-testid="topbar">
@@ -58,25 +115,50 @@ export default function GenesisTopbar({
                         <span style={{ color: engineColor }}>{engineLabel}</span>
                     </button>
                 )}
+
                 {engineStatus && (
-                    <span
-                        className="lov-topbar__engine"
-                        style={{
-                            borderColor: engineStatus.comfyui_reachable ? "var(--local)" : "var(--err)",
-                            cursor: "default",
-                        }}
-                        data-testid="comfyui-badge"
-                        title={engineStatus.comfyui_url || "http://127.0.0.1:8188"}
-                    >
+                    <div className="lov-topbar__comfy-group" data-testid="comfyui-badge">
                         <span
-                            className="lov-topbar__engine-dot"
-                            style={{ background: engineStatus.comfyui_reachable ? "var(--local)" : "var(--err)" }}
-                        />
-                        <Cpu size={12} />
-                        <span style={{ color: engineStatus.comfyui_reachable ? "var(--local)" : "var(--err)" }}>
-                            ComfyUI {engineStatus.comfyui_reachable ? "OK" : "OFF"}
+                            className="lov-topbar__engine lov-topbar__engine--status"
+                            style={{
+                                borderColor: comfyReachable ? "var(--local)" : "var(--err)",
+                            }}
+                            title={comfyReachable ? comfyUrl : `${comfyUrl} — sin respuesta`}
+                        >
+                            <span
+                                className={`lov-topbar__engine-dot${comfyReachable ? " lov-topbar__engine-dot--live" : ""}`}
+                                style={{ background: comfyReachable ? "var(--local)" : "var(--err)" }}
+                            />
+                            <Cpu size={12} />
+                            <span style={{ color: comfyReachable ? "var(--local)" : "var(--err)" }}>
+                                ComfyUI {comfyReachable ? "OK" : "OFF"}
+                            </span>
                         </span>
-                    </span>
+                        <button
+                            type="button"
+                            className="lov-topbar__comfy-action"
+                            onClick={() => onComfyUiAction?.(comfyReachable)}
+                            disabled={comfyUiBusy || !onComfyUiAction}
+                            title={
+                                comfyUiBusy
+                                    ? "Esperando ComfyUI…"
+                                    : comfyReachable
+                                      ? "Reiniciar ComfyUI (libera VRAM y vuelve a arrancar)"
+                                      : "Arrancar ComfyUI en esta PC"
+                            }
+                            data-testid="comfyui-action"
+                        >
+                            {comfyUiBusy ? (
+                                "Esperando…"
+                            ) : comfyReachable ? (
+                                <>
+                                    <RefreshCw size={11} /> Reiniciar
+                                </>
+                            ) : (
+                                "Arrancar"
+                            )}
+                        </button>
+                    </div>
                 )}
 
                 <button
@@ -99,16 +181,37 @@ export default function GenesisTopbar({
                     <SlidersHorizontal size={15} strokeWidth={1.5} />
                 </button>
 
-                <button
-                    type="button"
-                    className="lov-topbar__icon-btn lov-topbar__icon-btn--bell"
-                    aria-label="Notificaciones"
-                    title="Próximamente"
-                    disabled
-                >
-                    <Bell size={15} strokeWidth={1.5} />
-                    <span className="lov-topbar__bell-dot" />
-                </button>
+                <div className="lov-topbar__notices" ref={noticesRef}>
+                    <button
+                        type="button"
+                        className="lov-topbar__icon-btn lov-topbar__icon-btn--bell"
+                        aria-label="Avisos de modelos"
+                        aria-expanded={noticesOpen}
+                        title={unseen.length ? `${unseen.length} aviso de modelos` : "Avisos de modelos"}
+                        data-testid="model-updates"
+                        onClick={() => setNoticesOpen((open) => !open)}
+                    >
+                        <Bell size={15} strokeWidth={1.5} />
+                        {unseen.length > 0 && <span className="lov-topbar__bell-dot" />}
+                    </button>
+                    {noticesOpen && (
+                        <div className="lov-topbar__notices-panel" role="dialog" aria-label="Avisos de modelos">
+                            <strong>Modelos</strong>
+                            {notices.length === 0 ? (
+                                <p>No hay avisos. Wan 2.2 sigue siendo el modelo local.</p>
+                            ) : notices.map((item) => (
+                                <article key={item.id}>
+                                    <span>{item.date}</span>
+                                    <b>{item.title}</b>
+                                    <p>{item.body}</p>
+                                </article>
+                            ))}
+                            {notices.length > 0 && (
+                                <button type="button" onClick={markNoticesRead}>Entendido</button>
+                            )}
+                        </div>
+                    )}
+                </div>
 
                 <button
                     type="button"

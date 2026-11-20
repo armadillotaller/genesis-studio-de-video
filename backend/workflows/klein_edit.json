@@ -1,0 +1,84 @@
+{
+  "_comment": "Tu foto + texto → foto editada · PornMaster Flux.2 Klein 9B (edición con imagen de referencia). Genesis ajusta pasos, cfg, lienzo y codificador de texto.",
+  "1": {
+    "class_type": "UnetLoaderGGUF",
+    "_meta": { "title": "Klein UNet" },
+    "inputs": { "unet_name": "PornMaster_Flux2Klein_v4_Turbo_Q5_K.gguf" }
+  },
+  "2": {
+    "class_type": "CLIPLoader",
+    "_meta": { "title": "Klein Text Encoder" },
+    "inputs": { "clip_name": "qwen_3_8b_fp8mixed.safetensors", "type": "flux2", "device": "default" }
+  },
+  "3": {
+    "class_type": "VAELoader",
+    "_meta": { "title": "Flux2 VAE" },
+    "inputs": { "vae_name": "flux2-vae.safetensors" }
+  },
+  "4": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Tu foto" },
+    "inputs": { "image": "example.png" }
+  },
+  "5": {
+    "class_type": "ImageScaleToTotalPixels",
+    "_meta": { "title": "Foto a 1 MP" },
+    "inputs": { "image": ["4", 0], "upscale_method": "lanczos", "megapixels": 1.0, "resolution_steps": 1 }
+  },
+  "6": {
+    "class_type": "VAEEncode",
+    "_meta": { "title": "Foto → latente" },
+    "inputs": { "pixels": ["5", 0], "vae": ["3", 0] }
+  },
+  "7": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Positive Prompt" },
+    "inputs": { "text": "", "clip": ["2", 0] }
+  },
+  "8": {
+    "class_type": "ReferenceLatent",
+    "_meta": { "title": "Referencia positiva" },
+    "inputs": { "conditioning": ["7", 0], "latent": ["6", 0] }
+  },
+  "9": {
+    "class_type": "ConditioningZeroOut",
+    "_meta": { "title": "Sin negativo" },
+    "inputs": { "conditioning": ["7", 0] }
+  },
+  "10": {
+    "class_type": "ReferenceLatent",
+    "_meta": { "title": "Referencia negativa" },
+    "inputs": { "conditioning": ["9", 0], "latent": ["6", 0] }
+  },
+  "11": {
+    "class_type": "EmptyFlux2LatentImage",
+    "_meta": { "title": "Lienzo" },
+    "inputs": { "width": 832, "height": 1216, "batch_size": 1 }
+  },
+  "12": {
+    "class_type": "KSampler",
+    "_meta": { "title": "Klein Sampler" },
+    "inputs": {
+      "model": ["1", 0],
+      "positive": ["8", 0],
+      "negative": ["10", 0],
+      "latent_image": ["11", 0],
+      "seed": 0,
+      "steps": 4,
+      "cfg": 1.0,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1.0
+    }
+  },
+  "13": {
+    "class_type": "VAEDecode",
+    "_meta": { "title": "Decode" },
+    "inputs": { "samples": ["12", 0], "vae": ["3", 0] }
+  },
+  "14": {
+    "class_type": "SaveImage",
+    "_meta": { "title": "Guardar" },
+    "inputs": { "images": ["13", 0], "filename_prefix": "genesis_klein_edit" }
+  }
+}

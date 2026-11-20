@@ -1,0 +1,73 @@
+{
+  "_comment": "Cámara IA — img2img SDXL. Génesis sustituye la imagen del LoadImage y el literal GENESIS_CAMERA_PROMPT.",
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "_meta": { "title": "Checkpoint" },
+    "inputs": {
+      "ckpt_name": "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors"
+    }
+  },
+  "2": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Positive Prompt" },
+    "inputs": {
+      "text": "GENESIS_CAMERA_PROMPT",
+      "clip": ["1", 1]
+    }
+  },
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Negative Prompt" },
+    "inputs": {
+      "text": "different person, changed face, extra limbs, deformed hands, blurry, text, watermark, collage",
+      "clip": ["1", 1]
+    }
+  },
+  "4": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Genesis Camera Input" },
+    "inputs": {
+      "image": "genesis_camera_input.png"
+    }
+  },
+  "5": {
+    "class_type": "VAEEncode",
+    "_meta": { "title": "Encode photo" },
+    "inputs": {
+      "pixels": ["4", 0],
+      "vae": ["1", 2]
+    }
+  },
+  "6": {
+    "class_type": "KSampler",
+    "_meta": { "title": "Angle sampler" },
+    "inputs": {
+      "seed": 1,
+      "steps": 28,
+      "cfg": 6.5,
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "denoise": 0.72,
+      "model": ["1", 0],
+      "positive": ["2", 0],
+      "negative": ["3", 0],
+      "latent_image": ["5", 0]
+    }
+  },
+  "7": {
+    "class_type": "VAEDecode",
+    "_meta": { "title": "Decode" },
+    "inputs": {
+      "samples": ["6", 0],
+      "vae": ["1", 2]
+    }
+  },
+  "8": {
+    "class_type": "SaveImage",
+    "_meta": { "title": "Output" },
+    "inputs": {
+      "filename_prefix": "genesis_camera",
+      "images": ["7", 0]
+    }
+  }
+}

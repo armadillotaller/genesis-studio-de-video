@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, absUrl, formatAxiosDetail } from "../lib/api";
+import { photoDropProps } from "../lib/photoDrop";
+import { useImageJobPoll } from "../lib/useImageJobPoll";
 import {
     AlertTriangle,
     Brush,
@@ -78,16 +80,18 @@ const PANEL = {
     stepNumSize: "0.8rem",
 };
 
-function StepShell({ step, title, children }) {
+function StepShell({ step, title, children, dropProps }) {
     return (
         <section
             className="cf-identity-step"
+            title={dropProps ? "Arrastra una foto aquí o elige archivo" : undefined}
             style={{
                 border: "1px solid var(--border)",
                 borderRadius: 14,
                 background: "var(--surface-2)",
                 padding: PANEL.cardPad,
             }}
+            {...(dropProps || {})}
         >
             <div style={{ display: "flex", alignItems: "flex-start", gap: "0.75rem", marginBottom: "0.85rem" }}>
                 <span
@@ -165,8 +169,13 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
     const [sourceImage, setSourceImage] = useState(null);
     const [uploading, setUploading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
-    const [resultUrl, setResultUrl] = useState(null);
-    const [jobStatus, setJobStatus] = useState(null);
+    const {
+        jobStatus,
+        resultUrl,
+        setResultUrl,
+        beginJob,
+        clearJob,
+    } = useImageJobPoll({ onError, setSubmitting });
     const [preview, setPreview] = useState(null);
     const [autoPreview, setAutoPreview] = useState(null);
     const [swapPreview, setSwapPreview] = useState(null);
@@ -201,7 +210,6 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
     const drawing = useRef(false);
     const lastPoint = useRef(null);
     const rectStart = useRef(null);
-    const pollRef = useRef(null);
 
     const displayMaxW = 720;
     const comfyuiReachable = engineStatus?.comfyui_reachable === true;
@@ -585,27 +593,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
     }
 
     function startJobPoll(job) {
-        setJobStatus(job);
-        pollRef.current = setInterval(async () => {
-            try {
-                const pr = await api.get(`/jobs/${job.id}`);
-                setJobStatus(pr.data);
-                if (["completed", "failed"].includes(pr.data.status)) {
-                    clearInterval(pollRef.current);
-                    pollRef.current = null;
-                    setSubmitting(false);
-                    const outUrl = pr.data.image_url || pr.data.thumbnail_url || pr.data.video_url;
-                    if (pr.data.status === "completed" && outUrl) {
-                        setResultUrl(absUrl(outUrl));
-                    } else if (pr.data.status === "failed") {
-                        setResultUrl(null);
-                        onError?.(pr.data.message || pr.data.error || "Generación fallida.");
-                    }
-                }
-            } catch (pollErr) {
-                console.error("[IDENTITY_EDIT] poll", pollErr);
-            }
-        }, 1500);
+        beginJob(job);
     }
 
     async function handleAutoGenerate() {
@@ -656,7 +644,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
 
         setSubmitting(true);
         setResultUrl(null);
-        setJobStatus(null);
+        clearJob();
         onError?.(null);
 
         try {
@@ -733,7 +721,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
         }
         setSubmitting(true);
         setResultUrl(null);
-        setJobStatus(null);
+        clearJob();
         onError?.(null);
 
         try {
@@ -790,7 +778,7 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
         setMaskWhitePixels(exportedMask.whitePixels || 0);
         setSubmitting(true);
         setResultUrl(null);
-        setJobStatus(null);
+        clearJob();
         onError?.(null);
 
         try {
@@ -813,8 +801,6 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
             setSubmitting(false);
         }
     }
-
-    useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
 
     const uploadBtnStyle = {
         display: "inline-flex",
@@ -978,15 +964,26 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
             )}
 
             <div style={{ display: "flex", flexDirection: "column", gap: PANEL.stepGap }}>
-                <StepShell step={1} title="Imagen base (la foto que quieres modificar)">
+                <StepShell
+                    step={1}
+                    title="Imagen base (la foto que quieres modificar)"
+                    dropProps={photoDropProps({
+                        disabled: uploading,
+                        onFiles: (files) => uploadFile(files[0], setBaseImage),
+                        onReject: () => onError?.("Suelta una fotografía (JPG, PNG o WebP)."),
+                    })}
+                >
                     <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
                         Sube aquí la foto original. Esta imagen se conserva como base: pose, luz, encuadre y fondo.
                         {panelMode === "face_auto" ? " Se muestra completa para que veas dónde está la cara." : ""}
                     </p>
                     <button type="button" style={uploadBtnStyle} disabled={uploading} onClick={() => baseFileRef.current?.click()}>
                         <Upload size={18} />
-                        {baseImage ? "Cambiar imagen base" : "Subir imagen base"}
+                        {baseImage ? "Cambiar imagen base" : "Elegir imagen base"}
                     </button>
+                    <p style={{ margin: "0.35rem 0 0", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                        Arrastra la foto a este recuadro o pulsa el botón.
+                    </p>
                     <input ref={baseFileRef} type="file" accept="image/*" hidden
                         onChange={(e) => uploadFile(e.target.files?.[0], setBaseImage)} />
                     {baseImage ? (
@@ -998,14 +995,25 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                 </StepShell>
 
                 {panelMode === "face_auto" && (
-                    <StepShell step={2} title="Rostro de referencia (la cara que quieres aplicar)">
+                    <StepShell
+                        step={2}
+                        title="Rostro de referencia (la cara que quieres aplicar)"
+                        dropProps={photoDropProps({
+                            disabled: uploading,
+                            onFiles: (files) => uploadFile(files[0], setSubjectRef),
+                            onReject: () => onError?.("Suelta una fotografía (JPG, PNG o WebP)."),
+                        })}
+                    >
                         <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
                             Sube una foto con la cara que quieres aplicar en la imagen base. No hace falta pintar ni recortar al milímetro.
                         </p>
                         <button type="button" style={uploadBtnStyle} disabled={uploading} onClick={() => subjectFileRef.current?.click()}>
                             <Upload size={18} />
-                            {subjectRef ? "Cambiar referencia de rostro" : "Subir referencia de rostro"}
+                            {subjectRef ? "Cambiar referencia de rostro" : "Elegir referencia de rostro"}
                         </button>
+                        <p style={{ margin: "0.35rem 0 0", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                            Arrastra la foto a este recuadro o pulsa el botón.
+                        </p>
                         <input ref={subjectFileRef} type="file" accept="image/*" hidden
                             onChange={(e) => uploadFile(e.target.files?.[0], setSubjectRef)} />
                         {subjectRef ? (
@@ -1018,14 +1026,25 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                 )}
 
                 {panelMode === "zone_replace" && (
-                    <StepShell step={2} title="Imagen fuente (zona a tomar)">
+                    <StepShell
+                        step={2}
+                        title="Imagen fuente (zona a tomar)"
+                        dropProps={photoDropProps({
+                            disabled: uploading,
+                            onFiles: (files) => uploadFile(files[0], setSourceImage),
+                            onReject: () => onError?.("Suelta una fotografía (JPG, PNG o WebP)."),
+                        })}
+                    >
                         <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
                             Foto de la que se extrae la zona (pecho, torso, etc.). No es la imagen que se modifica.
                         </p>
                         <button type="button" style={uploadBtnStyle} disabled={uploading} onClick={() => sourceFileRef.current?.click()}>
                             <Upload size={18} />
-                            {sourceImage ? "Cambiar imagen fuente" : "Subir imagen fuente"}
+                            {sourceImage ? "Cambiar imagen fuente" : "Elegir imagen fuente"}
                         </button>
+                        <p style={{ margin: "0.35rem 0 0", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                            Arrastra la foto a este recuadro o pulsa el botón.
+                        </p>
                         <input ref={sourceFileRef} type="file" accept="image/*" hidden
                             onChange={(e) => uploadFile(e.target.files?.[0], setSourceImage)} />
                         {sourceImage ? (
@@ -1038,14 +1057,25 @@ export default function IdentityEditPanel({ onError, engineStatus }) {
                 )}
 
                 {panelMode === "manual" && (
-                    <StepShell step={2} title="Referencia de rostro (retoque)">
+                    <StepShell
+                        step={2}
+                        title="Referencia de rostro (retoque)"
+                        dropProps={photoDropProps({
+                            disabled: uploading,
+                            onFiles: (files) => uploadFile(files[0], setSubjectRef),
+                            onReject: () => onError?.("Suelta una fotografía (JPG, PNG o WebP)."),
+                        })}
+                    >
                         <p style={{ margin: 0, fontSize: PANEL.bodySize, lineHeight: 1.6, color: "var(--text-muted)" }}>
                             Solo para retoques faciales en zona enmascarada. No para cuerpo completo.
                         </p>
                         <button type="button" style={uploadBtnStyle} disabled={uploading} onClick={() => subjectFileRef.current?.click()}>
                             <Upload size={18} />
-                            {subjectRef ? "Cambiar referencia de rostro" : "Subir referencia de rostro"}
+                            {subjectRef ? "Cambiar referencia de rostro" : "Elegir referencia de rostro"}
                         </button>
+                        <p style={{ margin: "0.35rem 0 0", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                            Arrastra la foto a este recuadro o pulsa el botón.
+                        </p>
                         <input ref={subjectFileRef} type="file" accept="image/*" hidden
                             onChange={(e) => uploadFile(e.target.files?.[0], setSubjectRef)} />
                         {subjectRef ? (

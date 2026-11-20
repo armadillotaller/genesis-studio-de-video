@@ -1,5 +1,5 @@
 {
-  "_comment": "Genesis Studio — SDXL + IPAdapter PLUS (sujeto) + IPAdapterStyleComposition (pose + estilo). identity_weight=0.85, composition_weight=0.70, style_weight=0.40",
+  "_comment": "Identidad canónica + escena img2img + lugar/estilo. FACEID + cuerpo + ReActor.",
   "1": {
     "class_type": "CheckpointLoaderSimple",
     "_meta": { "title": "Checkpoint" },
@@ -9,7 +9,7 @@
     "class_type": "CLIPTextEncode",
     "_meta": { "title": "Positive Prompt" },
     "inputs": {
-      "text": "a beautiful portrait, professional photography, 8k",
+      "text": "same person as identity photo, photorealistic, 8k",
       "clip": ["1", 1]
     }
   },
@@ -17,41 +17,66 @@
     "class_type": "CLIPTextEncode",
     "_meta": { "title": "Negative Prompt" },
     "inputs": {
-      "text": "ugly, blurry, low quality, deformed, watermark, text",
+      "text": "different person, generic pretty model, celebrity, deformed, watermark, text, extra limbs",
       "clip": ["1", 1]
     }
-  },
-  "4": {
-    "class_type": "EmptyLatentImage",
-    "_meta": { "title": "Canvas" },
-    "inputs": { "width": 1024, "height": 1024, "batch_size": 1 }
   },
   "10": {
     "class_type": "LoadImage",
     "_meta": { "title": "Reference Subject" },
     "inputs": { "image": "subject_ref.png", "upload": "image" }
   },
-  "11": {
-    "class_type": "easy ipadapterApply",
-    "_meta": { "title": "IPAdapter Subject Identity" },
-    "inputs": {
-      "model": ["1", 0],
-      "image": ["10", 0],
-      "preset": "PLUS (high strength)",
-      "lora_strength": 0.6,
-      "provider": "CUDA",
-      "weight": 0.85,
-      "weight_faceidv2": 1.0,
-      "start_at": 0.0,
-      "end_at": 1.0,
-      "cache_mode": "all",
-      "use_tiled": false
-    }
-  },
   "20": {
     "class_type": "LoadImage",
     "_meta": { "title": "Reference Pose" },
     "inputs": { "image": "pose_ref.png", "upload": "image" }
+  },
+  "22": {
+    "class_type": "ImageScale",
+    "_meta": { "title": "Scene Canvas" },
+    "inputs": {
+      "image": ["20", 0],
+      "upscale_method": "lanczos",
+      "width": 1024,
+      "height": 1024,
+      "crop": "center"
+    }
+  },
+  "23": {
+    "class_type": "VAEEncode",
+    "_meta": { "title": "Scene Latent" },
+    "inputs": { "pixels": ["22", 0], "vae": ["1", 2] }
+  },
+  "11": {
+    "class_type": "easy pulIDApply",
+    "_meta": { "title": "PuLID Subject Identity" },
+    "inputs": {
+      "model": ["1", 0],
+      "pulid_file": "ip-adapter_pulid_sdxl_fp16.safetensors",
+      "insightface": "CUDA",
+      "image": ["10", 0],
+      "method": "fidelity",
+      "weight": 1.0,
+      "start_at": 0.0,
+      "end_at": 1.0
+    }
+  },
+  "12": {
+    "class_type": "easy ipadapterApply",
+    "_meta": { "title": "IPAdapter Subject Body" },
+    "inputs": {
+      "model": ["11", 0],
+      "image": ["10", 0],
+      "preset": "PLUS (high strength)",
+      "lora_strength": 0.12,
+      "provider": "CUDA",
+      "weight": 0.12,
+      "weight_faceidv2": 0.0,
+      "start_at": 0.3,
+      "end_at": 0.8,
+      "cache_mode": "all",
+      "use_tiled": false
+    }
   },
   "30": {
     "class_type": "LoadImage",
@@ -59,21 +84,20 @@
     "inputs": { "image": "style_ref.png", "upload": "image" }
   },
   "31": {
-    "class_type": "easy ipadapterStyleComposition",
-    "_meta": { "title": "IPAdapter Style + Pose" },
+    "class_type": "easy ipadapterApply",
+    "_meta": { "title": "IPAdapter Location Style" },
     "inputs": {
-      "model": ["11", 0],
-      "image_style": ["30", 0],
-      "image_composition": ["20", 0],
-      "preset": "PLUS (high strength)",
-      "weight_style": 0.40,
-      "weight_composition": 0.70,
-      "expand_style": false,
-      "combine_embeds": "average",
+      "model": ["12", 0],
+      "image": ["30", 0],
+      "preset": "STANDARD (medium strength)",
+      "lora_strength": 0.3,
+      "provider": "CUDA",
+      "weight": 0.4,
+      "weight_faceidv2": 0.0,
       "start_at": 0.0,
-      "end_at": 1.0,
-      "embeds_scaling": "V only",
-      "cache_mode": "all"
+      "end_at": 0.55,
+      "cache_mode": "all",
+      "use_tiled": false
     }
   },
   "5": {
@@ -81,15 +105,15 @@
     "_meta": { "title": "KSampler" },
     "inputs": {
       "seed": 1234567890,
-      "steps": 25,
-      "cfg": 7.0,
+      "steps": 28,
+      "cfg": 6.5,
       "sampler_name": "dpmpp_2m",
       "scheduler": "karras",
-      "denoise": 1.0,
+      "denoise": 0.42,
       "model": ["31", 0],
       "positive": ["2", 0],
       "negative": ["3", 0],
-      "latent_image": ["4", 0]
+      "latent_image": ["23", 0]
     }
   },
   "6": {
@@ -97,9 +121,28 @@
     "_meta": { "title": "VAE Decode" },
     "inputs": { "samples": ["5", 0], "vae": ["1", 2] }
   },
+  "40": {
+    "class_type": "ReActorFaceSwap",
+    "_meta": { "title": "ReActor Canonical Face" },
+    "inputs": {
+      "enabled": true,
+      "input_image": ["6", 0],
+      "source_image": ["10", 0],
+      "swap_model": "inswapper_128.onnx",
+      "facedetection": "retinaface_resnet50",
+      "face_restore_model": "none",
+      "face_restore_visibility": 1,
+      "codeformer_weight": 0.5,
+      "detect_gender_input": "no",
+      "detect_gender_source": "no",
+      "input_faces_index": "0",
+      "source_faces_index": "0",
+      "console_log_level": 1
+    }
+  },
   "7": {
     "class_type": "SaveImage",
     "_meta": { "title": "Output" },
-    "inputs": { "filename_prefix": "genesis_full", "images": ["6", 0] }
+    "inputs": { "filename_prefix": "genesis_full", "images": ["40", 0] }
   }
 }

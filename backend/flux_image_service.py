@@ -38,8 +38,9 @@ logger = logging.getLogger(__name__)
 # Checkpoint merge comunitario (NSFW-ready); acepta licencias en HF si el modelo es gated.
 _DEFAULT_FLUX_ID = os.environ.get("GENESIS_FLUX_DEFAULT_MODEL", "shauray/FLUX-UNCENSORED-merged").strip()
 DEFAULT_HF_MODEL = os.environ.get("GENESIS_FLUX_HF_MODEL", _DEFAULT_FLUX_ID).strip()
+# Fallback NSFW-ready: el FLUX oficial BFL (schnell) filtra desnudos y rompe el laboratorio adulto.
 DEFAULT_HF_FALLBACK = (
-    os.environ.get("GENESIS_FLUX_HF_FALLBACK_MODEL", "black-forest-labs/FLUX.1-schnell").strip()
+    os.environ.get("GENESIS_FLUX_HF_FALLBACK_MODEL", "aoxo/flux.1dev-abliterated").strip()
 )
 DEFAULT_LOCAL_MODEL = os.environ.get("GENESIS_FLUX_LOCAL_MODEL", DEFAULT_HF_MODEL).strip()
 
@@ -101,6 +102,36 @@ def _hf_token() -> str:
     import engines
 
     return (engines.config.hf_token or os.environ.get("HF_TOKEN") or "").strip()
+
+
+def _local_flux_dir() -> Path:
+    raw = (os.environ.get("GENESIS_FLUX_LOCAL_DIR") or "").strip()
+    return Path(raw) if raw else Path(__file__).resolve().parent / "data" / "flux-local"
+
+
+def _local_flux_ready() -> bool:
+    dest = _local_flux_dir()
+    return (dest / "model_index.json").is_file()
+
+
+def _generate_via_inference_client(
+    prompt: str,
+    width: int,
+    height: int,
+    model_id: str,
+    token: str,
+) -> bytes:
+    """Nueva API Hugging Face Inference Providers (fal-ai / together / auto)."""
+    for key in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_DATASETS_OFFLINE"):
+        os.environ.pop(key, None)
+    from huggingface_hub import InferenceClient
+
+    provider = (os.environ.get("GENESIS_FLUX_HF_PROVIDER") or "auto").strip() or "auto"
+    client = InferenceClient(api_key=token, provider=provider)
+    image = client.text_to_image(prompt, model=model_id, width=width, height=height)
+    buf = io.BytesIO()
+    image.save(buf, format="PNG")
+    return buf.getvalue()
 
 
 async def _generate_hf_bytes(
@@ -180,6 +211,28 @@ async def _generate_hf_bytes(
 
                 if r.status_code not in retryable:
                     logger.warning("HF Inference %s no reintentable (model=%s)", r.status_code, mid)
+                    unsupported = r.status_code in (400, 404, 410) and (
+                        "not supported" in (detail or "").lower()
+                        or "deprecated" in (detail or "").lower()
+                        or r.status_code in (404, 410)
+                    )
+                    if unsupported:
+                        short = mid.split("/")[-1]
+                        try:
+                            if progress_cb:
+                                await progress_cb(
+                                    stage="flux",
+                                    message=f"HF serverless no sirve {short}; probando Inference Providers…",
+                                    progress=40,
+                                )
+                            raw = await asyncio.to_thread(
+                                _generate_via_inference_client, prompt, width, height, mid, token
+                            )
+                            logger.info("HF Inference Providers OK model=%s", mid)
+                            return raw
+                        except Exception as e:
+                            last_detail = f"{r.status_code}: {detail} | providers: {e}"[:800]
+                            logger.warning("HF Inference Providers falló model=%s: %s", mid, e)
                     break
 
                 if attempt < max_attempts - 1:
@@ -217,7 +270,7 @@ async def _generate_hf_bytes(
         "Último detalle: "
         + last_detail
         + " — Prueba modo local, otro modelo (GENESIS_FLUX_HF_MODEL), o "
-        "GENESIS_FLUX_HF_FALLBACK_MODEL más estable (p. ej. black-forest-labs/FLUX.1-schnell)."
+        "GENESIS_FLUX_HF_FALLBACK_MODEL más estable (p. ej. aoxo/flux.1dev-abliterated)."
     )
 
 
@@ -274,7 +327,20 @@ def _generate_local_bytes(
                     pass
 
     if torch.cuda.is_available():
-        pipe.enable_model_cpu_offload()
+        gpu_id = 0
+        try:
+            import gpu_select
+
+            picked = gpu_select.torch_device_index()
+            if picked is not None:
+                gpu_id = picked
+                torch.cuda.set_device(picked)
+        except Exception:
+            gpu_id = 0
+        try:
+            pipe.enable_model_cpu_offload(gpu_id=gpu_id)
+        except TypeError:
+            pipe.enable_model_cpu_offload()
     else:
         pipe.to("cpu")
     steps = max(1, min(int(steps), 50))
@@ -348,7 +414,18 @@ async def run_flux_job(
         except Exception as e:
             if flux_hf_circuit.is_transient_hf_error(str(e)):
                 await flux_hf_circuit.hf_circuit_on_transient_failure()
-            raise
+            if _local_flux_ready():
+                logger.warning("HF Inference falló; usando copia local FLUX: %s", e)
+                if progress_cb:
+                    await progress_cb(stage="flux", message="Nube HF no sirve este modelo; usando copia local…", progress=20)
+                local_path = str(_local_flux_dir())
+                raw = await asyncio.to_thread(
+                    _generate_local_bytes, prompt, w, h, local_path, steps, continuity_seed,
+                )
+                mode = "local"
+                local_model = local_path
+            else:
+                raise
     else:
         raw = await asyncio.to_thread(
             _generate_local_bytes, prompt, w, h, local_model, steps, continuity_seed,

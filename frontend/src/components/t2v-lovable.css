@@ -510,7 +510,9 @@
     border-radius: 14px;
     border: 1px solid hsl(var(--lov-border) / 0.45);
     background: hsl(var(--lov-panel) / 0.6);
-    overflow: hidden;
+    overflow: visible;
+    position: relative;
+    z-index: 3;
 }
 
 .cf-t2v-lov .gs-adv__toggle {

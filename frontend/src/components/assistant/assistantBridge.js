@@ -63,7 +63,7 @@ function normalizeActions(actions) {
 function assistantReply(data, context) {
     return {
         role: "assistant",
-        content: data.text || MOCK_REPLIES[0],
+        content: data.text || "El asistente no devolvió texto. Vuelve a intentarlo.",
         createdAt: new Date().toISOString(),
         mode: context?.mode ?? "conversar",
         engine: data.engine,
@@ -134,14 +134,16 @@ export function createRealEngine(_config) {
                     provider_id: loadAssistantProvider(),
                     context: buildRequestContext(context),
                 });
+                const pid = loadAssistantProvider();
+                if (r.data?.engine === "mock" && pid !== "mock") {
+                    return honestUnavailableReply(
+                        context,
+                        "Ollama está apagado o no tiene un modelo cargado, así que no hay respuesta real. "
+                        + "Abre Ollama (o ejecuta «ollama serve») y vuelve a preguntar.",
+                    );
+                }
                 const reply = assistantReply(r.data, context);
                 reply.source = r.data?.engine === "mock" ? "fallback" : "backend";
-                if (r.data?.engine === "mock" && loadAssistantProvider() === "ollama") {
-                    reply.content =
-                        "Ollama no respondió; respuesta de respaldo del servidor. "
-                        + "Ejecuta «ollama serve» y un modelo compatible (p. ej. llama3.2). "
-                        + (reply.content ? `\n\n${reply.content}` : "");
-                }
                 return reply;
             } catch (_err) {
                 const pid = loadAssistantProvider();
@@ -161,6 +163,15 @@ export function createRealEngine(_config) {
                     provider_id: loadAssistantProvider(),
                     context: { ...buildRequestContext(context), mode: "comandos" },
                 });
+                if (r.data?.engine === "mock" && loadAssistantProvider() !== "mock") {
+                    return {
+                        ...honestUnavailableReply(
+                            context,
+                            `Comando «${commandId}»: Ollama está apagado, no se puede ejecutar. Ábrelo y repite.`,
+                        ),
+                        mode: "comandos",
+                    };
+                }
                 const reply = { ...assistantReply(r.data, context), mode: "comandos" };
                 reply.source = r.data?.engine === "mock" ? "fallback" : "backend";
                 return reply;

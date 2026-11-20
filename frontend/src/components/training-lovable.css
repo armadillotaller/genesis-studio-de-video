@@ -74,6 +74,61 @@
     margin-top: 1.25rem;
 }
 
+.cf-train-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 0.55rem;
+}
+
+.cf-train-choice {
+    text-align: left;
+    border-radius: 12px;
+    border: 1px solid hsl(var(--lov-line, 0 0% 100%) / 0.12);
+    background: hsl(var(--lov-panel, 0 0% 8%));
+    color: inherit;
+    padding: 0.7rem 0.8rem;
+    cursor: pointer;
+}
+
+.cf-train-choice strong {
+    display: block;
+    font-size: 0.82rem;
+}
+
+.cf-train-choice span {
+    display: block;
+    margin-top: 0.2rem;
+    font-size: 0.72rem;
+    line-height: 1.35;
+    opacity: 0.72;
+}
+
+.cf-train-choice[data-active] {
+    border-color: hsl(var(--lov-accent) / 0.7);
+}
+
+.cf-train-choice:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.cf-train-check {
+    margin: 0.55rem 0 0;
+    padding-left: 1.15rem;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    opacity: 0.85;
+}
+
+.cf-train-advanced {
+    margin-top: 0.85rem;
+}
+
+.cf-train-advanced summary {
+    cursor: pointer;
+    font-size: 0.82rem;
+}
+
 .cf-training-hero__art {
     position: relative;
     min-height: 200px;

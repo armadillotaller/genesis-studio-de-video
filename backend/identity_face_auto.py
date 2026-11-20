@@ -91,6 +91,34 @@ def _run_insightface_helper(image_path: Path, mode: str) -> str | None:
         return None
 
 
+def crop_primary_face(image_path: str | Path, dest: Path | None = None) -> Path | None:
+    """Recorte amplio de la cara más grande para que ReActor coja identidad, no el fondo."""
+    src = Path(image_path)
+    if not src.is_file():
+        return None
+    boxes = _insightface_boxes(src) or _insightface_boxes(src, large=True)
+    if not boxes:
+        return None
+    x0, y0, x1, y1 = max(boxes, key=lambda b: max(1, (b[2] - b[0]) * (b[3] - b[1])))
+    with Image.open(src) as im:
+        im = im.convert("RGB")
+        w, h = im.size
+        bw, bh = max(1, x1 - x0), max(1, y1 - y0)
+        pad_x, pad_y = int(bw * 0.4), int(bh * 0.5)
+        crop = im.crop(
+            (
+                max(0, x0 - pad_x),
+                max(0, y0 - pad_y),
+                min(w, x1 + pad_x),
+                min(h, y1 + pad_y),
+            )
+        )
+        if dest is None:
+            dest = src.with_name(f"{src.stem}_facecrop.jpg")
+        crop.save(dest, format="JPEG", quality=95)
+    return dest if dest.is_file() else None
+
+
 def _insightface_boxes(image_path: Path, large: bool = False) -> list[tuple[int, int, int, int]]:
     """Bounding boxes vía InsightFace (mismo detector que ComfyUI FaceID)."""
     mode = "boxes_large" if large else "boxes"

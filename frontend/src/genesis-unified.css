@@ -736,9 +736,11 @@ html.dark .gs-select { background: #1c2130; border-color: rgba(255,255,255,.12);
 .gs-adv {
     border: 1px solid #e8eaf0;
     border-radius: 12px;
-    overflow: hidden;
+    overflow: visible;
 }
 html.dark .gs-adv { border-color: rgba(255,255,255,.08); }
+.gs-adv > :first-child { border-top-left-radius: inherit; border-top-right-radius: inherit; }
+.gs-adv > :last-child { border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
 
 .gs-adv__toggle {
     display: flex; align-items: center; gap: 0.6rem;
@@ -1804,4 +1806,62 @@ html.dark .g2-effect-btn { background: #1c2130 !important; border-color: rgba(25
     .page--stub-full {
         padding: 20px 16px 48px;
     }
+}
+
+/* Tema claro: las pastillas de estado usaban verde/ámbar claros (para fondo oscuro)
+   y la letra desaparecía. En marfil el texto va oscuro sobre un fondo pálido. */
+[data-lov-theme="ivory"] .cf-hub-canon__motor-status--ok,
+[data-lov-theme="ivory"] .cf-hub-motor-bar--ok,
+[data-lov-theme="ivory"] .cf-foto-studio-hdr__engine--ok,
+[data-lov-theme="ivory"] .cf-hub-access-card__badge--real,
+[data-lov-theme="ivory"] .cf-foto-topbar__badge--real,
+[data-lov-theme="ivory"] .cf-queue-motor__pill[data-tone="ok"],
+[data-lov-theme="ivory"] .cf-active-project-banner--ok,
+[data-lov-theme="ivory"] .cf-director-engine__pill--ok,
+[data-lov-theme="ivory"] .engine-dialog__status-pill--ok,
+[data-lov-theme="ivory"] .engine-dialog__badge--local {
+    background: hsl(142 42% 88%);
+    color: hsl(142 72% 16%);
+    border-color: hsl(142 32% 26% / 0.45);
+}
+
+[data-lov-theme="ivory"] .cf-hub-canon__motor-status--off,
+[data-lov-theme="ivory"] .cf-hub-motor-bar--off,
+[data-lov-theme="ivory"] .cf-foto-studio-hdr__engine--off,
+[data-lov-theme="ivory"] .cf-queue-motor__pill[data-tone="danger"] {
+    background: hsl(0 72% 94%);
+    color: hsl(0 62% 28%);
+    border-color: hsl(0 42% 34% / 0.4);
+}
+
+[data-lov-theme="ivory"] .cf-hub-access-card__badge--demo,
+[data-lov-theme="ivory"] .cf-active-project-banner--warn,
+[data-lov-theme="ivory"] .cf-director-engine__pill--warn,
+[data-lov-theme="ivory"] .engine-dialog__status-pill--warn {
+    background: hsl(38 78% 88%);
+    color: hsl(26 72% 20%);
+    border-color: hsl(30 42% 30% / 0.4);
+}
+
+[data-lov-theme="ivory"] .engine-dialog__provider-configured--yes,
+[data-lov-theme="ivory"] .cf-queue-stat[data-tone="danger"] .cf-queue-stat__n,
+[data-lov-theme="ivory"] .cf-continuity-btn--danger {
+    color: hsl(0 62% 32%);
+}
+
+[data-lov-theme="ivory"] .engine-dialog__provider-configured--yes {
+    color: hsl(142 72% 18%);
+}
+
+[data-lov-theme="ivory"] .studio-nav-flyout__item[data-active="true"] {
+    color: hsl(22 48% 16%);
+}
+
+[data-lov-theme="ivory"] .cf-hub-access-card--effects .cf-hub-access-card__icon {
+    color: hsl(142 55% 26%);
+}
+
+[data-lov-theme="ivory"] .cf-hub-canon__motor-status {
+    font-size: 12.5px;
+    font-weight: 600;
 }

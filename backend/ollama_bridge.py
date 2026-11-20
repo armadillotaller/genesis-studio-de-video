@@ -17,14 +17,111 @@ DEFAULT_OLLAMA = (os.environ.get("OLLAMA_BASE_URL") or "http://127.0.0.1:11434")
 CHAT_TIMEOUT = float(os.environ.get("OLLAMA_CHAT_TIMEOUT_SEC", "300"))
 TAGS_TIMEOUT = float(os.environ.get("OLLAMA_TAGS_TIMEOUT_SEC", "15"))
 
-# Tarjeta Hugging Face (uso vía Ollama: registro hf.co/<org>/<repo>:<tag>).
-GEMMA_HF_CARD = "https://huggingface.co/HauhauCS/Gemma-4-E2B-Uncensored-HauhauCS-Aggressive"
-DEFAULT_OLLAMA_HF_MODEL = "hf.co/HauhauCS/Gemma-4-E2B-Uncensored-HauhauCS-Aggressive:IQ3_M"
+# Tarjetas Hugging Face (Ollama: hf.co/<org>/<repo>:<tag>).
+GEMMA_HF_CARD = "https://huggingface.co/HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive"
+HF_GEMMA_E4B_UNCENSORED = "hf.co/HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive:Q4_K_M"
+HF_GEMMA_E2B_UNCENSORED = "hf.co/HauhauCS/Gemma-4-E2B-Uncensored-HauhauCS-Aggressive:IQ3_M"
+DEFAULT_OLLAMA_E4B_MODEL = (
+    (os.environ.get("OLLAMA_E4B_MODEL") or "").strip()
+    or HF_GEMMA_E4B_UNCENSORED
+)
+DEFAULT_OLLAMA_HF_MODEL = HF_GEMMA_E2B_UNCENSORED
+DEFAULT_OLLAMA_E2B_HF_MODEL = DEFAULT_OLLAMA_HF_MODEL
+
+# Orden de preferencia: HF E4B uncensored primero (los alias :local a veces aparecen en /api/tags pero fallan en /api/chat).
+UNCENSORED_GEMMA_CANDIDATES: tuple[str, ...] = (
+    HF_GEMMA_E4B_UNCENSORED,
+    "gemma-agresivo-e4b:local",
+    "gemma4-agresivo-q5:local",
+    "gemma4:e4b",
+    HF_GEMMA_E2B_UNCENSORED,
+    "gemma-agresivo-e2b:local",
+)
 
 
 def default_chat_model() -> str:
-    """Modelo por defecto del Copiloto (Ollama + registro Hugging Face)."""
-    return (os.environ.get("OLLAMA_DEFAULT_MODEL") or "").strip() or DEFAULT_OLLAMA_HF_MODEL
+    """Modelo por defecto del Copiloto — Gemma 4 E4B (HauhauCS) en Ollama local."""
+    explicit = (os.environ.get("OLLAMA_DEFAULT_MODEL") or "").strip()
+    if explicit:
+        return explicit
+    return DEFAULT_OLLAMA_E4B_MODEL
+
+
+def prompt_refine_models() -> list[str]:
+    """Orden de modelos Ollama para refinar prompts (espejo de edad, asistente). Gemma uncensored E4B primero."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for m in (
+        (os.environ.get("ASSISTANT_MODEL") or "").strip(),
+        (os.environ.get("OLLAMA_DEFAULT_MODEL") or "").strip(),
+        *UNCENSORED_GEMMA_CANDIDATES,
+    ):
+        if m and m not in seen:
+            seen.add(m)
+            out.append(m)
+    return out
+
+
+async def installed_model_names(base: str = "") -> set[str]:
+    """Nombres exactos devueltos por Ollama GET /api/tags."""
+    try:
+        data = await fetch_tags(normalize_base(base))
+    except Exception:
+        return set()
+    names: set[str] = set()
+    for row in data.get("models") or []:
+        if isinstance(row, dict):
+            name = (row.get("name") or "").strip()
+            if name:
+                names.add(name)
+    return names
+
+
+async def prompt_refine_models_live(base: str = "") -> list[str]:
+    """Candidatos Gemma uncensored que Ollama reporta instalados (evita alias :local rotos)."""
+    candidates = prompt_refine_models()
+    installed = await installed_model_names(base)
+    if not installed:
+        return candidates
+    live = [m for m in candidates if m in installed]
+    return live or candidates
+
+
+async def chat_completion_with_fallback(
+    *,
+    base: str,
+    messages: list[dict[str, Any]],
+    reference_image_urls: list[str],
+    target_image_urls: list[str],
+    static_root: Path,
+    models: list[str] | None = None,
+    timeout_sec: float | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Prueba modelos Gemma uncensored en orden hasta que uno responda."""
+    import logging
+
+    log = logging.getLogger(__name__)
+    candidates = models or await prompt_refine_models_live(base)
+    last_exc: Exception | None = None
+    for model in candidates:
+        try:
+            raw = await chat_completion(
+                base=base,
+                model=model,
+                messages=messages,
+                reference_image_urls=reference_image_urls,
+                target_image_urls=target_image_urls,
+                static_root=static_root,
+                timeout_sec=timeout_sec,
+            )
+            return raw, model
+        except Exception as exc:
+            last_exc = exc
+            log.warning("Ollama modelo %s no disponible — probando siguiente: %s", model, exc)
+    raise RuntimeError(
+        "Ningún modelo Gemma uncensored respondió en Ollama. "
+        f"Instala: ollama pull {HF_GEMMA_E4B_UNCENSORED}"
+    ) from last_exc
 
 
 def normalize_base(url: str) -> str:

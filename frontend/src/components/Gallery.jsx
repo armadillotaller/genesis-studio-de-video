@@ -1,5 +1,10 @@
 import { useMemo, useState } from "react";
-import { absUrl } from "../lib/api";
+import {
+    getJobPreviewThumb,
+    isImageOutputJob,
+    isJobVideoPreview,
+    previewSrcIsImage,
+} from "../lib/jobMedia";
 import {
     collectContinuityProfilesFromJobs,
     defaultJobTitle,
@@ -24,6 +29,8 @@ const TYPE_FILTERS = [
 
 function jobKindLabel(type) {
     if (type === "flux_image") return "foto";
+    if (type === "character_evolution") return "espejo edad";
+    if (type === "klein_edit") return "tu foto + texto";
     return type || "job";
 }
 
@@ -92,7 +99,7 @@ function statusDotClass(status) {
     return "cf-gallery-tile__status-dot--running";
 }
 
-function GalleryTile({ job, isActive, previewSrc, isFlux, onSelect, onDelete, onCopyPrompt }) {
+function GalleryTile({ job, isActive, previewSrc, isImagePreview, onSelect, onDelete, onCopyPrompt }) {
     const handleSelect = typeof onSelect === "function" ? onSelect : () => {};
     const handleCopy = typeof onCopyPrompt === "function" ? onCopyPrompt : () => {};
 
@@ -114,7 +121,7 @@ function GalleryTile({ job, isActive, previewSrc, isFlux, onSelect, onDelete, on
         >
             <div className="cf-gallery-tile__media">
                 {previewSrc ? (
-                    isFlux ? (
+                    isImagePreview ? (
                         <img src={previewSrc} alt="" />
                     ) : (
                         <video src={previewSrc} muted preload="metadata" playsInline />
@@ -183,7 +190,7 @@ function GalleryTile({ job, isActive, previewSrc, isFlux, onSelect, onDelete, on
     );
 }
 
-function GalleryRow({ job, isActive, previewSrc, onSelect }) {
+function GalleryRow({ job, isActive, previewSrc, isImagePreview, onSelect }) {
     const handleSelect = typeof onSelect === "function" ? onSelect : () => {};
 
     return (
@@ -195,7 +202,7 @@ function GalleryRow({ job, isActive, previewSrc, onSelect }) {
         >
             <div className="cf-gallery-row__thumb">
                 {previewSrc ? (
-                    isFlux ? (
+                    isImagePreview ? (
                         <img src={previewSrc} alt="" />
                     ) : (
                         <video src={previewSrc} muted preload="metadata" playsInline />
@@ -244,8 +251,8 @@ function GalleryGridLovable({ jobs, onDelete, onSelect, onCopyPrompt, selectedId
             ? Object.entries(jobMap).filter(([, pid]) => pid === activeProject.id).map(([jid]) => jid)
             : null;
         return jobs.filter(j => {
-            if (typeFilter === "foto" && j.type !== "flux_image") return false;
-            if (typeFilter === "video" && j.type === "flux_image") return false;
+            if (typeFilter === "foto" && !isImageOutputJob(j)) return false;
+            if (typeFilter === "video" && !isJobVideoPreview(j)) return false;
             if (!matchesContinuityFilter(j, continuityFilter)) return false;
             if (projectIds && !projectIds.includes(String(j.id))) return false;
             if (!q) return true;
@@ -387,17 +394,15 @@ function GalleryGridLovable({ jobs, onDelete, onSelect, onCopyPrompt, selectedId
             ) : layout === "grid" ? (
                 <div className="cf-gallery-grid" data-testid="gallery-grid">
                     {filtered.map(j => {
-                        const url = absUrl(j.video_url);
-                        const thumb = absUrl(j.thumbnail_url);
-                        const isFlux = j.type === "flux_image";
-                        const previewSrc = isFlux && thumb ? thumb : url || thumb;
+                        const previewSrc = getJobPreviewThumb(j);
+                        const isImagePreview = previewSrcIsImage(previewSrc, j);
                         return (
                             <GalleryTile
                                 key={j.id}
                                 job={j}
                                 isActive={j.id === selectedId}
                                 previewSrc={previewSrc}
-                                isFlux={isFlux}
+                                isImagePreview={isImagePreview}
                                 onSelect={onSelect}
                                 onDelete={onDelete}
                                 onCopyPrompt={onCopyPrompt}
@@ -408,17 +413,15 @@ function GalleryGridLovable({ jobs, onDelete, onSelect, onCopyPrompt, selectedId
             ) : (
                 <div className="cf-gallery-list" data-testid="gallery-list">
                     {filtered.map(j => {
-                        const url = absUrl(j.video_url);
-                        const thumb = absUrl(j.thumbnail_url);
-                        const isFlux = j.type === "flux_image";
-                        const previewSrc = isFlux && thumb ? thumb : url || thumb;
+                        const previewSrc = getJobPreviewThumb(j);
+                        const isImagePreview = previewSrcIsImage(previewSrc, j);
                         return (
                             <GalleryRow
                                 key={j.id}
                                 job={j}
                                 isActive={j.id === selectedId}
                                 previewSrc={previewSrc}
-                                isFlux={isFlux}
+                                isImagePreview={isImagePreview}
                                 onSelect={onSelect}
                                 onDelete={onDelete}
                                 onCopyPrompt={onCopyPrompt}
@@ -463,10 +466,8 @@ export default function Gallery({ jobs, onDelete, onSelect, onCopyPrompt, select
             data-testid="gallery-strip"
         >
             {jobs.map((j) => {
-                const url = absUrl(j.video_url);
-                const thumb = absUrl(j.thumbnail_url);
-                const isFlux = j.type === "flux_image";
-                const previewSrc = isFlux && thumb ? thumb : url || thumb;
+                const previewSrc = getJobPreviewThumb(j);
+                const isImagePreview = previewSrcIsImage(previewSrc, j);
                 const isActive = j.id === selectedId;
                 return (
                     <div
@@ -483,7 +484,7 @@ export default function Gallery({ jobs, onDelete, onSelect, onCopyPrompt, select
                         data-testid={`gallery-item-${j.id}`}
                     >
                         {previewSrc ? (
-                            isFlux ? (
+                            isImagePreview ? (
                                 <img src={previewSrc} alt="" className="w-full h-full min-h-[120px] object-cover" />
                             ) : (
                                 <video src={previewSrc} muted preload="metadata" playsInline className="w-full h-full min-h-[120px] object-cover" />

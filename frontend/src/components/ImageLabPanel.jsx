@@ -18,6 +18,8 @@ import {
     AlertCircle,
 } from "lucide-react";
 import { api, absUrl, formatAxiosDetail } from "../lib/api";
+import { photoDropProps } from "../lib/photoDrop";
+import { clearImageLabPrefill, loadImageLabPrefill } from "../lib/imageLabPrefill";
 import { EFFECT_CATALOG } from "../lib/moduleExamples";
 import "./effects-lovable.css";
 import "./upscale-lovable.css";
@@ -179,6 +181,33 @@ export default function ImageLabPanel({
         setPreview(u);
         return () => URL.revokeObjectURL(u);
     }, [file]);
+
+    useEffect(() => {
+        const pre = loadImageLabPrefill();
+        if (!pre?.imageUrl) return undefined;
+        let cancelled = false;
+        (async () => {
+            try {
+                const r = await fetch(absUrl(pre.imageUrl), { credentials: "include" });
+                if (!r.ok) throw new Error("fetch");
+                const blob = await r.blob();
+                const name = pre.imageUrl.split("/").pop() || "genesis-edit.png";
+                const f = new File([blob], name, { type: blob.type || "image/png" });
+                if (cancelled) return;
+                setFile(f);
+                setResultUrl("");
+                setMeta(null);
+                if (pre.tab === "effects" || pre.tab === "upscale") setTab(pre.tab);
+                if (pre.effectId) setEffectId(pre.effectId);
+                clearImageLabPrefill();
+            } catch {
+                if (!cancelled) onError?.("No se pudo cargar la imagen enviada desde otro menú.");
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [onError]);
 
     const postForm = useCallback(
         async (path, extra) => {
@@ -378,9 +407,8 @@ export default function ImageLabPanel({
         return [...EDIT_ACTIONS_BASE, ...EDIT_ACTIONS_DEVELOP].find((a) => a.id === key)?.label || key;
     };
 
-    const handleEditFileChange = (e) => {
-        const f = e.target.files?.[0] || null;
-        setEditFile(f);
+    const takeEditFile = (file) => {
+        setEditFile(file || null);
         setEditUploadedUrl("");
         setEditResultUrl("");
         setEditStatus("idle");
@@ -390,6 +418,14 @@ export default function ImageLabPanel({
         setEditDirectorPlan(null);
         setEditDirectorMessage("");
     };
+
+    const handleEditFileChange = (e) => takeEditFile(e.target.files?.[0] || null);
+
+    const editFileDrop = photoDropProps({
+        disabled: editBusy,
+        onFiles: (files) => takeEditFile(files[0]),
+        onReject: () => onError?.("Suelta una fotografía PNG, JPEG o WebP."),
+    });
 
     const ensureEditUploaded = useCallback(async () => {
         if (editUploadedUrl) return editUploadedUrl;
@@ -498,11 +534,19 @@ export default function ImageLabPanel({
         [maxSide]
     );
 
-    const handleFileChange = (e) => {
-        setFile(e.target.files?.[0] || null);
+    const takeLabFile = (file) => {
+        setFile(file || null);
         setResultUrl("");
         setMeta(null);
     };
+
+    const handleFileChange = (e) => takeLabFile(e.target.files?.[0] || null);
+
+    const labFileDrop = photoDropProps({
+        disabled: busy,
+        onFiles: (files) => takeLabFile(files[0]),
+        onReject: () => onError?.("Suelta una fotografía PNG, JPEG o WebP."),
+    });
 
     const previewDisplay = resultUrl ? absUrl(resultUrl) : preview;
 
@@ -569,6 +613,7 @@ export default function ImageLabPanel({
                                     className="cf-effects-drop"
                                     onClick={() => fileRef.current?.click()}
                                     disabled={busy}
+                                    {...labFileDrop}
                                 >
                                     <span>
                                         {file ? (
@@ -811,6 +856,7 @@ export default function ImageLabPanel({
                                     className="cf-effects-drop"
                                     onClick={() => editFileRef.current?.click()}
                                     disabled={editBusy}
+                                    {...editFileDrop}
                                 >
                                     <span>
                                         {editFile
@@ -1144,6 +1190,7 @@ export default function ImageLabPanel({
                                         className="cf-upscale-btn-ghost"
                                         onClick={() => fileRef.current?.click()}
                                         disabled={busy}
+                                        {...labFileDrop}
                                     >
                                         <ImageIcon size={14} /> {file ? "Cambiar imagen" : "Subir imagen"}
                                     </button>
@@ -1164,7 +1211,7 @@ export default function ImageLabPanel({
                         onChange={handleFileChange}
                     />
 
-                    <div className="cf-upscale-compare-surface">
+                    <div className="cf-upscale-compare-surface" title="Arrastra una foto aquí o elige archivo" {...labFileDrop}>
                         {hasCompare ? (
                             <div className="cf-upscale-compare">
                                 <div className="cf-upscale-compare__base">
@@ -1206,7 +1253,7 @@ export default function ImageLabPanel({
                                     disabled={busy}
                                 >
                                     <ImageIcon size={32} />
-                                    <span>Sube PNG, JPEG o WebP para comparar antes y después</span>
+                                    <span>Arrastra aquí o elige un PNG, JPEG o WebP</span>
                                 </button>
                             </div>
                         )}
@@ -1378,6 +1425,7 @@ export default function ImageLabPanel({
                         </div>
                     ) : (
                         <>
+                            <div title="Arrastra una foto aquí o elige archivo" {...labFileDrop}>
                             <label className="g2-field-label">Archivo</label>
                             <input
                                 type="file"
@@ -1390,6 +1438,7 @@ export default function ImageLabPanel({
                                     <img src={preview} alt="entrada" />
                                 </div>
                             )}
+                            </div>
                         </>
                     )}
                 </div>
@@ -1408,20 +1457,27 @@ export default function ImageLabPanel({
                                     </span>
                                 )}
                             </p>
-                            <select
-                                className="g2-select"
-                                value={illusStyleId}
-                                onChange={(e) => setIllusStyleId(e.target.value)}
-                                data-testid="illustration-style-select"
-                            >
-                                <option value="">Sin estilo de ilustración</option>
+                            <div className="g2-image-lab__chips flex-wrap" data-testid="illustration-style-select">
+                                <button
+                                    type="button"
+                                    className={`g2-il-chip${!illusStyleId ? " g2-il-chip--on" : ""}`}
+                                    onClick={() => setIllusStyleId("")}
+                                >
+                                    Sin estilo
+                                </button>
                                 {illusStyles.map((s) => (
-                                    <option key={s.id} value={s.id} disabled={!s.available}>
-                                        {s.label}
-                                        {s.status === "pending" ? " (pendiente)" : ""}
-                                    </option>
+                                    <button
+                                        key={s.id}
+                                        type="button"
+                                        className={`g2-il-chip${illusStyleId === s.id ? " g2-il-chip--on" : ""}`}
+                                        disabled={s.available === false}
+                                        title={s.description || ""}
+                                        onClick={() => setIllusStyleId(s.id)}
+                                    >
+                                        {s.label}{s.status === "pending" ? " · pendiente" : ""}
+                                    </button>
                                 ))}
-                            </select>
+                            </div>
                             {illusStyleId && (() => {
                                 const sel = illusStyles.find((s) => s.id === illusStyleId);
                                 if (!sel) return null;

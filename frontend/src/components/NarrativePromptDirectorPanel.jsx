@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, absUrl, formatAxiosDetail } from "../lib/api";
+import { photoDropProps } from "../lib/photoDrop";
+import { fetchOllamaStatus, ollamaReadySummary } from "../lib/ollamaStatus";
 import { buildContinuityDirectorPayload } from "../lib/continuityEngine";
 import { getContinuityProfile } from "../lib/continuityStore";
 import {
@@ -127,25 +129,32 @@ export default function NarrativePromptDirectorPanel({
             return;
         }
         if (mode === "ollama") {
-            api
-                .get("/narrative/ollama-health")
-                .then((r) => {
-                    const d = r.data || {};
-                    const ok = Boolean(d.primary_ok || d.fallback_ok);
+            Promise.all([
+                api.get("/narrative/ollama-health").catch(() => ({ data: null })),
+                fetchOllamaStatus({ force: true }).catch(() => null),
+            ])
+                .then(([healthRes, ollamaSt]) => {
+                    const d = healthRes.data || {};
+                    const ok = Boolean(d.primary_ok || d.fallback_ok || ollamaSt?.ollama_reachable);
+                    const gemma = ollamaReadySummary(ollamaSt);
+                    const modelLine = gemma.ok
+                        ? gemma.label
+                        : `Modelo activo: ${d.effective_model || d.primary_model || "—"}`;
                     setEngineHealth({
                         ok,
                         label: "Ollama",
                         message: ok
-                            ? `Modelo activo: ${d.effective_model || d.primary_model || "—"}`
-                            : [d.primary_error, d.fallback_error].filter(Boolean).join(" · ") ||
-                              "Ollama no responde — ejecuta «ollama serve»",
+                            ? `${modelLine}${d.effective_model && gemma.ok ? ` · chat: ${d.effective_model}` : ""}`
+                            : [d.primary_error, d.fallback_error, !ollamaSt?.ollama_reachable && "ollama serve"]
+                                  .filter(Boolean)
+                                  .join(" · ") || "Ollama no responde — ejecuta «ollama serve»",
                     });
                 })
                 .catch(() =>
                     setEngineHealth({
                         ok: false,
                         label: "Ollama",
-                        message: "No se pudo llamar a GET /api/narrative/ollama-health",
+                        message: "No se pudo comprobar Ollama (GET /api/narrative/ollama-health)",
                     })
                 )
                 .finally(() => setEngineHealthBusy(false));
@@ -394,10 +403,18 @@ export default function NarrativePromptDirectorPanel({
                                     </select>
                                 </section>
 
-                                <section className="npd-card">
+                                <section
+                                    className="npd-card"
+                                    title="Arrastra fotos aquí o elige archivos"
+                                    {...photoDropProps({
+                                        onFiles: (files) => uploadMany(files, setSubjectUrls),
+                                        onReject: () => onError?.("Suelta fotografías (JPG, PNG o WebP)."),
+                                    })}
+                                >
                                     <h3 className="npd-card__title">
                                         <User size={16} /> Sujeto / modelo
                                     </h3>
+                                    <p className="npd-label">Arrastra fotos aquí o elige archivos.</p>
                                     <input
                                         type="file"
                                         accept="image/*"
@@ -414,10 +431,18 @@ export default function NarrativePromptDirectorPanel({
                                     </ul>
                                 </section>
 
-                                <section className="npd-card">
+                                <section
+                                    className="npd-card"
+                                    title="Arrastra fotos aquí o elige archivos"
+                                    {...photoDropProps({
+                                        onFiles: (files) => uploadMany(files, setStyleUrls),
+                                        onReject: () => onError?.("Suelta fotografías (JPG, PNG o WebP)."),
+                                    })}
+                                >
                                     <h3 className="npd-card__title">
                                         <Palette size={16} /> Referencia estética
                                     </h3>
+                                    <p className="npd-label">Arrastra fotos aquí o elige archivos.</p>
                                     <input
                                         type="file"
                                         accept="image/*"
@@ -434,10 +459,18 @@ export default function NarrativePromptDirectorPanel({
                                     </ul>
                                 </section>
 
-                                <section className="npd-card">
+                                <section
+                                    className="npd-card"
+                                    title="Arrastra fotos aquí o elige archivos"
+                                    {...photoDropProps({
+                                        onFiles: (files) => uploadMany(files, setLocUrls),
+                                        onReject: () => onError?.("Suelta fotografías (JPG, PNG o WebP)."),
+                                    })}
+                                >
                                     <h3 className="npd-card__title">
                                         <MapPin size={16} /> Localización / contexto
                                     </h3>
+                                    <p className="npd-label">Arrastra fotos aquí o elige archivos.</p>
                                     <input
                                         type="file"
                                         accept="image/*"

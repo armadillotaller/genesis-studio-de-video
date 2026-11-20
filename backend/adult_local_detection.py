@@ -9,6 +9,8 @@ _ADULT_LOCAL_SIGNALS: tuple[str, ...] = (
     "penetr", "orgasm", "masturb", "xxx", "intim", "íntim", "intima",
     "genital", "pezon", "pezón", "topless", "naked", "bare skin",
     "gangbang", "blowjob", "fellatio", "cunnilingus", "intercourse",
+    "mamada", "oral", "chupando",
+    "bdsm", "bondage", "shibari", "atada", "atado", "atadas",
     "local only", "solo local", "nunca cloud", "sin cloud",
 )
 
@@ -27,13 +29,16 @@ def resolve_effective_visual_profile(
     prompt: str = "",
     narrative: str = "",
     has_refs: bool = False,
+    allow_keyword_promotion: bool = False,
+    local_engine: bool = False,
 ) -> tuple[str, bool, str]:
     """
     Devuelve (perfil_efectivo, auto_promovido, motivo).
 
     - privado_local explícito → se mantiene
-    - prompt/narrative adulto/local → privado_local automático
-    - referencias + adulto → privado_local (ComfyUI + modelo local)
+    - motor local + prompt adulto en Auto → privado_local (checkpoint local, sin cloud)
+    - prompt/narrative adulto/local → privado_local solo si allow_keyword_promotion
+    - referencias + adulto → privado_local
     """
     profile = (visual_profile or "auto").strip().lower()
     combined = f"{prompt} {narrative}".strip()
@@ -41,7 +46,10 @@ def resolve_effective_visual_profile(
     if profile == "privado_local":
         return "privado_local", False, ""
 
-    if detect_adult_local_intent(combined):
+    if local_engine and profile == "auto" and detect_adult_local_intent(combined):
+        return "privado_local", True, "local_engine_adult"
+
+    if detect_adult_local_intent(combined) and (allow_keyword_promotion or has_refs):
         reason = "refs_adult_local" if has_refs else "prompt_adult_local"
         return "privado_local", True, reason
 

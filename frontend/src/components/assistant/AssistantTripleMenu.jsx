@@ -107,6 +107,8 @@ export default function AssistantTripleMenu({ view = "i2v", theme = "light", onO
 
     const recognitionRef = useRef(null);
     const endRef = useRef(null);
+    const viewRef = useRef(view);
+    viewRef.current = view;
 
     useEffect(() => {
         if (typeof window === "undefined") return;
@@ -118,7 +120,14 @@ export default function AssistantTripleMenu({ view = "i2v", theme = "light", onO
         rec.lang = "es-ES";
         rec.onresult = (e) => {
             const t = e.results?.[0]?.[0]?.transcript ?? "";
-            if (t) setInput(prev => (prev ? prev + " " : "") + t);
+            if (t) {
+                setInput(prev => (prev ? prev + " " : "") + t);
+                try {
+                    window.dispatchEvent(new CustomEvent("genesis-dictate", {
+                        detail: { transcript: t, view: viewRef.current },
+                    }));
+                } catch { /* noop */ }
+            }
             setIsListening(false);
         };
         rec.onerror = () => setIsListening(false);

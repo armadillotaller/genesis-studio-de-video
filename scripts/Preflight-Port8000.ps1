@@ -1,12 +1,11 @@
 # Cierra solo uvicorn server:app que escucha en 8000 (evita matar procesos arbitrarios).
 $ErrorActionPreference = "SilentlyContinue"
-try {
-    $conns = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction Stop
-}
-catch {
-    Write-Host "[Génesis] Aviso: no se pudo comprobar el puerto 8000 (se continúa): $($_.Exception.Message)"
-    exit 0
-}
+# Consultar primero todos los listeners evita el error CIM que Windows emite
+# cuando se filtra directamente por un puerto que todavía no existe.
+$conns = @(
+    Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
+        Where-Object { $_.LocalPort -eq 8000 }
+)
 if (-not $conns) { exit 0 }
 $pids = @($conns | Select-Object -ExpandProperty OwningProcess -Unique)
 $unknown = $false

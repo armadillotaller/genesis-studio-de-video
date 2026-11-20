@@ -20,6 +20,36 @@ def main() -> None:
     if mode == "count":
         print(len(faces))
         return
+    if mode == "score":
+        import numpy as np
+
+        if not faces:
+            print(json.dumps({"score": 0, "eye_open": 0, "det_score": 0}))
+            return
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        best = None
+        best_key = -1.0
+        for f in faces:
+            x1, y1, x2, y2 = [int(v) for v in f.bbox]
+            area = max(1, (x2 - x1) * (y2 - y1))
+            det = float(getattr(f, "det_score", 0) or 0)
+            eye = 0.0
+            kps = getattr(f, "kps", None)
+            if kps is not None and len(kps) >= 2:
+                vals = []
+                for i in (0, 1):
+                    x, y = int(kps[i][0]), int(kps[i][1])
+                    patch = gray[max(0, y - 7): y + 7, max(0, x - 9): x + 9]
+                    if patch.size >= 20:
+                        vals.append(float(np.std(patch)))
+                if vals:
+                    eye = sum(vals) / len(vals)
+            key = (area / 10000.0) * (0.35 + det) * (0.4 + min(eye, 40.0) / 40.0)
+            if key > best_key:
+                best_key = key
+                best = {"score": round(key, 4), "eye_open": round(eye, 3), "det_score": round(det, 4)}
+        print(json.dumps(best or {"score": 0, "eye_open": 0, "det_score": 0}))
+        return
     boxes = []
     for f in faces:
         x1, y1, x2, y2 = [int(v) for v in f.bbox]

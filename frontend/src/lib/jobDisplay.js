@@ -6,8 +6,10 @@ const TYPE_LABELS = {
     i2v: "I2V",
     t2v: "T2V",
     extend: "EXTEND",
+    motion: "MOVIMIENTO",
     sculptor: "SCULPTOR",
     photo: "FOTO",
+    klein_edit: "TU FOTO + TEXTO",
 };
 
 function typeLabel(type) {

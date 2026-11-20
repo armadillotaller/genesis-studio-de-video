@@ -6,14 +6,15 @@ import {
 } from "lucide-react";
 import { ARTIST_STYLES } from "../stylePresetCatalog";
 import { api, absUrl } from "../lib/api";
+import { photoDropProps } from "../lib/photoDrop";
 import "./artists-lovable.css";
 
 const SERIES_COUNTS = [1, 2, 3, 4];
 const ASPECT_OPTIONS = [
-    { id: "2:3",  label: "2:3 retrato", w: 682,  h: 1024 },
-    { id: "1:1",  label: "1:1 cuadrado", w: 1024, h: 1024 },
-    { id: "3:2",  label: "3:2 paisaje",  w: 1024, h: 682 },
-    { id: "9:16", label: "9:16 vertical", w: 576,  h: 1024 },
+    { id: "2:3",  label: "2:3 retrato", w: 896,  h: 1344 },
+    { id: "1:1",  label: "1:1 cuadrado", w: 1280, h: 1280 },
+    { id: "3:2",  label: "3:2 paisaje",  w: 1344, h: 896 },
+    { id: "9:16", label: "9:16 vertical", w: 768,  h: 1344 },
 ];
 
 const ARTISTS_HERO_ART = "/assets/ui-references/ui-references/paint_oil_baroque.jpg";
@@ -373,7 +374,14 @@ export default function ArtistStylePanel({ onError, engineStatus }) {
                             Imagen de referencia
                         </label>
                         {refImageUrl ? (
-                            <div className="cf-artists-ref">
+                            <div
+                                className="cf-artists-ref"
+                                title="Arrastra otra foto para cambiarla"
+                                {...photoDropProps({
+                                    disabled: uploading,
+                                    onFiles: handleFileSelect,
+                                })}
+                            >
                                 <img src={absUrl(refImageUrl)} alt="referencia" />
                                 <button type="button" className="cf-artists-ref-clear" onClick={clearRef}>
                                     <X size={14} />
@@ -383,8 +391,10 @@ export default function ArtistStylePanel({ onError, engineStatus }) {
                             <div
                                 className="cf-artists-drop"
                                 onClick={() => fileRef.current?.click()}
-                                onDragOver={e => e.preventDefault()}
-                                onDrop={e => { e.preventDefault(); handleFileSelect(e.dataTransfer.files); }}
+                                {...photoDropProps({
+                                    disabled: uploading,
+                                    onFiles: handleFileSelect,
+                                })}
                             >
                                 {uploading ? (
                                     <Loader2 size={22} className="animate-spin" />

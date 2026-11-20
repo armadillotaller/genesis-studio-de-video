@@ -6,8 +6,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
+
+_DEFAULT_STORE = {"jobs": [], "engine_config": {}, "characters": []}
 
 
 class _DeleteResult:
@@ -230,12 +236,70 @@ class LocalDB:
                 encoding="utf-8",
             )
 
+    def _default_store(self) -> dict[str, Any]:
+        return json.loads(json.dumps(_DEFAULT_STORE))
+
+    def _backup_candidates(self) -> list[Path]:
+        parent = self.path.parent
+        stem = self.path.name
+        candidates = sorted(
+            parent.glob(f"{stem}.bak*"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+        if (parent / f"{stem}.bak").exists() and (parent / f"{stem}.bak") not in candidates:
+            candidates.append(parent / f"{stem}.bak")
+        return candidates
+
+    def _recover_store(self, *, reason: str) -> dict[str, Any]:
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        corrupt = self.path.with_suffix(f".json.corrupt.{stamp}")
+        try:
+            if self.path.exists() and self.path.stat().st_size > 0:
+                self.path.replace(corrupt)
+                logger.warning("local_store: archivo corrupto movido a %s (%s)", corrupt.name, reason)
+        except OSError as exc:
+            logger.warning("local_store: no se pudo respaldar archivo corrupto: %s", exc)
+
+        for candidate in self._backup_candidates():
+            try:
+                data = json.loads(candidate.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    logger.warning("local_store: restaurado desde %s (%s)", candidate.name, reason)
+                    self._save(data)
+                    return data
+            except Exception:
+                continue
+
+        logger.warning("local_store: sin backup válido; usando store vacío (%s)", reason)
+        data = self._default_store()
+        self._save(data)
+        return data
+
     def _load(self) -> dict[str, Any]:
-        raw = self.path.read_text(encoding="utf-8")
-        return json.loads(raw)
+        if not self.path.exists():
+            data = self._default_store()
+            self._save(data)
+            return data
+        raw = self.path.read_text(encoding="utf-8").strip()
+        if not raw:
+            return self._recover_store(reason="archivo vacío")
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            return self._recover_store(reason="JSON inválido")
+        if not isinstance(data, dict):
+            return self._recover_store(reason="raíz no es objeto")
+        data.setdefault("jobs", [])
+        data.setdefault("engine_config", {})
+        data.setdefault("characters", [])
+        return data
 
     def _save(self, data: dict[str, Any]) -> None:
-        self.path.write_text(json.dumps(data, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+        tmp = self.path.with_suffix(".json.tmp")
+        payload = json.dumps(data, indent=2, ensure_ascii=False, default=str)
+        tmp.write_text(payload, encoding="utf-8")
+        tmp.replace(self.path)
 
     @property
     def jobs(self) -> JobsCollection:

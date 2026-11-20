@@ -23,13 +23,18 @@ export const NAV_EQUIVALENCE = [
 
     // ── CREAR ─────────────────────────────────────────────────────────────
     { block: "Crear",      viewId: "home",               label: "Inicio",                icon: Home,              status: "real" },
-    { block: "Crear",      viewId: "foto",               label: "Crear Fotografía",      icon: Aperture,          status: "real" },
+    { block: "Crear",      viewId: "crear_guiado",       label: "Crear",                 icon: Sparkles,          status: "real",
+        requirement: "Pregunta a pregunta. El motor elige el resto." },
+    { block: "Crear",      viewId: "foto",               label: "Crear Fotografía",      icon: Aperture,          status: "real",
+        requirement: "Menú completo. Se queda hasta probar el camino nuevo." },
     { block: "Crear",      viewId: "foto_refs",          label: "Tú en otra escena",     icon: ImageIcon,         status: "real",
         requirement: "Tú + escenas a imitar · ComfyUI" },
+    { block: "Crear",      viewId: "klein_edit",         label: "Tu foto + texto",       icon: Wand2,             status: "real",
+        requirement: "Tu foto + botones de acto · mamada, trío, DP · ComfyUI" },
     { block: "Crear",      viewId: "i2v",                label: "Imagen → Vídeo",        icon: Video,             status: "real",     requirement: "Requiere ComfyUI / WAN" },
     { block: "Crear",      viewId: "t2v",                label: "Texto → Vídeo",         icon: Sparkles,          status: "real",     requirement: "Requiere ComfyUI / WAN" },
     { block: "Crear",      viewId: "extend",             label: "Extender clip",         icon: Film,              status: "real",     requirement: "Requiere ComfyUI / WAN" },
-    { block: "Crear",      viewId: null,                 label: "Control de movimiento", icon: Clapperboard,      status: "upcoming", tier: "secondary" },
+    { block: "Crear",      viewId: "motion",             label: "Control de movimiento", icon: Clapperboard,      status: "beta",     requirement: "Foto + vídeo de referencia · ComfyUI" },
 
     // ── EDITAR ────────────────────────────────────────────────────────────
     { block: "Editar",     viewId: "effects",            label: "Mejora IA",             icon: Palette,           status: "real" },
@@ -37,6 +42,7 @@ export const NAV_EQUIVALENCE = [
     { block: "Editar",     viewId: "upscale",            label: "Upscale",               icon: Layers,            status: "real",     requirement: "Requiere ComfyUI" },
     { block: "Editar",     viewId: "sculptor",           label: "Escultor / Inpaint",    icon: Wand2,             status: "real",     requirement: "Requiere ComfyUI" },
     { block: "Editar",     viewId: "identity_edit",      label: "Cambiar rostro / cuerpo", icon: Users,           status: "real",     requirement: "Solo local · ComfyUI" },
+    { block: "Editar",     viewId: "camera_ia",          label: "Cámara IA · nuevo ángulo", icon: Camera,         status: "beta",     requirement: "Requiere ComfyUI" },
     { block: "Editar",     viewId: "personalizador",     label: "Personalizador",        icon: SlidersHorizontal, status: "beta",     tier: "secondary" },
     { block: "Editar",     viewId: "stub_focus_stacking",label: "Focus Stacking",        icon: Camera,            status: "upcoming", mock: true, stub: true, tier: "secondary" },
 
@@ -72,7 +78,6 @@ export const NAV_EQUIVALENCE = [
     { block: "Motores",    viewId: null,                 label: "Buscar motores nuevos", icon: Search,            status: "upcoming", tier: "secondary" },
 
     // ── DEMO / LABORATORIO ────────────────────────────────────────────────
-    { block: "Demo",       viewId: "camera_ia",          label: "Cámara IA encuadre",    icon: Camera,            status: "demo" },
     { block: "Demo",       viewId: "oneiric",            label: "Onírico",               icon: Wand2,             status: "beta" },
     { block: "Demo",       viewId: "img_gen",            label: "Generar imagen (lab)",  icon: ImageIcon,         status: "beta",     tier: "secondary" },
     { block: "Demo",       viewId: "stub_soul_portrait", label: "Retrato con alma",      icon: Sparkles,          status: "upcoming", mock: true, stub: true, tier: "secondary" },
@@ -89,7 +94,7 @@ export const NAV_GROUPS = [
         id: "crear",
         title: "Crear",
         icon: Aperture,
-        defaultViewId: "foto",
+        defaultViewId: "crear_guiado",
         items: NAV_EQUIVALENCE.filter(r => r.block === "Crear"),
     },
     {
@@ -131,7 +136,7 @@ export const NAV_GROUPS = [
         id: "demo",
         title: "Demo",
         icon: Beaker,
-        defaultViewId: "camera_ia",
+        defaultViewId: "oneiric",
         items: NAV_EQUIVALENCE.filter(r => r.block === "Demo"),
     },
 ];

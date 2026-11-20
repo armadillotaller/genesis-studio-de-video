@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-    Copy, ExternalLink, FolderOpen, History, Layers, Loader2, Pause, RefreshCw,
-    RotateCw, ScrollText, Tag, Trash2, X,
+    Copy, Cpu, ExternalLink, FolderOpen, History, Layers, Loader2, Pause, RefreshCw,
+    RotateCw, ScrollText, Tag, Trash2, X, Zap,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { formatJobFailure } from "../lib/apiErrors";
 import { displayJobTitle, jobContinuitySuffix } from "../lib/jobDisplay";
+import { formatDurationSec, formatVramLine, jobElapsedSec, vramTone } from "../lib/queueDashboard";
+import { useResourcePoll } from "../lib/useResourcePoll";
 import { getActiveProject } from "../lib/projectsStore";
 import { assignJobsToProject, getJobProject, loadJobProjectMap } from "../lib/jobProjectStore";
 import { getJobAssetUrl } from "./ExportStudioPanel";
@@ -19,9 +22,10 @@ const STATUS_FILTERS = [
 
 const TYPE_FILTERS = [
     { id: "all", label: "Todos tipos", types: null },
-    { id: "foto", label: "Foto", types: ["flux_image", "photo"] },
-    { id: "video", label: "Vídeo", types: ["i2v", "t2v", "extend"] },
+    { id: "foto", label: "Foto", types: ["flux_image", "photo", "klein_edit"] },
+    { id: "video", label: "Vídeo", types: ["i2v", "t2v", "extend", "motion"] },
     { id: "upscale", label: "Upscale", types: ["upscale"] },
+    { id: "evolution", label: "Espejo edad", types: ["character_evolution", "character_evolution_video"] },
     { id: "sculptor", label: "Escultor", types: ["sculptor"] },
     { id: "training", label: "Training", types: ["lora", "training", "lora_train"] },
 ];
@@ -29,7 +33,6 @@ const TYPE_FILTERS = [
 const FUTURE_ACTIONS = [
     { id: "pause", label: "Pausar cola", icon: Pause },
     { id: "retry", label: "Reintentar", icon: RotateCw },
-    { id: "cancel", label: "Cancelar", icon: X },
     { id: "clear", label: "Limpiar cola", icon: Trash2 },
 ];
 
@@ -65,16 +68,17 @@ function formatJobDate(iso) {
 }
 
 function jobDurationLabel(job) {
+    if (isRunningStatus(job.status)) {
+        const elapsed = jobElapsedSec(job);
+        return elapsed ? `${formatDurationSec(elapsed)} en curso` : "";
+    }
     const start = job.created_at || job.started_at;
     const end = job.completed_at || job.updated_at;
     if (!start || !end) return "";
     try {
         const ms = new Date(end) - new Date(start);
         if (!Number.isFinite(ms) || ms < 0) return "";
-        const sec = Math.round(ms / 1000);
-        if (sec < 60) return `${sec}s`;
-        const min = Math.floor(sec / 60);
-        return `${min}m ${sec % 60}s`;
+        return formatDurationSec(Math.round(ms / 1000));
     } catch {
         return "";
     }
@@ -85,6 +89,7 @@ function statusLabel(status) {
     if (isRunningStatus(status)) return s === "queued" ? "En cola" : "En curso";
     if (isCompletedStatus(status)) return "Completado";
     if (isFailedStatus(status)) return "Fallido";
+    if (s === "cancelled") return "Cancelado";
     return s || "—";
 }
 
@@ -96,8 +101,12 @@ function typeLabel(type) {
         i2v: "I2V",
         t2v: "T2V",
         extend: "Extend",
+        motion: "Movimiento",
         upscale: "Upscale",
+        character_evolution: "Espejo edad",
+        character_evolution_video: "Espejo vídeo",
         sculptor: "Escultor",
+        klein_edit: "Tu foto + texto",
         lora: "LoRA",
         training: "Training",
     };
@@ -106,38 +115,83 @@ function typeLabel(type) {
 
 export default function QueuePanel({ onNavigate, onOpenJob, onRefreshParent, onCopyPrompt }) {
     const [jobs, setJobs] = useState([]);
-    const [loading, setLoading] = useState(false);
+    const [dashboard, setDashboard] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [motorBusy, setMotorBusy] = useState("");
+    const [cancelling, setCancelling] = useState("");
     const [statusFilter, setStatusFilter] = useState("all");
     const [typeFilter, setTypeFilter] = useState("all");
     const [projectFilter, setProjectFilter] = useState(false);
     const [, tick] = useState(0);
+    const [, clock] = useState(0);
     const bumpProject = () => tick(n => n + 1);
 
     const activeProject = getActiveProject();
 
-    const loadJobs = useCallback(async () => {
-        setLoading(true);
-        try {
-            const r = await api.get("/jobs?limit=40");
-            setJobs(Array.isArray(r.data) ? r.data : []);
-            onRefreshParent?.();
-        } catch {
-            setJobs([]);
-        } finally {
-            setLoading(false);
-        }
+    const applyDashboard = useCallback((data) => {
+        setDashboard(data);
+        setJobs(Array.isArray(data?.jobs) ? data.jobs : []);
+        onRefreshParent?.();
+        setLoading(false);
     }, [onRefreshParent]);
 
+    const [pollKey, setPollKey] = useState(0);
+
+    useResourcePoll("/queue/dashboard?limit=40", {
+        intervalMs: 4000,
+        resetKey: pollKey,
+        stopOnTerminal: false,
+        isTerminal: () => false,
+        onUpdate: applyDashboard,
+        onError: () => setLoading(false),
+    });
+
     useEffect(() => {
-        loadJobs();
-    }, [loadJobs]);
+        const hasRunning = jobs.some((j) => isRunningStatus(j.status));
+        if (!hasRunning) return undefined;
+        const t = setInterval(() => clock((n) => n + 1), 1000);
+        return () => clearInterval(t);
+    }, [jobs, clock]);
+
+    const refresh = useCallback(() => {
+        setLoading(true);
+        setPollKey((n) => n + 1);
+    }, []);
+
+    async function cancelJob(job) {
+        if (!window.confirm(`¿Cancelar «${displayJobTitle(job)}»? Lo que lleve hecho se pierde.`)) return;
+        setCancelling(job.id);
+        try {
+            await api.post(`/jobs/${job.id}/cancel`);
+        } catch (e) {
+            console.error("[QUEUE] cancel", job.id, e);
+        } finally {
+            setCancelling("");
+            refresh();
+        }
+    }
+
+    async function runMotorAction(action) {
+        setMotorBusy(action);
+        try {
+            if (action === "free-vram") await api.post("/queue/free-vram");
+            if (action === "interrupt") await api.post("/queue/interrupt-comfy");
+            refresh();
+        } catch (e) {
+            console.error("[QUEUE] motor action", action, e);
+        } finally {
+            setMotorBusy("");
+        }
+    }
 
     const stats = useMemo(() => ({
-        running: jobs.filter((j) => isRunningStatus(j.status)).length,
-        completed: jobs.filter((j) => isCompletedStatus(j.status)).length,
-        failed: jobs.filter((j) => isFailedStatus(j.status)).length,
+        running: dashboard?.summary?.jobs_running ?? jobs.filter((j) => isRunningStatus(j.status)).length,
+        completed: dashboard?.summary?.jobs_completed_recent ?? jobs.filter((j) => isCompletedStatus(j.status)).length,
+        failed: dashboard?.summary?.jobs_failed_recent ?? jobs.filter((j) => isFailedStatus(j.status)).length,
         total: jobs.length,
-    }), [jobs]);
+        stale: dashboard?.summary?.stale_suspects ?? 0,
+        avgDuration: dashboard?.summary?.avg_duration_sec,
+    }), [jobs, dashboard]);
 
     const filtered = useMemo(() => {
         const typeDef = TYPE_FILTERS.find((f) => f.id === typeFilter);
@@ -154,7 +208,14 @@ export default function QueuePanel({ onNavigate, onOpenJob, onRefreshParent, onC
             return true;
         });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [jobs, statusFilter, typeFilter, projectFilter, tick]);
+    }, [jobs, statusFilter, typeFilter, projectFilter, tick, clock]);
+
+    const motor = dashboard?.comfyui;
+    const genesisQ = dashboard?.genesis_queue;
+    const worker = dashboard?.comfyui_worker;
+    const vram = motor?.vram;
+    const comfyQ = motor?.queue;
+    const vramUsed = vram?.vram_used_pct;
 
     function copyPrompt(job) {
         if (typeof onCopyPrompt === "function") {
@@ -232,7 +293,7 @@ export default function QueuePanel({ onNavigate, onOpenJob, onRefreshParent, onC
                         <Layers size={13} aria-hidden />
                         Export Studio
                     </button>
-                    <button type="button" className="cf-queue-btn" onClick={loadJobs} disabled={loading}>
+                    <button type="button" className="cf-queue-btn" onClick={refresh} disabled={loading}>
                         {loading ? <Loader2 size={13} className="cf-queue-spin" aria-hidden /> : <RefreshCw size={13} aria-hidden />}
                         Refrescar
                     </button>
@@ -243,6 +304,83 @@ export default function QueuePanel({ onNavigate, onOpenJob, onRefreshParent, onC
                         </button>
                     )}
                 </div>
+            </section>
+
+            <section className="cf-queue-motor" data-testid="queue-motor-strip">
+                <div className="cf-queue-motor__head">
+                    <Cpu size={16} aria-hidden />
+                    <span>Motor GPU · actualización cada 4 s</span>
+                    {motor?.reachable ? (
+                        <span className="cf-queue-motor__pill" data-tone="ok">ComfyUI conectado</span>
+                    ) : (
+                        <span className="cf-queue-motor__pill" data-tone="danger">ComfyUI apagado</span>
+                    )}
+                </div>
+                <div className="cf-queue-motor__grid">
+                    <div className="cf-queue-motor__cell">
+                        <span className="cf-queue-motor__label">Cola Génesis</span>
+                        <strong>
+                            {genesisQ?.active_slots ?? 0}/{genesisQ?.max_concurrent ?? 1} activos
+                            {(genesisQ?.waiting ?? 0) > 0 ? ` · ${genesisQ.waiting} esperando` : ""}
+                        </strong>
+                    </div>
+                    <div className="cf-queue-motor__cell">
+                        <span className="cf-queue-motor__label">Cola ComfyUI</span>
+                        <strong>
+                            {comfyQ?.running ?? 0} en curso · {comfyQ?.pending ?? 0} pendientes
+                        </strong>
+                    </div>
+                    <div className="cf-queue-motor__cell">
+                        <span className="cf-queue-motor__label">Worker ComfyUI</span>
+                        <strong data-testid="queue-worker-status">
+                            {!worker?.enabled
+                                ? "Desactivado"
+                                : worker?.busy
+                                    ? `Ocupado · ${worker.current_job_type || "job"}`
+                                    : `${worker?.queue_depth ?? 0} en cola · ${worker?.processed ?? 0} ok`}
+                        </strong>
+                        {(worker?.retried ?? 0) > 0 && (
+                            <span className="text-[10px] opacity-80">{worker.retried} reintentos</span>
+                        )}
+                    </div>
+                    <div className="cf-queue-motor__cell cf-queue-motor__cell--vram">
+                        <span className="cf-queue-motor__label">VRAM</span>
+                        <strong>{formatVramLine(vram)}</strong>
+                        {vramUsed != null && (
+                            <div className="cf-queue-vram-bar" data-tone={vramTone(vramUsed)}>
+                                <div className="cf-queue-vram-bar__fill" style={{ width: `${vramUsed}%` }} />
+                            </div>
+                        )}
+                    </div>
+                    {stats.avgDuration != null && (
+                        <div className="cf-queue-motor__cell">
+                            <span className="cf-queue-motor__label">Media completados</span>
+                            <strong>{formatDurationSec(stats.avgDuration)}</strong>
+                        </div>
+                    )}
+                </div>
+                {stats.stale > 0 && (
+                    <p className="cf-queue-motor__warn" data-testid="queue-stale-warning">
+                        <Zap size={13} aria-hidden />
+                        {stats.stale} trabajo(s) llevan mucho sin actualizar — prueba «Interrumpir ComfyUI» o reinicia con Abrir-Génesis.bat.
+                    </p>
+                )}
+                {(dashboard?.age_mirror_batches?.length ?? 0) > 0 && (
+                    <div className="cf-queue-batches" data-testid="queue-age-mirror-batches">
+                        <span className="cf-queue-motor__label">Series espejo de edad</span>
+                        {dashboard.age_mirror_batches.map((b) => (
+                            <button
+                                key={b.id}
+                                type="button"
+                                className="cf-queue-chip"
+                                onClick={() => onNavigate?.("character_evolution")}
+                                title={b.title}
+                            >
+                                {b.title || b.id?.slice(0, 8)} — {b.done ?? 0}/{b.total ?? "?"} · {b.status}
+                            </button>
+                        ))}
+                    </div>
+                )}
             </section>
 
             <div className="cf-queue-stats">
@@ -265,14 +403,36 @@ export default function QueuePanel({ onNavigate, onOpenJob, onRefreshParent, onC
             </div>
 
             <div className="cf-queue-future">
-                <span className="cf-queue-future__label">Control remoto · no disponible (sin API de cancelación)</span>
+                <span className="cf-queue-future__label">Control motor</span>
+                <button
+                    type="button"
+                    className="cf-queue-chip"
+                    disabled={!motor?.reachable || motorBusy === "interrupt"}
+                    onClick={() => runMotorAction("interrupt")}
+                    title="Detiene el workflow actual en ComfyUI"
+                    data-testid="queue-interrupt-comfy"
+                >
+                    {motorBusy === "interrupt" ? <Loader2 size={11} className="cf-queue-spin" /> : <X size={11} />}
+                    Interrumpir ComfyUI
+                </button>
+                <button
+                    type="button"
+                    className="cf-queue-chip"
+                    disabled={!motor?.reachable || motorBusy === "free-vram"}
+                    onClick={() => runMotorAction("free-vram")}
+                    title="Descarga modelos y libera VRAM"
+                    data-testid="queue-free-vram"
+                >
+                    {motorBusy === "free-vram" ? <Loader2 size={11} className="cf-queue-spin" /> : <Zap size={11} />}
+                    Liberar VRAM
+                </button>
                 {FUTURE_ACTIONS.map(({ id, label, icon: Icon }) => (
                     <button
                         key={id}
                         type="button"
                         className="cf-queue-chip"
                         disabled
-                        title="Requiere endpoint backend futuro — no implementado aún"
+                        title="Próximamente — requiere API de cancelación por job"
                     >
                         <Icon size={11} aria-hidden />
                         {label}
@@ -356,7 +516,7 @@ export default function QueuePanel({ onNavigate, onOpenJob, onRefreshParent, onC
                                         {jobDurationLabel(job) ? ` · ${jobDurationLabel(job)}` : ""}
                                         {job.engine ? ` · ${job.engine}` : ""}
                                         {(job.error || job.message) && isFailedStatus(job.status)
-                                            ? ` · ${(job.error || job.message).slice(0, 80)}`
+                                            ? ` · ${(job.error || job.message || "").slice(0, 80)}`
                                             : ""}
                                         {jobContinuitySuffix(job) ? ` · ${jobContinuitySuffix(job)}` : ""}
                                     </p>
@@ -365,13 +525,38 @@ export default function QueuePanel({ onNavigate, onOpenJob, onRefreshParent, onC
                                             {job.prompt}
                                         </p>
                                     )}
+                                    {isRunningStatus(job.status) && job.progress > 0 && (
+                                        <div className="cf-queue-progress" data-testid={`queue-progress-${job.id}`}>
+                                            <div
+                                                className="cf-queue-progress__fill"
+                                                style={{ width: `${Math.min(100, job.progress)}%` }}
+                                            />
+                                            <span className="cf-queue-progress__label">{job.progress}%</span>
+                                        </div>
+                                    )}
+                                    {job.stage && isRunningStatus(job.status) && (
+                                        <p className="cf-queue-row__stage">{job.stage}{job.message ? ` — ${job.message}` : ""}</p>
+                                    )}
                                     {job.message && isFailedStatus(job.status) && (
                                         <p className="cf-queue-row__prompt" style={{ color: "hsl(0 70% 62%)" }}>
-                                            {job.message}
+                                            {formatJobFailure(job)}
                                         </p>
                                     )}
                                 </div>
                                 <div className="cf-queue-row__actions">
+                                    {isRunningStatus(job.status) && (
+                                        <button
+                                            type="button"
+                                            className="cf-queue-btn"
+                                            onClick={() => cancelJob(job)}
+                                            disabled={cancelling === job.id}
+                                            title="Para este trabajo y lo quita de la cola"
+                                            data-testid={`queue-cancel-${job.id}`}
+                                        >
+                                            {cancelling === job.id ? <Loader2 size={12} className="cf-queue-spin" /> : <X size={12} aria-hidden />}
+                                            Cancelar
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         className="cf-queue-btn"

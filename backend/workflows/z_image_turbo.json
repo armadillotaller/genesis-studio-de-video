@@ -1,0 +1,91 @@
+{
+  "_comment": "Z-Image-Turbo int8 para GPU 8 GB. 8 pasos, CFG 1, sin prompt negativo. LoRA Z-Image se inserta en caliente si el usuario elige una.",
+  "1": {
+    "class_type": "UNETLoader",
+    "_meta": { "title": "Z-Image Turbo int8" },
+    "inputs": {
+      "unet_name": "z_image_turbo_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "2": {
+    "class_type": "CLIPLoader",
+    "_meta": { "title": "Qwen3 4B FP8" },
+    "inputs": {
+      "clip_name": "qwen_3_4b_fp8_mixed.safetensors",
+      "type": "lumina2",
+      "device": "default"
+    }
+  },
+  "3": {
+    "class_type": "VAELoader",
+    "_meta": { "title": "Z-Image VAE" },
+    "inputs": {
+      "vae_name": "ae.safetensors"
+    }
+  },
+  "4": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Positive Prompt" },
+    "inputs": {
+      "text": "a photograph",
+      "clip": ["2", 0]
+    }
+  },
+  "5": {
+    "class_type": "ConditioningZeroOut",
+    "_meta": { "title": "Negative vacio (Turbo no usa CFG)" },
+    "inputs": {
+      "conditioning": ["4", 0]
+    }
+  },
+  "6": {
+    "class_type": "EmptySD3LatentImage",
+    "_meta": { "title": "Canvas" },
+    "inputs": {
+      "width": 1024,
+      "height": 1024,
+      "batch_size": 1
+    }
+  },
+  "7": {
+    "class_type": "ModelSamplingAuraFlow",
+    "_meta": { "title": "AuraFlow shift" },
+    "inputs": {
+      "shift": 3,
+      "model": ["1", 0]
+    }
+  },
+  "8": {
+    "class_type": "KSampler",
+    "_meta": { "title": "Z-Image Turbo" },
+    "inputs": {
+      "seed": -1,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1.0,
+      "model": ["7", 0],
+      "positive": ["4", 0],
+      "negative": ["5", 0],
+      "latent_image": ["6", 0]
+    }
+  },
+  "9": {
+    "class_type": "VAEDecode",
+    "_meta": { "title": "VAE Decode" },
+    "inputs": {
+      "samples": ["8", 0],
+      "vae": ["3", 0]
+    }
+  },
+  "10": {
+    "class_type": "SaveImage",
+    "_meta": { "title": "Output" },
+    "inputs": {
+      "filename_prefix": "genesis_zimage_turbo",
+      "images": ["9", 0]
+    }
+  }
+}

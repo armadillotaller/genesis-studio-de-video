@@ -166,9 +166,35 @@
 }
 
 .cf-camera-origin img {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
+    display: block;
+}
+
+.cf-camera-origin[data-marking="true"] {
+    cursor: crosshair;
+}
+
+.cf-camera-nipple-dot {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;
+    border-radius: 50%;
+    border: 2px solid #fff;
+    background: hsl(var(--lov-accent));
+    box-shadow: 0 0 0 1px hsl(0 0% 0% / 0.45);
+    z-index: 3;
+    pointer-events: none;
+}
+
+.cf-camera-slider {
+    width: 100%;
+    accent-color: hsl(var(--lov-accent));
+    cursor: pointer;
 }
 
 .cf-camera-origin--empty {
@@ -203,6 +229,37 @@
     font-family: inherit;
 }
 
+.cf-camera-idthumbs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.4rem;
+    margin-top: 0.55rem;
+}
+
+.cf-camera-idthumbs__item {
+    position: relative;
+    aspect-ratio: 1;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid hsl(var(--lov-border) / 0.55);
+    background: hsl(var(--lov-bg));
+}
+
+.cf-camera-idthumbs__item img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.cf-camera-idthumbs__item .cf-camera-origin__clear {
+    top: 4px;
+    right: 4px;
+    padding: 0 6px;
+    line-height: 1.4;
+    font-size: 13px;
+}
+
 /* ── Turntable ── */
 .cf-camera-turntable {
     position: relative;
@@ -210,14 +267,36 @@
     border-radius: 50%;
     border: 1px solid hsl(var(--lov-border) / 0.55);
     background: radial-gradient(circle at center, hsl(var(--lov-accent) / 0.1), transparent 65%);
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+}
+
+.cf-camera-turntable:active {
+    cursor: grabbing;
 }
 
 .cf-camera-turntable__ring {
     position: absolute;
     inset: 12px;
     border-radius: 50%;
-    border: 1px dashed hsl(var(--lov-border) / 0.55);
+    border: 1px dashed hsl(var(--lov-accent) / 0.7);
     pointer-events: none;
+    background:
+        linear-gradient(hsl(var(--lov-accent)) 0 0) center top / 3px 14px no-repeat;
+}
+
+.cf-camera-turntable__photo {
+    position: absolute;
+    left: 29%;
+    top: 29%;
+    width: 42%;
+    height: 42%;
+    border-radius: 50%;
+    object-fit: cover;
+    pointer-events: none;
+    border: 2px solid hsl(var(--lov-accent) / 0.55);
+    background: hsl(var(--lov-bg));
 }
 
 .cf-camera-turntable__hub {
@@ -232,19 +311,26 @@
     box-shadow: 0 0 12px hsl(var(--lov-accent) / 0.45);
 }
 
+.cf-camera-turntable__arm {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
 .cf-camera-turntable__dot {
     position: absolute;
-    top: 50%;
+    top: 7%;
     left: 50%;
-    width: 10px;
-    height: 10px;
-    margin: -5px 0 0 -5px;
+    width: 12px;
+    height: 12px;
+    margin-left: -6px;
     border-radius: 50%;
     background: hsl(var(--lov-bg));
     border: 1px solid hsl(var(--lov-accent) / 0.55);
     cursor: pointer;
     padding: 0;
-    transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    pointer-events: auto;
+    transition: background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .cf-camera-turntable__dot[data-active="true"] {
@@ -269,6 +355,27 @@
     flex-wrap: wrap;
     gap: 0.35rem;
     align-items: center;
+}
+
+.cf-camera-pairing {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.45rem;
+}
+
+.cf-camera-pairing .cf-camera-chip {
+    justify-content: center;
+    text-align: center;
+    min-height: 2.55rem;
+    border-radius: 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+@media (max-width: 800px) {
+    .cf-camera-pairing {
+        grid-template-columns: 1fr 1fr;
+    }
 }
 
 .cf-camera-chip {
@@ -348,9 +455,12 @@
 }
 
 .cf-camera-angle-card__img img {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
+    display: block;
 }
 
 .cf-camera-angle-card__badge {
@@ -404,6 +514,11 @@
     border-left: 3px solid hsl(var(--lov-accent));
     background: hsl(var(--lov-accent) / 0.12);
     color: hsl(var(--lov-text));
+}
+
+.cf-camera-lov textarea,
+textarea.cf-camera-select {
+    resize: none;
 }
 
 .cf-camera-select {
@@ -520,4 +635,44 @@
     .cf-camera-aside {
         position: static;
     }
+}
+
+.cf-camera-assist-wrap {
+    margin-top: 0.35rem;
+}
+
+.cf-camera-assist {
+    margin-top: 0.55rem;
+    padding: 0.75rem 0.85rem 0.85rem;
+    border-radius: 14px;
+    border: 1px solid hsl(var(--lov-accent) / 0.28);
+    background: hsl(var(--lov-elev) / 0.4);
+}
+
+.cf-camera-assist__head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.65rem;
+}
+
+.cf-camera-assist__head strong {
+    font-size: 0.82rem;
+}
+
+.cf-camera-assist__head span {
+    font-size: 0.72rem;
+    color: hsl(var(--lov-muted));
+    flex: 1;
+}
+
+.cf-camera-assist__q {
+    margin-bottom: 0.65rem;
+}
+
+.cf-camera-assist__q-title {
+    font-size: 0.78rem;
+    color: var(--cf-text);
+    margin-bottom: 0.3rem;
 }

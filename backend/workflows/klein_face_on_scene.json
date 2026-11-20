@@ -1,0 +1,53 @@
+{
+  "_comment": "Paso 2 tras Klein: pega la cara del usuario (ReActor + FaceBoost + GFPGAN).",
+  "1": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Source Image" },
+    "inputs": { "image": "scene.png" }
+  },
+  "2": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Face Reference" },
+    "inputs": { "image": "face.png" }
+  },
+  "5": {
+    "class_type": "ReActorFaceBoost",
+    "_meta": { "title": "Face Boost" },
+    "inputs": {
+      "enabled": true,
+      "boost_model": "codeformer-v0.1.0.pth",
+      "interpolation": "Lanczos",
+      "visibility": 1.0,
+      "codeformer_weight": 0.25,
+      "restore_with_main_after": true
+    }
+  },
+  "3": {
+    "class_type": "ReActorFaceSwap",
+    "_meta": { "title": "ReActor Face Swap" },
+    "inputs": {
+      "enabled": true,
+      "input_image": ["1", 0],
+      "source_image": ["2", 0],
+      "face_boost": ["5", 0],
+      "swap_model": "inswapper_128.onnx",
+      "facedetection": "retinaface_resnet50",
+      "face_restore_model": "GFPGANv1.4.pth",
+      "face_restore_visibility": 1.0,
+      "codeformer_weight": 0.25,
+      "detect_gender_input": "no",
+      "detect_gender_source": "no",
+      "input_faces_index": "0",
+      "source_faces_index": "0",
+      "console_log_level": 1
+    }
+  },
+  "4": {
+    "class_type": "SaveImage",
+    "_meta": { "title": "Save Swapped" },
+    "inputs": {
+      "images": ["3", 0],
+      "filename_prefix": "genesis_klein_edit"
+    }
+  }
+}

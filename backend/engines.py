@@ -15,12 +15,15 @@ import logging
 import os
 import random
 import re
+import tempfile
 import time
 import uuid
 from pathlib import Path
 from typing import Any, Optional
 
 import httpx
+
+import comfyui_maintenance as cum
 
 logger = logging.getLogger(__name__)
 
@@ -147,18 +150,27 @@ async def check_connection() -> dict:
             return {"mode": "hf_space", "connected": False, "detail": str(e), "latency_ms": int((time.perf_counter() - t0) * 1000)}
 
     if config.mode == "local_comfyui":
-        if not config.comfyui_url:
-            return {"mode": "local_comfyui", "connected": False, "detail": "COMFYUI_URL no configurado", "latency_ms": 0}
+        base = (config.comfyui_url or os.environ.get("COMFYUI_URL") or "http://127.0.0.1:8188").strip().rstrip("/")
         try:
             async with httpx.AsyncClient(timeout=5.0) as cli:
-                r = await cli.get(f"{config.comfyui_url}/system_stats")
+                r = await cli.get(f"{base}/system_stats")
                 lat = int((time.perf_counter() - t0) * 1000)
                 if r.status_code == 200:
                     data = r.json()
                     sys_info = data.get("system", {})
-                    gpu = data.get("devices", [{}])[0].get("name", "GPU?")
+                    import gpu_select
+
+                    active, better = gpu_select.select_comfy_device(data.get("devices") or [])
+                    gpu = (active.get("name") or "GPU?").strip()
+                    total_mb = int(active.get("vram_total") or 0) // (1024 * 1024)
+                    mem = f" · {max(1, round(total_mb / 1024))} GB" if total_mb else ""
+                    ram_b = int(sys_info.get("ram_total") or 0)
+                    ram = f" · RAM {round(ram_b / (1024 ** 3))} GB" if ram_b else ""
+                    detail = f"ComfyUI OK · {gpu}{mem}{ram} · {sys_info.get('os', '?')}"
+                    if better:
+                        detail += " · no está usando la gráfica grande"
                     return {"mode": "local_comfyui", "connected": True,
-                            "detail": f"ComfyUI OK · {gpu} · {sys_info.get('os', '?')}",
+                            "detail": detail,
                             "latency_ms": lat}
                 return {"mode": "local_comfyui", "connected": False, "detail": f"HTTP {r.status_code}", "latency_ms": lat}
         except Exception as e:
@@ -199,7 +211,24 @@ async def list_models() -> dict:
                     continue
     except Exception as e:
         out["error"] = str(e)
+    out.update(await asyncio.to_thread(_video_lora_lists, out.get("loras") or []))
     return out
+
+
+def _video_lora_lists(loras: list[str]) -> dict:
+    """LoRA que encajan con el modelo de vídeo instalado (Wan 5B), comprobado por cabecera."""
+    import lora_arch
+
+    by_arch: dict[str, list[str]] = {}
+    for name in loras:
+        by_arch.setdefault(lora_arch.lora_arch_by_comfy_name(name), []).append(name)
+    video_5b = by_arch.get("wan_5b", [])
+    age_tokens = ("age", "edad", "older", "younger", "aging", "old_", "young")
+    return {
+        "video_loras": video_5b,
+        "video_age_loras": [n for n in video_5b if any(t in n.lower() for t in age_tokens)],
+        "video_loras_14b": by_arch.get("wan_14b", []),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -209,7 +238,19 @@ async def list_models() -> dict:
 async def generate(job_type: str, params: dict, progress_cb) -> dict:
     mode = config.mode
     force_comfy = bool(params.get("_force_comfyui"))
-    logger.info("Generation job_type=%s mode=%s force_comfyui=%s", job_type, mode, force_comfy)
+    remote_engine = str(params.get("_remote_engine") or "").strip()
+    logger.info(
+        "Generation job_type=%s mode=%s force_comfyui=%s remote=%s",
+        job_type,
+        mode,
+        force_comfy,
+        remote_engine or "-",
+    )
+
+    if remote_engine == "qwen21_hf":
+        import qwen21_hf_space
+
+        return await qwen21_hf_space.generate(params, progress_cb)
 
     if force_comfy or mode == "local_comfyui":
         if not (config.comfyui_url or "").strip():
@@ -217,7 +258,11 @@ async def generate(job_type: str, params: dict, progress_cb) -> dict:
                 "Motor ComfyUI requerido pero falta COMFYUI_URL. "
                 "Arranca ComfyUI desde el launcher de Génesis o configura COMFYUI_URL."
             )
-        return await _generate_comfyui(job_type, params, progress_cb)
+        import comfyui_queue as cq
+
+        job_id = str(params.get("_job_id") or "")
+        async with cq.comfyui_slot(job_id, progress_cb=progress_cb):
+            return await _generate_comfyui(job_type, params, progress_cb)
 
     if mode == "hf_space":
         if job_type in {"sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution"}:
@@ -680,39 +725,47 @@ def _extract_last_video_frame(video_path: str) -> str:
 
 def _concat_videos_ffmpeg(first: str, second: str, out: str) -> None:
     """Une dos MP4 (copy si es posible; si no, re-codifica)."""
+    _concat_many_videos_ffmpeg([first, second], out)
+
+
+def _concat_many_videos_ffmpeg(paths: list[str], out: str) -> None:
+    """Une N MP4 en orden. Copy si los clips son compatibles; si no, re-codifica al tamaño del primero."""
     import subprocess
 
+    if not paths:
+        raise RuntimeError("No hay clips que unir")
     list_path = Path(out).with_suffix(".concat.txt")
 
     def _q(p: str) -> str:
         return Path(p).resolve().as_posix().replace("'", "'\\''")
 
-    list_path.write_text(
-        f"file '{_q(first)}'\nfile '{_q(second)}'\n",
-        encoding="utf-8",
-    )
+    list_path.write_text("".join(f"file '{_q(p)}'\n" for p in paths), encoding="utf-8")
     r = subprocess.run(
         ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(list_path), "-c", "copy", out],
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=300,
     )
     list_path.unlink(missing_ok=True)
     outp = Path(out)
     if r.returncode == 0 and outp.is_file() and outp.stat().st_size > 1024:
         return
-    subprocess.run(
-        [
-            "ffmpeg", "-y", "-i", first, "-i", second,
-            "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[outv]",
-            "-map", "[outv]", "-c:v", "libx264", "-crf", "19", "-pix_fmt", "yuv420p",
-            "-movflags", "+faststart", out,
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=600,
+    w, h = _probe_video_dimensions(paths[0]) or (832, 480)
+    cmd: list[str] = ["ffmpeg", "-y"]
+    for p in paths:
+        cmd += ["-i", p]
+    scaled = "".join(
+        f"[{i}:v]scale={w}:{h}:force_original_aspect_ratio=decrease,"
+        f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=16[v{i}];"
+        for i in range(len(paths))
     )
+    joined = "".join(f"[v{i}]" for i in range(len(paths)))
+    cmd += [
+        "-filter_complex", f"{scaled}{joined}concat=n={len(paths)}:v=1:a=0[outv]",
+        "-map", "[outv]", "-c:v", "libx264", "-crf", "19", "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart", out,
+    ]
+    subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=1200)
 
 
 async def _fetch_media_url_to_file(url: str, dest: Path) -> None:
@@ -734,15 +787,32 @@ async def _comfy_ipadapter_ref_ready(cli: httpx.AsyncClient, base: str, models: 
     return bool(models.get("ipadapters"))
 
 
+def _alt_photo_engine(job_type: str, params: dict) -> str:
+    """Klein enrutado a Lustify/Z-Image: misma tubería que flux_image."""
+    if job_type != "klein_edit":
+        return ""
+    engine = (params.get("_route_engine") or "").strip().lower()
+    return engine if engine in {"sdxl", "zimage"} else ""
+
+
 def _select_flux_image_workflow_path(wf_dir: Path, params: dict) -> Path:
-    refs = params.get("_photo_refs", {})
-    subject_refs = refs.get("subject", [])
-    pose_refs = refs.get("pose", [])
-    style_refs = refs.get("style", [])
-    location_refs = refs.get("location", [])
-    has_subject = bool(subject_refs)
-    has_pose = bool(pose_refs or location_refs)
-    has_style = bool(style_refs)
+    from photo_ref_slots import resolve_photo_ref_slots
+
+    slots = resolve_photo_ref_slots(params.get("_photo_refs", {}))
+    if (params.get("guided_intent") or "") == "illustration_continue" and slots["has_style"]:
+        story = wf_dir / "flux_image_story.json"
+        if story.exists():
+            return story
+    has_photo_refs = slots["has_subject"] or slots["has_pose"] or slots["has_style"]
+    if (
+        (params.get("image_engine") or "") == "z_image_turbo"
+        and not has_photo_refs
+        and (wf_dir / "z_image_turbo.json").exists()
+    ):
+        return wf_dir / "z_image_turbo.json"
+    has_subject = slots["has_subject"]
+    has_pose = slots["has_pose"]
+    has_style = slots["has_style"]
     lora_name = (params.get("lora_name") or "").strip()
     has_lora = bool(lora_name and lora_name.lower() != "none")
 
@@ -834,6 +904,196 @@ async def _generate_extend_via_i2v(params: dict, progress_cb) -> dict:
     return {"video_url": str(out_path), "meta": meta}
 
 
+MAX_CHAIN_SEGMENTS = 10
+
+_I2V_ANCHOR = (
+    "Keep the person in the photo recognizable, same face, correct body, no extra limbs. "
+    "Follow the action in the prompt."
+)
+_I2V_ANCHOR_ADD = (
+    "The person already in the photo keeps the same face, the same body, the same clothes and the same place. "
+    "Slow motion only. A new person may enter slowly."
+)
+_I2V_NEGATIVE_EXTRA = (
+    "extra limbs, extra arms, extra hands, deformed body, morphing, fused fingers"
+)
+_I2V_NEGATIVE_ADD = (
+    "extra limbs, extra arms, extra hands, deformed body, morphing, fused fingers, "
+    "changing her clothes, different outfit on the woman, different location, fast motion, timelapse, rushed movement"
+)
+
+
+# Palabra que el LoRA necesita en el texto para activarse (según su ficha).
+_VIDEO_LORA_TRIGGERS = {
+    "wan22_i2v_general_nsfw": "nsfwsks",
+}
+
+
+def _add_video_lora_triggers(prompt: str, params: dict) -> str:
+    names = [params.get("lora_name") or ""]
+    names += [e.get("name") or "" for e in params.get("loras") or [] if isinstance(e, dict)]
+    low_prompt = prompt.lower()
+    words: list[str] = []
+    for raw in names:
+        n = raw.lower()
+        for key, word in _VIDEO_LORA_TRIGGERS.items():
+            if key in n and word not in low_prompt and word not in words:
+                words.append(word)
+    return " ".join([*words, prompt]).strip() if words else prompt
+
+
+def _cap_i2v_chain_count(count: int, image_count: int = 0, scene_intent: str = "move") -> int:
+    """El número pedido se hace. Antes, meter a alguien lo bajaba a 1 y una sola foto a 2."""
+    del image_count, scene_intent
+    return max(1, min(MAX_CHAIN_SEGMENTS, int(count or 1)))
+
+
+def _apply_clips_asked(params: dict) -> None:
+    """Si el texto dice «cinco clips» y el botón sigue en 1, manda el texto."""
+    from clip_count import clips_asked
+
+    blob = " ".join(
+        [str(params.get("prompt") or "")]
+        + [str(p) for p in (params.get("segment_prompts") or []) if p]
+    )
+    asked = clips_asked(blob)
+    if not asked:
+        return
+    current = int(params.get("scene_count") or 1)
+    if asked > current:
+        params["scene_count"] = asked
+        params.setdefault("_photo_meta", {})["clips_from_prompt"] = asked
+
+
+def _anchor_i2v_prompt(text: str, scene_intent: str = "move") -> str:
+    t = (text or "").strip()
+    low = t.lower()
+    anchor = _I2V_ANCHOR_ADD if (scene_intent or "move") == "add" else _I2V_ANCHOR
+    if "same face" in low and ("same clothes" in low or "correct body" in low):
+        return t or anchor
+    return f"{anchor} {t}".strip()
+
+
+def _chain_segment_prompts(params: dict, count: int) -> list[str]:
+    base_prompt = (params.get("prompt") or "").strip()
+    custom = [str(p).strip() for p in (params.get("segment_prompts") or [])]
+    out: list[str] = []
+    for i in range(count):
+        p = custom[i] if i < len(custom) and custom[i] else ""
+        out.append(p or base_prompt)
+    return out
+
+
+def _chain_start_image(image_paths: list[str], index: int, previous_last_frame: str | None) -> str:
+    """Clip i arranca de la foto i si existe; si no, del último fotograma del clip anterior."""
+    if index < len(image_paths):
+        return image_paths[index]
+    if previous_last_frame:
+        return previous_last_frame
+    return image_paths[-1]
+
+
+async def _generate_i2v_chain(params: dict, progress_cb) -> dict:
+    """Vídeo largo: N clips I2V seguidos, encadenados por el último fotograma, y montaje final."""
+    requested = max(1, min(MAX_CHAIN_SEGMENTS, int(params.get("scene_count") or 1)))
+    image_paths = [p for p in (params.get("image_paths") or []) if p and Path(p).is_file()]
+    if not image_paths and params.get("image_path") and Path(params["image_path"]).is_file():
+        image_paths = [params["image_path"]]
+    if not image_paths:
+        raise FileNotFoundError("Vídeo largo: no hay imagen de arranque")
+    count = _cap_i2v_chain_count(requested, len(image_paths), params.get("scene_intent") or "move")
+    if count < requested:
+        reason = f"Como máximo {MAX_CHAIN_SEGMENTS} clips. Pediste {requested}."
+        params.setdefault("_photo_meta", {})["chain_capped"] = {
+            "requested": requested,
+            "used": count,
+            "reason": reason,
+        }
+
+    prompts = _chain_segment_prompts(params, count)
+    job_tag = (params.get("_job_id") or uuid.uuid4().hex[:8]).strip()
+    work_dir = Path(__file__).parent / "data" / "video_chains" / job_tag
+    work_dir.mkdir(parents=True, exist_ok=True)
+
+    clips: list[str] = []
+    temp_frames: list[Path] = []
+    last_frame: str | None = None
+    segment_meta: list[dict] = []
+    first_meta: dict = {}
+
+    for i in range(count):
+        start_image = _chain_start_image(image_paths, i, last_frame)
+        span_lo = 2 + int(i * 88 / count)
+        span_hi = 2 + int((i + 1) * 88 / count)
+
+        async def seg_cb(stage: str, message: str, progress: int, _i=i, _lo=span_lo, _hi=span_hi):
+            pct = _lo + int((max(0, min(100, progress)) / 100) * (_hi - _lo))
+            await progress_cb(
+                stage=stage,
+                message=f"Clip {_i + 1}/{count} · {message}",
+                progress=min(pct, 95),
+            )
+
+        seg_params = {
+            **params,
+            "image_path": start_image,
+            "image_paths": [start_image],
+            "prompt": prompts[i],
+            "prompts": [prompts[i]],
+            "scene_count": 1,
+            "_chain_segment": i + 1,
+            "_job_id": f"{job_tag}_s{i + 1}",
+        }
+        for k in ("_comfy_prompt_id", "_photo_meta"):
+            seg_params.pop(k, None)
+
+        result = await _generate_comfyui("i2v", seg_params, seg_cb)
+        url = (result.get("video_url") or "").strip()
+        if not url:
+            raise RuntimeError(f"Vídeo largo: el clip {i + 1} no devolvió vídeo")
+        clip_path = work_dir / f"clip_{i + 1:02d}.mp4"
+        if url.startswith(("http://", "https://")):
+            await _fetch_media_url_to_file(url, clip_path)
+        else:
+            clip_path.write_bytes(Path(url).read_bytes())
+        clips.append(str(clip_path))
+        if not first_meta:
+            first_meta = dict(result.get("meta") or {})
+        segment_meta.append({
+            "index": i + 1,
+            "start": "foto" if i < len(image_paths) else "ultimo_fotograma",
+            "prompt_id": (result.get("meta") or {}).get("prompt_id"),
+        })
+
+        if i + 1 < count and i + 1 >= len(image_paths):
+            last_frame = _extract_last_video_frame(str(clip_path))
+            temp_frames.append(Path(last_frame))
+
+    await progress_cb(stage="merging", message=f"Montando {count} clips en un solo vídeo…", progress=94)
+    out_path = work_dir / f"genesis_long_{job_tag}.mp4"
+    await asyncio.to_thread(_concat_many_videos_ffmpeg, clips, str(out_path))
+
+    for tmp in temp_frames:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    meta = {
+        **first_meta,
+        "chain_method": "i2v_last_frame_chain",
+        "chain_segments": count,
+        "chain_segment_files": clips,
+        "chain_segments_meta": segment_meta,
+    }
+    await progress_cb(stage="complete", message=f"Vídeo largo listo ({count} clips)", progress=100)
+    return {"video_url": str(out_path), "meta": meta}
+
+
+WAN14B_I2V_HIGH = "Wan2.2-I2V-A14B-HighNoise-Q4_K_M.gguf"
+WAN14B_I2V_LOW = "Wan2.2-I2V-A14B-LowNoise-Q4_K_M.gguf"
+
+
 async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
     base = config.comfyui_url
     if not base:
@@ -842,14 +1102,35 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
     if job_type == "extend":
         return await _generate_extend_via_i2v(params, progress_cb)
 
+    if job_type == "i2v" and not params.get("_chain_segment"):
+        _apply_clips_asked(params)
+    if job_type == "i2v" and not params.get("_chain_segment") and int(params.get("scene_count") or 1) > 1:
+        return await _generate_i2v_chain(params, progress_cb)
+
+    if job_type == "i2v" and (params.get("scene_intent") or "move") == "add":
+        params["video_engine"] = "wan14b"
+
     workflow: dict | None = None
-    if job_type == "flux_image":
+    photo_alt = _alt_photo_engine(job_type, params)
+    if job_type == "flux_image" or photo_alt:
         template_path = None
     else:
         wf_dir = Path(__file__).parent / "workflows"
         if job_type == "identity_face_reactor" and params.get("refine_face"):
             refine_tpl = wf_dir / "identity_face_reactor_refine.json"
             template_path = refine_tpl if refine_tpl.is_file() else wf_dir / f"{job_type}.json"
+        elif job_type == "character_evolution" and (
+            params.get("mask_path")
+            or (params.get("age_mirror_scope") or "").strip() == "subject_select"
+        ):
+            subj_tpl = wf_dir / "character_evolution_subject.json"
+            template_path = subj_tpl if subj_tpl.is_file() else wf_dir / f"{job_type}.json"
+        elif job_type == "i2v" and (params.get("video_engine") or "") == "wan14b":
+            template_path = wf_dir / "i2v_14b.json"
+            if "14b" not in (params.get("unet_high") or "").lower():
+                params["unet_high"] = WAN14B_I2V_HIGH
+            if "14b" not in (params.get("unet_low") or "").lower():
+                params["unet_low"] = WAN14B_I2V_LOW
         else:
             template_path = wf_dir / f"{job_type}.json"
         if not template_path.exists():
@@ -859,11 +1140,14 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
         if job_type == "identity_face_reactor":
             params.setdefault("_photo_meta", {})["workflow_template"] = template_path.name
             params["workflow"] = template_path.name
+        if job_type == "character_evolution":
+            params.setdefault("_photo_meta", {})["workflow_template"] = template_path.name
+            params["workflow"] = template_path.name
 
     async with httpx.AsyncClient(timeout=120.0) as cli:
         models = await _fetch_models(cli, base)
 
-        if job_type == "flux_image":
+        if job_type == "flux_image" or photo_alt:
             from continuity_metadata import (
                 continuity_reference_url_from_params,
                 mark_continuity_reference_applied,
@@ -894,10 +1178,80 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             params.setdefault("_photo_meta", {})["workflow_template"] = template_path.name
 
         # 1. Upload media to ComfyUI input/
-        if job_type in {"i2v", "sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution"} and params.get("image_path"):
+        if job_type in {"i2v", "motion", "sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution", "klein_edit"} and params.get("image_path") and not photo_alt:
+            if job_type == "i2v":
+                upright = _bake_upright_photo(params["image_path"])
+                if upright and upright != params["image_path"]:
+                    params["image_path"] = upright
+                    params.setdefault("_photo_meta", {})["upright_photo"] = True
             await progress_cb(stage="uploading", message="Subiendo imagen a ComfyUI...", progress=8)
-            uploaded = await _comfy_upload_image(cli, base, params["image_path"])
+            job_tag = (params.get("_job_id") or uuid.uuid4().hex[:8]).strip()
+            base_upload = None
+            if job_type == "identity_face_reactor":
+                src_name = Path(params["image_path"]).name
+                base_upload = f"genesis_{job_tag}_base_{src_name}"
+            uploaded = await _comfy_upload_image(
+                cli,
+                base,
+                params["image_path"],
+                upload_as=base_upload,
+            )
             _inject_source_image(workflow, uploaded)
+            if job_type == "klein_edit":
+                extra_ids = [
+                    p for p in (params.get("identity_extra_paths") or [])
+                    if p and Path(p).is_file()
+                ]
+                if extra_ids:
+                    import klein_edit as _kid
+
+                    await progress_cb(
+                        stage="uploading",
+                        message=(
+                            "Subiendo todas tus fotos de referencia…"
+                            if params.get("identity_sheet")
+                            else f"Subiendo {len(extra_ids)} foto(s) más de ti…"
+                        ),
+                        progress=9,
+                    )
+                    for extra in extra_ids:
+                        extra_up = await _comfy_upload_image(cli, base, extra)
+                        _kid.attach_identity(workflow, extra_up)
+                    params.setdefault("_photo_meta", {}).setdefault("klein_edit", {})[
+                        "identity_extra"
+                    ] = len(extra_ids)
+            if job_type == "klein_edit" and params.get("guide_path"):
+                import klein_edit
+
+                partner_photo = klein_edit.guide_is_partner(params)
+                await progress_cb(
+                    stage="uploading",
+                    message="Subiendo a la pareja…" if partner_photo else "Subiendo la pose a copiar…",
+                    progress=10,
+                )
+                guide_uploaded = await _comfy_upload_image(
+                    cli, base, params["guide_path"]
+                )
+                if partner_photo:
+                    klein_edit.attach_partner(workflow, guide_uploaded)
+                    sheet = str(params.get("partner_sheet_path") or "").strip()
+                    if sheet and Path(sheet).is_file():
+                        sheet_up = await _comfy_upload_image(cli, base, sheet)
+                        klein_edit.attach_partner(workflow, sheet_up)
+                else:
+                    klein_edit.attach_guide(workflow, guide_uploaded)
+            if job_type == "klein_edit" and params.get("anatomy_path"):
+                await progress_cb(
+                    stage="uploading",
+                    message="Subiendo referencia anatómica a ComfyUI...",
+                    progress=11,
+                )
+                anatomy_uploaded = await _comfy_upload_image(
+                    cli, base, params["anatomy_path"]
+                )
+                import klein_edit
+
+                klein_edit.attach_anatomy(workflow, anatomy_uploaded)
 
         if job_type in {"i2v", "t2v"} and workflow is not None:
             await _apply_continuity_video_reference(cli, base, workflow, params, job_type, progress_cb)
@@ -908,9 +1262,16 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             await progress_cb(stage="uploading", message="Subiendo video a ComfyUI...", progress=10)
             uploaded = await _comfy_upload_image(cli, base, params["video_path"])
             _inject_video(workflow, uploaded)
+        if job_type == "motion":
+            if not params.get("video_path"):
+                raise RuntimeError("Control de movimiento necesita un vídeo de movimiento.")
+            await progress_cb(stage="uploading", message="Subiendo vídeo de movimiento a ComfyUI...", progress=10)
+            uploaded = await _comfy_upload_image(cli, base, params["video_path"])
+            _inject_video(workflow, uploaded)
+            _apply_motion_control_type(workflow, params)
 
         # flux_image: subir referencias reales (sujeto, pose, estilo)
-        if job_type == "flux_image":
+        if job_type == "flux_image" or photo_alt:
             refs = params.get("_photo_refs", {})
             server_base = params.get("_server_base", "http://127.0.0.1:8000")
 
@@ -920,6 +1281,8 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                 except (TypeError, ValueError):
                     return 0
 
+            ref_local_paths: dict[str, str] = {}
+
             async def _upload_ref_at_index(ref_list, label, index=0):
                 """Descarga y sube la imagen de ref en `index`. Retorna el nombre en ComfyUI."""
                 if not ref_list:
@@ -928,6 +1291,7 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                 url = ref_list[idx]
                 local = await _download_ref_image(url, base_url=server_base)
                 if local and Path(local).exists():
+                    ref_local_paths[label] = str(local)
                     await progress_cb(
                         stage="uploading",
                         message=f"Subiendo referencia {label} ({idx + 1}/{len(ref_list)})…",
@@ -947,12 +1311,36 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             cref = continuity_reference_url_from_params(params)
             if subject_refs:
                 sub_idx = _ref_index(params, "subject_ref_index")
-                up = await _upload_ref_at_index(subject_refs, "sujeto", sub_idx)
-                if up:
-                    _inject_node_image(workflow, up, title_keyword="subject")
+                subject_for_pulid = None
+                if len(subject_refs) > 1:
+                    import identity_pack
+
+                    locals_id: list[str] = []
+                    for url in subject_refs[: identity_pack.MAX_IDENTITY_PHOTOS]:
+                        local = await _download_ref_image(url, base_url=server_base)
+                        if local and Path(local).is_file():
+                            locals_id.append(str(local))
+                    if locals_id:
+                        best = identity_pack.pulid_face_path(locals_id) or locals_id[0]
+                        ref_local_paths["sujeto"] = best
+                        params["face_path"] = best
+                        await progress_cb(
+                            stage="uploading",
+                            message=f"Cara: la foto más clara de {len(locals_id)}…",
+                            progress=8,
+                        )
+                        subject_for_pulid = await _comfy_upload_image(cli, base, best)
+                        params.setdefault("_photo_meta", {})["identity_face"] = {
+                            "count": len(locals_id),
+                            "comfy_name": subject_for_pulid,
+                        }
+                if not subject_for_pulid:
+                    subject_for_pulid = await _upload_ref_at_index(subject_refs, "sujeto", sub_idx)
+                if subject_for_pulid:
+                    _inject_node_image(workflow, subject_for_pulid, title_keyword="subject")
                     params.setdefault("_photo_meta", {})["subject_ref_used"] = {
                         "index": sub_idx,
-                        "comfy_name": up,
+                        "comfy_name": subject_for_pulid,
                         "total": len(subject_refs),
                     }
                     if cref and cref in subject_refs:
@@ -960,12 +1348,12 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                 elif cref and cref in subject_refs:
                     mark_continuity_reference_upload_failed(params)
 
-            # Pose / composición — per-frame override o lista global
+            # Pose / lugar / estilo — el lugar no se tira si ya hay pose
+            from photo_ref_slots import resolve_photo_ref_slots
+
             frame_pose = refs.get("frame_pose")
-            if frame_pose:
-                pose_refs = [frame_pose]
-            else:
-                pose_refs = refs.get("pose", []) or refs.get("location", [])
+            slots = resolve_photo_ref_slots(refs)
+            pose_refs = [frame_pose] if frame_pose else slots["pose"]
             if pose_refs:
                 pose_idx = 0 if frame_pose else _ref_index(params, "pose_ref_index")
                 up = await _upload_ref_at_index(pose_refs, "pose", pose_idx)
@@ -976,14 +1364,31 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                         "comfy_name": up,
                         "total": len(pose_refs),
                     }
+                    await _fit_scene_ref(workflow, params, ref_local_paths, progress_cb)
+                    await _apply_scene_controlnet(cli, base, workflow, params, models)
 
-            # Estilo
-            style_refs = refs.get("style", [])
+            style_refs = slots["style"]
             if style_refs:
                 style_idx = _ref_index(params, "style_ref_index")
-                up = await _upload_ref_at_index(style_refs, "estilo", style_idx)
+                up = await _upload_ref_at_index(style_refs, "estilo-lugar", style_idx)
                 if up:
                     _inject_node_image(workflow, up, title_keyword="style")
+                    params.setdefault("_photo_meta", {})["style_ref_used"] = {
+                        "index": style_idx,
+                        "comfy_name": up,
+                        "total": len(style_refs),
+                        "from_location": bool(refs.get("location")) and not bool(refs.get("style")),
+                    }
+                    if (params.get("guided_intent") or "") == "illustration_continue":
+                        extra_idx = 1 if len(style_refs) > 1 else style_idx
+                        up_extra = up
+                        if extra_idx != style_idx:
+                            up_extra = await _upload_ref_at_index(style_refs, "estilo-2", extra_idx) or up
+                            params["_story_two_plates"] = True
+                        _inject_node_image(workflow, up_extra, title_keyword="look b")
+            leftover = slots.get("leftover_style") or []
+            if leftover:
+                params.setdefault("_photo_meta", {})["style_ref_in_prompt_only"] = True
 
         # flux_image: subir imagen de entrada para upscale
         if job_type == "upscale" and params.get("image_path"):
@@ -992,7 +1397,7 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             _inject_source_image(workflow, uploaded)
 
         # 2a. Upload mask for sculptor / identity edit
-        if job_type in {"sculptor", "identity_edit", "identity_face_auto", "identity_body_edit", "identity_body_zone_replace"} and params.get("mask_path"):
+        if job_type in {"sculptor", "identity_edit", "identity_face_auto", "identity_body_edit", "identity_body_zone_replace", "character_evolution"} and params.get("mask_path"):
             await progress_cb(stage="uploading", message="Subiendo máscara a ComfyUI...", progress=12)
             mask_uploaded = await _comfy_upload_image(cli, base, params["mask_path"])
             _inject_mask(workflow, mask_uploaded)
@@ -1011,7 +1416,15 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                 message="Subiendo referencia de rostro…",
                 progress=10,
             )
-            ref_uploaded = await _comfy_upload_image(cli, base, local_ref)
+            job_tag = (params.get("_job_id") or uuid.uuid4().hex[:8]).strip()
+            ref_upload_as = (
+                f"genesis_{job_tag}_face_{Path(local_ref).name}"
+                if job_type == "identity_face_reactor"
+                else None
+            )
+            ref_uploaded = await _comfy_upload_image(
+                cli, base, local_ref, upload_as=ref_upload_as
+            )
             _inject_node_image(workflow, ref_uploaded, title_keyword="face")
             meta_af = params.setdefault("_photo_meta", {})
             meta_af["face_ref_used"] = {"comfy_name": ref_uploaded, "source_url": face_url}
@@ -1066,9 +1479,9 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
         if job_type == "character_evolution":
             server_base = params.get("_server_base", "http://127.0.0.1:8000")
             ref_url = (params.get("reference_image_url") or "").strip()
-            if params.get("preserve_identity") and not ref_url:
+            if params.get("preserve_identity") and not ref_url and not params.get("age_mirror_ip_bypass"):
                 ref_url = (params.get("image_url") or "").strip()
-            if params.get("preserve_identity") and ref_url:
+            if params.get("preserve_identity") and ref_url and not params.get("age_mirror_ip_bypass"):
                 local_ref = await _download_ref_image(ref_url, base_url=server_base)
                 if not local_ref or not Path(local_ref).exists():
                     raise RuntimeError("No se pudo cargar la referencia de identidad.")
@@ -1105,21 +1518,60 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
 
         # 2b. Inject prompt(s) + LoRA(s) + model + resolution + seeds
         params.setdefault("job_type", job_type)  # expose to _inject_resolution etc.
+        if job_type in {"i2v", "t2v", "extend"}:
+            from video_adult_motion import apply_video_adult_motion
+
+            moved, neg_extra, explicit = apply_video_adult_motion(params.get("prompt") or "")
+            params["prompt"] = moved
+            if explicit:
+                params["_explicit_video_action"] = True
+                params["_explicit_video_negative"] = neg_extra
+                params.setdefault("_photo_meta", {})["explicit_video_action"] = (
+                    "Mamada o corrida: el atajo rápido ignora el texto. Este clip lo sigue y tarda más."
+                )
+        if job_type == "i2v":
+            params["prompt"] = _anchor_i2v_prompt(params.get("prompt") or "", params.get("scene_intent") or "move")
+        if job_type in {"i2v", "t2v", "extend"}:
+            params["prompt"] = _add_video_lora_triggers(params.get("prompt") or "", params)
         prompts = params.get("prompts") or [params.get("prompt", "")]
         prompts = [p for p in prompts if p and p.strip()]
         if prompts:
             _inject_prompts(workflow, prompts)
         if params.get("negative_prompt"):
             _inject_negative_prompt(workflow, params["negative_prompt"])
+        if job_type in {"i2v", "t2v", "extend"}:
+            _append_i2v_negative(
+                workflow,
+                params.get("scene_intent") or "move",
+                params.get("_explicit_video_negative") or "",
+            )
         _inject_resolution(workflow, params)
         _inject_model(workflow, params, models)
+        if not params.get("_comfy_lora_names"):
+            if job_type in {"i2v", "t2v", "extend", "motion"} and models.get("wan_loras"):
+                params["_comfy_lora_names"] = models["wan_loras"]
+            else:
+                params["_comfy_lora_names"] = models.get("loras") or []
+        _ensure_wan5b_speed_lora(params)
         _inject_loras(workflow, params)
-        _adapt_unet_loaders(workflow, models, params)
+        if job_type == "flux_image" or photo_alt:
+            _ensure_sdxl_lora_node(workflow, params)
+        _apply_distilled_video_sampler(workflow, params)
+        _apply_scene_add_sampler(workflow, params)
+        _apply_14b_prompt_sampler(workflow, params)
+        _apply_zimage_unet(workflow, params)
+        _attach_zimage_lora(workflow, params)
+        if job_type == "klein_edit" and not photo_alt:
+            import klein_edit
+
+            klein_edit.apply(workflow, params, models)
+        else:
+            _adapt_unet_loaders(workflow, models, params)
         # Para flux_image: inyectar checkpoint, steps, CFG dinámicamente
-        if job_type in {"flux_image", "identity_edit", "identity_body_edit", "identity_body_zone_replace", "character_evolution"}:
+        if job_type in {"flux_image", "identity_edit", "identity_body_edit", "identity_body_zone_replace", "character_evolution"} or photo_alt:
             _inject_ipadapter_strengths(workflow, params)
             _inject_checkpoint(workflow, params, models)
-            if job_type == "flux_image":
+            if job_type in {"flux_image", "character_evolution"} or photo_alt:
                 _inject_steps_cfg(workflow, params)
         if job_type == "identity_face_auto":
             _inject_faceid_strengths(workflow, params)
@@ -1127,7 +1579,16 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
         if job_type == "identity_face_reactor":
             _inject_reactor_params(workflow, params)
         if params.get("denoise_strength") is not None:
-            _inject_denoise(workflow, float(params["denoise_strength"]))
+            if job_type == "flux_image":
+                _inject_denoise(workflow, float(params["denoise_strength"]))
+            else:
+                _inject_denoise(
+                    workflow, float(params["denoise_strength"]), title_keyword="Evolution"
+                )
+        if job_type == "flux_image" and params.get("face_detailer", True):
+            await _apply_face_detailer(cli, base, workflow, params)
+        if params.get("age_mirror"):
+            _apply_age_mirror_workflow(workflow, params)
         _inject_continuity_seed(workflow, params)
         _randomize_seeds(workflow, respect_fixed=True)
 
@@ -1143,21 +1604,41 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
         prompt_id = resp.json().get("prompt_id")
         if not prompt_id:
             raise RuntimeError(f"ComfyUI no devolvió prompt_id: {resp.text[:300]}")
+        params["_comfy_prompt_id"] = prompt_id
 
         # 4. Poll history
         # I2V VAE decode can be slow on consumer GPUs (49 frames ≈ 20-30 min)
-        max_attempts = 1350 if job_type in ("i2v", "t2v", "extend") else 360  # 45 min video / 12 min otros
+        # Wan 14B en 8 GB: un clip de 5 s ha tardado ~57 min. Cortar a los 45 lo marca como error con el vídeo ya hecho.
+        # character_evolution: doble KSampler (38+24 pasos) puede superar 30 min en GPU 8 GB
+        max_attempts, limit_label, expected_sec = _comfy_poll_budget(job_type, params)
         last_pct = 15
+        was_in_queue = False
+        left_queue_at: int | None = None
+        poll_errors = 0
+        cancel_job_id = str(params.get("_job_id") or "")
         for attempt in range(max_attempts):
+            if cancel_job_id:
+                import comfyui_worker as _cw
+
+                if _cw.is_cancelled(cancel_job_id):
+                    raise RuntimeError("Cancelado por ti")
             await asyncio.sleep(2)
-            hist = await cli.get(f"{base}/history/{prompt_id}")
+            try:
+                hist = await cli.get(f"{base}/history/{prompt_id}")
+            except httpx.HTTPError as e:
+                poll_errors += 1
+                if poll_errors >= 8:
+                    raise RuntimeError(
+                        f"ComfyUI dejó de responder durante la generación ({cum.format_exception_message(e)})"
+                    ) from e
+                continue
+            poll_errors = 0
             if hist.status_code == 200 and hist.json().get(prompt_id):
                 data = hist.json()[prompt_id]
                 outputs = data.get("outputs", {})
                 media_url = _extract_comfy_output_url(base, outputs, job_type)
                 if media_url:
-                    await progress_cb(stage="complete", message="ComfyUI completó", progress=100)
-                    is_image_job = job_type in {"flux_image", "upscale", "sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution"}
+                    is_image_job = job_type in {"flux_image", "upscale", "sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution", "klein_edit"}
                     result_key = "image_url" if is_image_job else "video_url"
                     meta_out: dict = {
                         "engine": "local_comfyui",
@@ -1166,6 +1647,51 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                         "outputs_nodes": list(outputs.keys()),
                         "job_type": job_type,
                     }
+                    if job_type == "klein_edit" and params.get("image_path"):
+                        import klein_edit as _klein_lock_mod
+
+                        lock_user = bool(params.get("_lock_face_after")) or _klein_lock_mod.should_lock_face(params)
+                        people: list[tuple[str, str]] = []
+                        if lock_user:
+                            user_face = (params.get("face_path") or params.get("image_path") or "").strip()
+                            if user_face:
+                                people.append((user_face, "Midiendo y pegando tu cara…"))
+                        if params.get("_lock_second_face") and params.get("guide_path"):
+                            people.append((str(params.get("guide_path")), "Midiendo y pegando la cara de la otra…"))
+                        people = [(path, msg) for path, msg in people if path and Path(path).is_file()]
+                        if cancel_job_id:
+                            import comfyui_worker as _cw
+
+                            if _cw.is_cancelled(cancel_job_id):
+                                raise RuntimeError("Cancelado por ti")
+                        if people:
+                            indexes = await _measure_scene_faces(
+                                cli, base, media_url, [path for path, _msg in people]
+                            )
+                            meta_out["face_indexes"] = indexes
+                            for (face, msg), idx in zip(people, indexes):
+                                locked = await _klein_lock_face(
+                                    cli,
+                                    base,
+                                    media_url,
+                                    params,
+                                    progress_cb,
+                                    face_path=face,
+                                    input_faces_index=str(idx),
+                                    message=msg,
+                                )
+                                if locked:
+                                    media_url = locked
+                                    key = "face_lock" if face != str(params.get("guide_path") or "") else "face_lock_second"
+                                    meta_out[key] = "reactor_swap"
+                            if "face_lock" not in meta_out and "face_lock_second" not in meta_out:
+                                meta_out["face_lock"] = "reactor_failed"
+                        else:
+                            meta_out["face_lock"] = "skipped_no_guide"
+                    await progress_cb(stage="complete", message="ComfyUI completó", progress=100)
+                    skipped_loras = (params.get("_photo_meta") or {}).get("video_loras_skipped")
+                    if skipped_loras:
+                        meta_out["video_loras_skipped"] = skipped_loras
                     from continuity_metadata import continuity_seed_from_params as _cseed_fp
 
                     cseed = _cseed_fp(params)
@@ -1178,25 +1704,73 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                     }
                 if data.get("status", {}).get("status_str") == "error":
                     msgs = data.get("status", {}).get("messages", [])
-                    raise RuntimeError(f"ComfyUI error: {msgs}")
+                    detail = cum.format_comfy_status_messages(msgs)
+                    raise RuntimeError(f"ComfyUI error: {detail}")
 
+            in_queue = False
             try:
                 q = await cli.get(f"{base}/queue")
                 if q.status_code == 200:
                     qd = q.json()
-                    running = len(qd.get("queue_running", []))
-                    pending = len(qd.get("queue_pending", []))
-                    last_pct = min(90, last_pct + 1)
+                    running = qd.get("queue_running", [])
+                    pending = qd.get("queue_pending", [])
+                    all_ids = [row[1] for row in running if len(row) > 1]
+                    all_ids += [row[1] for row in pending if len(row) > 1]
+                    in_queue = prompt_id in all_ids
+                    run_n = len(running)
+                    pend_n = len(pending)
+                    if in_queue:
+                        was_in_queue = True
+                        left_queue_at = None
+                    elif was_in_queue and left_queue_at is None:
+                        left_queue_at = attempt
+                    elapsed = (attempt + 1) * 2
+                    time_pct = min(95, 15 + int(elapsed / max(expected_sec, 1) * 78))
+                    last_pct = max(last_pct, time_pct)
+                    msg = f"Generando · cola: {run_n} en curso, {pend_n} pendientes"
+                    if job_type == "klein_edit":
+                        msg = "Klein generando el acto · 2–4 min"
+                    if elapsed >= 120:
+                        msg += f" · {elapsed // 60} min"
+                    if (params.get("video_engine") or "") == "wan14b" and elapsed >= 60:
+                        msg += " · en 8 GB un clip de Calidad puede tardar una hora"
                     await progress_cb(
                         stage="processing",
-                        message=f"Generando · cola: {running} en curso, {pending} pendientes",
+                        message=msg,
                         progress=last_pct,
                     )
-            except Exception:
+            except httpx.HTTPError:
                 pass
 
-    limit = "45 min" if job_type == "i2v" else "12 min"
-    raise RuntimeError(f"Timeout esperando ComfyUI ({limit} sin salida)")
+            if left_queue_at is not None and (attempt - left_queue_at) >= 45:
+                raise RuntimeError(
+                    "ComfyUI terminó el workflow pero no devolvió imagen "
+                    f"(prompt {prompt_id[:8]}…). Revisa la consola de ComfyUI."
+                )
+
+    still_running = was_in_queue and left_queue_at is None
+    detail = f"Timeout esperando ComfyUI ({limit_label} sin salida)"
+    if still_running and (params.get("video_engine") or "") == "wan14b":
+        detail += (
+            ". La gráfica seguía con el clip. En 8 GB Calidad tarda alrededor de una hora"
+            f" y esta espera era de {limit_label}."
+        )
+    raise RuntimeError(detail)
+
+
+def _comfy_poll_budget(job_type: str, params: dict) -> tuple[int, str, int]:
+    """Intentos de sondeo (cada 2 s), etiqueta humana y segundos previstos para la barra."""
+    if job_type in ("i2v", "t2v", "extend", "motion"):
+        if (params.get("video_engine") or "") == "wan14b":
+            return 2700, "90 min", 3600
+        return 1350, "45 min", 2700
+    if job_type == "character_evolution":
+        expected_sec = int(params.get("age_mirror_expected_sec") or 2400)
+        max_attempts = max(450, int(expected_sec / 2) + 180)
+        return max_attempts, f"{max(12, max_attempts * 2 // 60)} min", expected_sec
+    if job_type == "klein_edit":
+        return 360, "12 min", 240
+    return 360, "12 min", 720
 
 
 async def _fetch_models(cli: httpx.AsyncClient, base: str) -> dict:
@@ -1206,7 +1780,12 @@ async def _fetch_models(cli: httpx.AsyncClient, base: str) -> dict:
         "diffusion_models": ("UNETLoader", "unet_name"),
         "gguf_unets":       ("UnetLoaderGGUF", "unet_name"),
         "loras":            ("LoraLoader", "lora_name"),
+        "wan_loras":        ("WanVideoLoraSelectMulti", "lora_0"),
+        "wan_models":       ("WanVideoModelLoader", "model"),
         "checkpoints":      ("CheckpointLoaderSimple", "ckpt_name"),
+        "controlnets":      ("ControlNetLoader", "control_net_name"),
+        "text_encoders":    ("CLIPLoader", "clip_name"),
+        "gguf_clips":       ("CLIPLoaderGGUF", "clip_name"),
     }
     for key, (node_cls, input_key) in queries.items():
         try:
@@ -1303,7 +1882,13 @@ def _pick_diffusion_model(diffusion_models: list[str], role: str, params: dict) 
     return best if score(best) > 0 else (ranked[0] if ranked else None)
 
 
-async def _comfy_upload_image(cli: httpx.AsyncClient, base: str, local_path: str) -> str:
+async def _comfy_upload_image(
+    cli: httpx.AsyncClient,
+    base: str,
+    local_path: str,
+    *,
+    upload_as: str | None = None,
+) -> str:
     """Sube imagen o vídeo al directorio input/ de ComfyUI."""
     src = Path(local_path)
     if not src.is_file():
@@ -1313,7 +1898,7 @@ async def _comfy_upload_image(cli: httpx.AsyncClient, base: str, local_path: str
             f"Archivo demasiado pequeño ({src.stat().st_size} bytes): {src.name}. "
             "Sube un vídeo/imagen válido."
         )
-    fname = src.name
+    fname = (upload_as or src.name).strip() or src.name
     suffix = src.suffix.lower()
     is_video = suffix in {".mp4", ".webm", ".mov", ".avi", ".mkv", ".m4v", ".gif"}
 
@@ -1343,7 +1928,7 @@ def _extract_video_url(base: str, outputs: dict) -> str:
 
 def _extract_comfy_output_url(base: str, outputs: dict, job_type: str) -> str:
     """Extrae URL view de ComfyUI (vídeo o imagen según job)."""
-    prefer_image = job_type in {"sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution", "flux_image", "upscale"}
+    prefer_image = job_type in {"sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution", "flux_image", "upscale", "klein_edit"}
     image_ext = (".png", ".jpg", ".jpeg", ".webp")
     video_ext = (".mp4", ".webm", ".mov", ".gif", ".avi", ".m4v")
     found_image = ""
@@ -1454,7 +2039,12 @@ def _inject_source_image(workflow: dict, filename: str) -> None:
         if not isinstance(node, dict) or node.get("class_type") != "LoadImage":
             continue
         title = (node.get("_meta", {}).get("title", "") or "").lower()
-        if "mask" not in title and "reference" not in title and "ref" not in title:
+        if (
+            "mask" not in title
+            and "reference" not in title
+            and "ref" not in title
+            and "identity" not in title
+        ):
             node["inputs"]["image"] = filename
 
 
@@ -1537,6 +2127,33 @@ def _inject_mask(workflow: dict, filename: str) -> None:
             return
 
 
+def _append_i2v_negative(workflow: dict, scene_intent: str = "move", extra: str = "") -> None:
+    """El negativo del workflow no frena los brazos de más que inventa el I2V."""
+    limb = _I2V_NEGATIVE_ADD if (scene_intent or "move") == "add" else _I2V_NEGATIVE_EXTRA
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        ct = node.get("class_type", "")
+        title = ((node.get("_meta") or {}).get("title") or "").lower()
+        inp = node.get("inputs") or {}
+        if ct == "WanVideoTextEncode" and "negative_prompt" in inp:
+            key = "negative_prompt"
+        elif ct == "CLIPTextEncode" and "negative" in title:
+            key = "text"
+        else:
+            continue
+        cur = str(inp.get(key) or "")
+        low = cur.lower()
+        pieces: list[str] = []
+        if "extra limbs" not in low:
+            pieces.append(limb)
+        if extra and extra.lower() not in low:
+            pieces.append(extra)
+        if not pieces:
+            continue
+        inp[key] = (cur.rstrip(", ") + ", " + ", ".join(pieces)).strip(", ")
+
+
 def _inject_negative_prompt(workflow: dict, neg: str) -> None:
     if not neg:
         return
@@ -1552,15 +2169,98 @@ def _inject_negative_prompt(workflow: dict, neg: str) -> None:
                 node["inputs"]["text"] = neg
 
 
-def _inject_denoise(workflow: dict, strength: float) -> None:
+def _inject_denoise(workflow: dict, strength: float, *, title_keyword: str = "") -> None:
+    key = (title_keyword or "").strip().lower()
     for node in workflow.values():
         if not isinstance(node, dict):
             continue
         inp = node.get("inputs", {})
+        if "denoise" not in inp and "denoise_strength" not in inp:
+            continue
+        if key:
+            title = ((node.get("_meta") or {}).get("title") or "").lower()
+            if key not in title:
+                continue
         if "denoise_strength" in inp:
             inp["denoise_strength"] = strength
         if "denoise" in inp:
             inp["denoise"] = strength
+
+
+def _apply_age_mirror_workflow(workflow: dict, params: dict) -> None:
+    """Espejo de edad: sin IP global, pase principal + armonía anatómica."""
+    lora_model_ref = None
+    for node_id, node in workflow.items():
+        if not isinstance(node, dict):
+            continue
+        title = ((node.get("_meta") or {}).get("title") or "").lower()
+        if node.get("class_type") == "LoraLoader" and "age" in title and "slider" in title:
+            lora_model_ref = [str(node_id), 0]
+
+    if params.get("age_mirror_ip_bypass") and lora_model_ref:
+        for node in workflow.values():
+            if not isinstance(node, dict) or node.get("class_type") != "KSampler":
+                continue
+            title = ((node.get("_meta") or {}).get("title") or "").lower()
+            if "evolution" in title:
+                node.setdefault("inputs", {})["model"] = lora_model_ref
+
+    refine_denoise = params.get("refine_denoise")
+    refine_steps = params.get("refine_steps")
+    refine_cfg = params.get("refine_cfg")
+    skip_refine = bool(params.get("age_mirror_skip_refine")) or int(refine_steps or 0) <= 0
+    save_decode_node = "12" if skip_refine else "17"
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        title = ((node.get("_meta") or {}).get("title") or "").lower()
+        if node.get("class_type") == "KSampler" and "refine" in title and "harmony" in title:
+            if skip_refine:
+                continue
+            inp = node.setdefault("inputs", {})
+            if refine_denoise is not None:
+                inp["denoise"] = float(refine_denoise)
+            if refine_steps is not None:
+                inp["steps"] = int(refine_steps)
+            if refine_cfg is not None:
+                inp["cfg"] = float(refine_cfg)
+            if lora_model_ref:
+                inp["model"] = lora_model_ref
+
+    for node in workflow.values():
+        if not isinstance(node, dict) or node.get("class_type") != "SaveImage":
+            continue
+        title = ((node.get("_meta") or {}).get("title") or "").lower()
+        if "result" in title or "save" in title:
+            node.setdefault("inputs", {})["images"] = [save_decode_node, 0]
+
+    meta = params.setdefault("_photo_meta", {})
+    meta["age_mirror_ip_bypass"] = bool(params.get("age_mirror_ip_bypass"))
+    meta["age_mirror_refine_denoise"] = refine_denoise if not skip_refine else None
+    meta["age_mirror_skip_refine"] = skip_refine
+    stack = meta.get("engine_stack") or ""
+    if skip_refine:
+        meta["engine_stack"] = (stack + " · 1 pase (rápido)").strip(" ·")
+    elif refine_denoise:
+        meta["engine_stack"] = (stack + " · pase armonía anatómica").strip(" ·")
+
+
+MOTION_CONTROL_TYPES = ("pose", "canny")
+
+
+def _apply_motion_control_type(workflow: dict, params: dict) -> None:
+    """Pose (DWPose) sigue a una persona; Canny copia los contornos de cualquier cosa."""
+    kind = (params.get("control_type") or "pose").strip().lower()
+    if kind not in MOTION_CONTROL_TYPES:
+        kind = "pose"
+    params.setdefault("_photo_meta", {})["motion_control"] = kind
+    if kind == "pose":
+        return
+    for node in workflow.values():
+        if isinstance(node, dict) and (node.get("_meta") or {}).get("title") == "Motion Control":
+            source = node["inputs"]["image"]
+            node["class_type"] = "Canny"
+            node["inputs"] = {"image": source, "low_threshold": 0.3, "high_threshold": 0.7}
 
 
 def _inject_video(workflow: dict, filename: str) -> None:
@@ -1640,6 +2340,159 @@ def _wan_video_resize_wh(generation_width: int, generation_height: int) -> tuple
     return int(lat_w * 8), int(lat_h * 8)
 
 
+async def _fit_scene_ref(workflow: dict, params: dict, ref_local_paths: dict, progress_cb) -> None:
+    """Lienzo con la forma de la escena y ReActor apuntando a la cara correcta."""
+    import scene_ref_fit
+
+    scene_path = ref_local_paths.get("pose")
+    if not scene_path:
+        return
+    meta = params.setdefault("_photo_meta", {})
+    fit = scene_ref_fit.fit_canvas_to_scene(params, scene_path)
+    if fit:
+        meta["scene_canvas_fit"] = fit
+        logger.info("flux_image escena %s → lienzo %s", fit["scene_size"], fit["canvas"])
+
+    subject_path = ref_local_paths.get("sujeto")
+    if not subject_path or not scene_ref_fit.workflow_has_reactor(workflow):
+        return
+    await progress_cb(stage="uploading", message="Buscando la cara a cambiar en la escena…", progress=10)
+    target = await asyncio.to_thread(scene_ref_fit.pick_scene_target_face, subject_path, scene_path)
+    if not target or target.get("index") is None:
+        meta["scene_face_target"] = {"error": (target or {}).get("error", "helper_unavailable")}
+        return
+    scene_ref_fit.apply_reactor_target(workflow, int(target["index"]))
+    meta["scene_face_target"] = {
+        "index": int(target["index"]),
+        "reason": target.get("reason"),
+        "scene_faces": target.get("scene_faces"),
+    }
+    logger.info(
+        "flux_image ReActor cara destino %s/%s (%s)",
+        target["index"], target.get("scene_faces"), target.get("reason"),
+    )
+
+
+async def _apply_scene_controlnet(cli, base: str, workflow: dict, params: dict, models: dict) -> None:
+    """Pose de la escena fijada con ControlNet; así se puede subir el denoise sin perderla."""
+    import scene_controlnet
+
+    meta = params.setdefault("_photo_meta", {})
+    cn_name = scene_controlnet.pick_union_controlnet(models.get("controlnets") or [])
+    if not cn_name:
+        meta["scene_pose_controlnet"] = {"applied": False, "reason": "no_controlnet_model"}
+        return
+    try:
+        r = await cli.get(f"{base}/object_info/{scene_controlnet.POSE_PREPROCESSOR}")
+        info = r.json() if r.status_code == 200 else {}
+    except Exception:
+        info = {}
+    if not info.get(scene_controlnet.POSE_PREPROCESSOR):
+        meta["scene_pose_controlnet"] = {"applied": False, "reason": "no_pose_node"}
+        return
+    if not scene_controlnet.inject_pose_controlnet(
+        workflow, cn_name, scene_controlnet.preprocessor_defaults(info)
+    ):
+        meta["scene_pose_controlnet"] = {"applied": False, "reason": "workflow_without_scene_sampler"}
+        return
+    current = float(params.get("denoise_strength") or 0.0)
+    params["denoise_strength"] = max(current, scene_controlnet.SCENE_DENOISE_WITH_POSE)
+    meta["scene_pose_controlnet"] = {
+        "applied": True,
+        "controlnet": cn_name,
+        "denoise": params["denoise_strength"],
+    }
+    logger.info("flux_image pose ControlNet %s · denoise %.2f", cn_name, params["denoise_strength"])
+
+
+async def _apply_face_detailer(cli, base: str, workflow: dict, params: dict) -> None:
+    """Repasa las caras pequeñas (planos de cuerpo entero) con Impact FaceDetailer."""
+    import face_detailer
+
+    meta = params.setdefault("_photo_meta", {})
+    try:
+        fd = await cli.get(f"{base}/object_info/{face_detailer.FACE_DETAILER}")
+        prov = await cli.get(f"{base}/object_info/{face_detailer.DETECTOR_PROVIDER}")
+        fd_info = fd.json() if fd.status_code == 200 else {}
+        prov_info = prov.json() if prov.status_code == 200 else {}
+    except Exception:
+        fd_info, prov_info = {}, {}
+    if not fd_info.get(face_detailer.FACE_DETAILER):
+        meta["face_detailer"] = {"applied": False, "reason": "no_node"}
+        return
+    detector = face_detailer.pick_detector(prov_info)
+    if not detector:
+        meta["face_detailer"] = {"applied": False, "reason": "no_face_detector"}
+        return
+    summary = face_detailer.inject_face_detailer(workflow, fd_info, detector)
+    meta["face_detailer"] = {"applied": bool(summary), **(summary or {"reason": "workflow_not_supported"})}
+
+
+def _upright_image(path: str):
+    """Píxeles como se ven en pantalla. El móvil guarda el JPEG tumbado y la rotación en EXIF."""
+    from PIL import Image, ImageOps
+
+    im = Image.open(path)
+    try:
+        orient = int((im.getexif() or {}).get(274) or 1)
+    except (TypeError, ValueError):
+        orient = 1
+    upright = ImageOps.exif_transpose(im)
+    if upright is None or upright is im:
+        return im, orient
+    im.close()
+    return upright, orient
+
+
+def _bake_upright_photo(path: str) -> str:
+    """Copia en pie, sin etiqueta de rotación, para que ComfyUI y el encuadre vean lo mismo."""
+    if not path or not Path(path).is_file():
+        return path
+    src = Path(path)
+    dest = src.with_name(src.stem + "_upright.jpg")
+    try:
+        if dest.is_file() and dest.stat().st_mtime >= src.stat().st_mtime:
+            return str(dest)
+        upright, orient = _upright_image(path)
+        try:
+            if orient == 1:
+                return path
+            upright.convert("RGB").save(dest, format="JPEG", quality=95)
+        finally:
+            upright.close()
+        return str(dest)
+    except Exception:
+        logger.debug("No se pudo enderezar %s", path)
+        return path
+
+
+def _nearest_photo_aspect(path: str) -> str | None:
+    """La foto manda el encuadre, en la orientación en la que se ve."""
+    if not path or not Path(path).is_file():
+        return None
+    try:
+        upright, _orient = _upright_image(path)
+        try:
+            w, h = upright.size
+        finally:
+            upright.close()
+    except Exception:
+        return None
+    if w < 8 or h < 8:
+        return None
+    ratio = w / h
+    options = (
+        ("1:1", 1 / 1),
+        ("4:3", 4 / 3),
+        ("3:2", 3 / 2),
+        ("16:9", 16 / 9),
+        ("3:4", 3 / 4),
+        ("2:3", 2 / 3),
+        ("9:16", 9 / 16),
+    )
+    return min(options, key=lambda item: abs(item[1] - ratio))[0]
+
+
 def _inject_resolution(workflow: dict, params: dict) -> None:
     """Map UI resolution (384/512/720/1024) to width/height honouring aspect ratio.
 
@@ -1654,7 +2507,24 @@ def _inject_resolution(workflow: dict, params: dict) -> None:
     else:
         w = h = 0
     ar = params.get("aspect_ratio", "16:9")
+    if (ar or "auto") == "auto" and params.get("job_type") == "i2v":
+        photo = _nearest_photo_aspect(params.get("image_path") or "")
+        if photo:
+            ar = photo
+            params.setdefault("_photo_meta", {})["video_aspect"] = photo
     short_side = int(params.get("resolution", 480))
+    if (
+        params.get("job_type") == "i2v"
+        and (params.get("scene_intent") or "move") == "add"
+        and int(params.get("seconds_per_scene") or 3) < 5
+    ):
+        params["seconds_per_scene"] = 5
+        params.setdefault("_photo_meta", {})["seconds_raised"] = 5
+        seconds = 5
+    # 384p en un cuerpo se deshace. El 5B trabaja bien desde 512.
+    if params.get("job_type") == "i2v" and short_side < 512:
+        short_side = 512
+        params.setdefault("_photo_meta", {})["resolution_raised"] = 512
     # Wan's 5B native is 480p; we clamp the short side accordingly
     if short_side > 720:
         short_side = 720
@@ -1667,6 +2537,9 @@ def _inject_resolution(workflow: dict, params: dict) -> None:
         "16:9":  (16, 9),
         "9:16":  (9, 16),
         "4:3":   (4, 3),
+        "3:2":   (3, 2),
+        "3:4":   (3, 4),
+        "2:3":   (2, 3),
         "auto":  (16, 9),
     }
     if not w or not h:
@@ -1699,14 +2572,44 @@ def _inject_resolution(workflow: dict, params: dict) -> None:
         px_w = int(params.get("width") or 0)
         px_h = int(params.get("height") or 0)
         if px_w >= 256 and px_h >= 256:
+            zimage = (params.get("image_engine") or "") == "z_image_turbo"
+            unet = str(params.get("zimage_unet") or "")
+            try:
+                import gpu_select
+
+                px_w, px_h = gpu_select.fit_image_canvas(
+                    px_w,
+                    px_h,
+                    zimage=zimage,
+                    zimage_bf16="bf16" in unet.lower(),
+                )
+            except Exception:
+                if zimage:
+                    longest = max(px_w, px_h)
+                    if longest > 1024:
+                        scale = 1024 / float(longest)
+                        px_w = int(px_w * scale)
+                        px_h = int(px_h * scale)
+                px_w = max(256, (px_w // 8) * 8)
+                px_h = max(256, (px_h // 8) * 8)
+            params["width"], params["height"] = px_w, px_h
             for node in workflow.values():
-                if isinstance(node, dict) and node.get("class_type") == "EmptyLatentImage":
+                if not isinstance(node, dict):
+                    continue
+                ct = node.get("class_type")
+                if ct in {"EmptyLatentImage", "EmptySD3LatentImage", "ImageScale"}:
                     inp = node.setdefault("inputs", {})
                     if not isinstance(inp.get("width"), list):
                         inp["width"] = (px_w // 8) * 8
                     if not isinstance(inp.get("height"), list):
                         inp["height"] = (px_h // 8) * 8
-                    logger.info("flux_image EmptyLatentImage canvas → %dx%d", inp["width"], inp["height"])
+                    if ct in {"EmptyLatentImage", "EmptySD3LatentImage"}:
+                        logger.info(
+                            "flux_image %s canvas → %dx%d",
+                            ct,
+                            inp["width"],
+                            inp["height"],
+                        )
 
     for node in workflow.values():
         if not isinstance(node, dict):
@@ -1721,12 +2624,17 @@ def _inject_resolution(workflow: dict, params: dict) -> None:
                 inp["width"] = w
             if "height" in inp and not isinstance(inp["height"], list):
                 inp["height"] = h
-            if "num_frames" in inp and not is_sculptor:
+            if "num_frames" in inp and not is_sculptor and not isinstance(inp["num_frames"], list):
                 inp["num_frames"] = num_frames
             if "generation_width" in inp and not isinstance(inp["generation_width"], list):
                 inp["generation_width"] = w
             if "generation_height" in inp and not isinstance(inp["generation_height"], list):
                 inp["generation_height"] = h
+
+    if params.get("job_type") == "motion":
+        for node in workflow.values():
+            if isinstance(node, dict) and node.get("class_type") == "VHS_LoadVideo":
+                node.setdefault("inputs", {})["frame_load_cap"] = num_frames
 
     # Extend: VHS_LoadVideo debe usar las mismas dimensiones que WanVideoVACEEncode
     if params.get("job_type") == "extend":
@@ -1756,7 +2664,8 @@ def _inject_model(workflow: dict, params: dict, models: dict) -> None:
     user's diffusion_models list, picks `wan2.2_ti2v_5B_fp16` if present.
     """
     override = params.get("unet") or params.get("unet_high")
-    diffusion_models = models.get("diffusion_models", []) or []
+    override_low = params.get("unet_low")
+    diffusion_models = models.get("wan_models") or models.get("diffusion_models", []) or []
 
     for node in workflow.values():
         if not isinstance(node, dict):
@@ -1765,7 +2674,17 @@ def _inject_model(workflow: dict, params: dict, models: dict) -> None:
             continue
         inp = node.setdefault("inputs", {})
         current = inp.get("model", "")
-        target = override or current
+        title = ((node.get("_meta") or {}).get("title") or "").lower()
+        is_low = " low" in f" {title}"
+        target = (override_low if is_low else override) or current
+        if "14b" in title:
+            if diffusion_models and target not in diffusion_models:
+                raise RuntimeError(
+                    f"Falta el modelo de vídeo Calidad: {target}. "
+                    "Descárgalo en ComfyUI/models/diffusion_models o usa el motor Rápido (Wan 5B)."
+                )
+            inp["model"] = target
+            continue
         # If target isn't on disk, fall back to ti2v_5B or first available
         if target not in diffusion_models and diffusion_models:
             preferred = next((m for m in diffusion_models if "ti2v_5b" in m.lower() or "ti2v" in m.lower()), None)
@@ -1784,6 +2703,14 @@ def _resolve_lora_comfy_name(lora_name: str) -> str:
     """
     if not lora_name or lora_name.lower() == "none":
         return lora_name
+    try:
+        from nude_catalog import ensure_lora_visible
+
+        linked = ensure_lora_visible(lora_name)
+        if linked and linked != lora_name:
+            return linked
+    except Exception:
+        logger.debug("ensure_lora_visible falló para %s", lora_name, exc_info=True)
     # Already contains a path component — use as-is
     if "/" in lora_name or "\\" in lora_name:
         return lora_name
@@ -1807,6 +2734,377 @@ def _resolve_lora_comfy_name(lora_name: str) -> str:
     return lora_name
 
 
+def _match_installed_lora(name: str, installed: list | None) -> str:
+    """Devuelve el texto exacto que ComfyUI tiene en el desplegable.
+
+    Wan lista las LoRA con carpeta, p. ej. genesis_nude\\archivo.safetensors.
+    El menú manda solo el archivo y ComfyUI lo rechaza.
+    """
+    if not name or not installed:
+        return name
+    norm = name.replace("\\", "/").lower()
+    bare = norm.rsplit("/", 1)[-1]
+    bare_hit = None
+    for entry in installed:
+        token = (entry or "").replace("\\", "/")
+        low = token.lower()
+        if low == norm:
+            return entry
+        if low.rsplit("/", 1)[-1] == bare and bare_hit is None:
+            bare_hit = entry
+    return bare_hit or name
+
+
+def _prepare_lora_entries(params: dict) -> list[dict]:
+    loras_list = params.get("loras")
+    if not loras_list:
+        raw = (params.get("lora_name") or "").strip()
+        if raw and raw.lower() != "none":
+            loras_list = [{"name": raw, "strength": float(params.get("lora_strength", 1.0))}]
+        else:
+            return []
+    installed = params.get("_comfy_lora_names") or []
+    is_video = (params.get("job_type") or "") in {"i2v", "t2v", "extend", "motion"}
+    ready: list[dict] = []
+    skipped: list[dict] = []
+    for entry in loras_list:
+        raw = (entry.get("name") or "").strip()
+        if not raw or raw.lower() == "none":
+            continue
+        resolved = _match_installed_lora(_resolve_lora_comfy_name(raw), installed)
+        if is_video:
+            import lora_arch
+
+            unet = params.get("unet_high") or "wan2.2_ti2v_5B_fp16.safetensors"
+            arch = lora_arch.lora_arch_by_comfy_name(resolved)
+            want = lora_arch.video_arch_for_unet(unet)
+            if arch != "unknown" and arch != want:
+                skipped.append({
+                    "name": resolved,
+                    "lora_arch": lora_arch.ARCH_LABELS.get(arch, arch),
+                    "model_arch": lora_arch.ARCH_LABELS.get(want, want),
+                })
+                continue
+        item = dict(entry)
+        item["name"] = resolved
+        ready.append(item)
+    if skipped:
+        params.setdefault("_photo_meta", {})["video_loras_skipped"] = skipped
+        logger.warning("LoRA de vídeo descartadas por arquitectura: %s", skipped)
+    return ready
+
+
+def _apply_zimage_unet(workflow: dict, params: dict) -> None:
+    """Cambia el modelo Z-Image del workflow. Los .gguf necesitan el nodo de ComfyUI-GGUF."""
+    if (params.get("image_engine") or "") != "z_image_turbo":
+        return
+    unet = Path(str(params.get("zimage_unet") or "").replace("\\", "/")).name
+    if not unet:
+        return
+    node = workflow.get("1")
+    if not isinstance(node, dict) or node.get("class_type") != "UNETLoader":
+        return
+    if unet.lower().endswith(".gguf"):
+        workflow["1"] = {
+            "class_type": "UnetLoaderGGUF",
+            "_meta": node.get("_meta") or {},
+            "inputs": {"unet_name": unet},
+        }
+    else:
+        node.setdefault("inputs", {})["unet_name"] = unet
+    params.setdefault("_photo_meta", {})["zimage_unet"] = unet
+
+
+def _attach_zimage_lora(workflow: dict, params: dict) -> None:
+    """Inserta LoraLoader solo si el usuario eligió una LoRA Z-Image."""
+    if (params.get("image_engine") or "") != "z_image_turbo":
+        return
+    raw = (params.get("lora_name") or "").strip()
+    if not raw or raw.lower() == "none":
+        return
+    name = _resolve_lora_comfy_name(raw)
+    strength = float(params.get("lora_strength", 0.8) or 0.8)
+    workflow["11"] = {
+        "class_type": "LoraLoader",
+        "_meta": {"title": "LoRA Z-Image"},
+        "inputs": {
+            "model": ["1", 0],
+            "clip": ["2", 0],
+            "lora_name": name,
+            "strength_model": strength,
+            "strength_clip": strength,
+        },
+    }
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        if node.get("class_type") == "ModelSamplingAuraFlow":
+            node.setdefault("inputs", {})["model"] = ["11", 0]
+        if node.get("class_type") == "CLIPTextEncode":
+            title = ((node.get("_meta") or {}).get("title") or "").lower()
+            if "negative" not in title:
+                node.setdefault("inputs", {})["clip"] = ["11", 1]
+
+
+_DISTILLED_LORA_TOKENS = ("turbo", "lightx2v", "4step", "lightning")
+
+
+def _pick_wan5b_turbo(installed: list) -> str:
+    """La Turbo de TI2V 5B, preferiendo rank 64 frente a la adaptive."""
+    best = ""
+    for name in installed or []:
+        low = (name or "").lower()
+        if "turbo" not in low or "14b" in low or "a14b" in low:
+            continue
+        if "5b" not in low and "ti2v" not in low:
+            continue
+        if not best or ("rank_64" in low and "adaptive" in best.lower()):
+            best = name
+    return best
+
+
+def _drop_distilled_video_loras(params: dict) -> None:
+    """El atajo de 4 pasos pega el vídeo a la foto. Para meter a alguien hay que quitarlo."""
+    if _is_distilled_video_lora(params.get("lora_name") or ""):
+        params["lora_name"] = None
+    if _is_distilled_video_lora(params.get("age_lora_name") or ""):
+        params["age_lora_name"] = None
+    if params.get("loras"):
+        params["loras"] = [
+            e for e in params["loras"]
+            if not (isinstance(e, dict) and _is_distilled_video_lora(e.get("name") or ""))
+        ]
+
+
+def _apply_scene_add_sampler(workflow: dict, params: dict) -> None:
+    """15 pasos y CFG 6 en el 5B: el texto pesa. El 14B lleva su propio ajuste."""
+    if (params.get("video_engine") or "") == "wan14b":
+        return
+    explicit = bool(params.get("_explicit_video_action"))
+    if (params.get("scene_intent") or "move") != "add" and not explicit:
+        return
+    if (params.get("job_type") or "") not in {"i2v", "t2v", "extend"}:
+        return
+    for node in workflow.values():
+        if not isinstance(node, dict) or node.get("class_type") != "WanVideoSampler":
+            continue
+        inp = node.setdefault("inputs", {})
+        if "start_step" in inp:
+            continue
+        inp["steps"] = 15
+        inp["cfg"] = 6.0
+        if not isinstance(inp.get("shift"), (int, float)):
+            inp["shift"] = 5.0
+    reason = "explicit_action" if explicit and (params.get("scene_intent") or "move") != "add" else "scene_add"
+    params.setdefault("_photo_meta", {})["video_sampler"] = {
+        "steps": 15,
+        "cfg": 6.0,
+        "reason": reason,
+    }
+    if not explicit or (params.get("scene_intent") or "move") == "add":
+        params.setdefault("_photo_meta", {})["scene_intent"] = "add"
+
+
+def _apply_14b_prompt_sampler(workflow: dict, params: dict) -> None:
+    """El 14B de Calidad obedece el texto.
+
+    El atajo Lightx2v a 4 pasos y CFG 1 deja el negativo mudo y no puede
+    inventar a una persona. El tramo de ruido alto va sin esa LoRA y a CFG 3.5,
+    que es el valor de referencia del I2V 14B. El tramo bajo conserva la LoRA
+    y CFG 1 para cerrar el clip en 8 GB.
+
+    «Meter a alguien» y una mamada o corrida usan ese tramo: si no, el texto
+    no mete la polla en la boca y el semen sale como agua. Con «Mover la foto»
+    en cualquier otra acción el 14B va con Lightx2v en los dos tramos, 6 pasos,
+    CFG 1 y shift 5: así los LoRA Wan 14B mandan.
+    """
+    if (params.get("video_engine") or "") != "wan14b":
+        return
+    if (params.get("job_type") or "") not in {"i2v", "t2v", "extend"}:
+        return
+    explicit = bool(params.get("_explicit_video_action"))
+    if (params.get("scene_intent") or "move") != "add" and not explicit:
+        for node in workflow.values():
+            if not isinstance(node, dict) or node.get("class_type") != "WanVideoSampler":
+                continue
+            inp = node.setdefault("inputs", {})
+            if "start_step" not in inp:
+                continue
+            inp["steps"] = 6
+            inp["cfg"] = 1.0
+            inp["shift"] = 5.0
+            if int(inp.get("start_step") or 0) == 0:
+                inp["end_step"] = 3
+            else:
+                inp["start_step"] = 3
+                inp["end_step"] = -1
+        params.setdefault("_photo_meta", {})["video_sampler"] = {
+            "steps": 6,
+            "cfg": 1.0,
+            "shift": 5.0,
+            "reason": "wan14b_lightning",
+        }
+        return
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        title = ((node.get("_meta") or {}).get("title") or "").lower()
+        if node.get("class_type") == "WanVideoLoraSelect" and "speed lora high" in title:
+            # Este nodo solo acepta un archivo de la lista. 'none' rechaza el envío.
+            # Fuerza 0 deja el 14B de ruido alto sin el atajo de 4 pasos.
+            node.setdefault("inputs", {})["strength"] = 0.0
+        if node.get("class_type") != "WanVideoSampler" or "start_step" not in (node.get("inputs") or {}):
+            continue
+        inp = node.setdefault("inputs", {})
+        inp["steps"] = 8
+        inp["shift"] = 5.0
+        if int(inp.get("start_step") or 0) == 0:
+            inp["cfg"] = 3.5
+            inp["end_step"] = 2
+        else:
+            inp["cfg"] = 1.0
+            inp["start_step"] = 2
+            inp["end_step"] = -1
+    reason = "explicit_action" if explicit and (params.get("scene_intent") or "move") != "add" else "wan14b_prompt"
+    params.setdefault("_photo_meta", {})["video_sampler"] = {
+        "steps": 8,
+        "high_cfg": 3.5,
+        "low_cfg": 1.0,
+        "reason": reason,
+    }
+
+
+def _ensure_wan5b_speed_lora(params: dict) -> None:
+    """El motor Rápido (Wan 5B) lleva su LoRA Turbo sola, como el 14B lleva Lightx2v.
+
+    Sin ella el workflow hace 15 pasos a CFG 6 y, si el usuario la añade a mano
+    sin cambiar el CFG, la imagen se derrite.
+    «Meter a alguien» no lleva esa LoRA: a 4 pasos el texto no puede crear una persona.
+    """
+    if (params.get("scene_intent") or "move") == "add" or params.get("_explicit_video_action"):
+        _drop_distilled_video_loras(params)
+        return
+    if (params.get("job_type") or "") not in {"i2v", "t2v", "extend"}:
+        return
+    if (params.get("video_engine") or "") == "wan14b":
+        return
+    if "14b" in (params.get("unet_high") or "").lower():
+        return
+    names: list[str] = []
+    for key in ("lora_name", "age_lora_name"):
+        raw = (params.get(key) or "").strip()
+        if raw and raw.lower() != "none":
+            names.append(raw)
+    for entry in params.get("loras") or []:
+        if isinstance(entry, dict):
+            raw = (entry.get("name") or "").strip()
+            if raw and raw.lower() != "none":
+                names.append(raw)
+    if any(_is_distilled_video_lora(n) for n in names):
+        return
+    turbo = _pick_wan5b_turbo(params.get("_comfy_lora_names") or [])
+    if not turbo:
+        return
+    loras = [dict(e) for e in (params.get("loras") or []) if isinstance(e, dict)]
+    if not loras:
+        raw = (params.get("lora_name") or "").strip()
+        if raw and raw.lower() != "none":
+            loras.append({"name": raw, "strength": float(params.get("lora_strength") or 1.0)})
+    loras.insert(0, {"name": turbo, "strength": 1.0, "role": "speed"})
+    params["loras"] = loras
+    params.setdefault("_photo_meta", {})["wan5b_speed_lora"] = turbo
+
+
+def _is_distilled_video_lora(name: str) -> bool:
+    low = (name or "").lower()
+    return any(tok in low for tok in _DISTILLED_LORA_TOKENS)
+
+
+def _apply_distilled_video_sampler(workflow: dict, params: dict) -> None:
+    """Una LoRA Turbo de Wan está destilada a 4 pasos y CFG 1.
+
+    El workflow 5B trae 15 pasos y CFG 6, que es lo correcto sin esa LoRA.
+    Con ella puesta, ese CFG derrite la imagen en manchas de color.
+    El sampler partido del 14B (start_step) ya va a CFG 1 y no se toca.
+    """
+    names: list[str] = []
+    for key in ("lora_name", "age_lora_name"):
+        raw = (params.get(key) or "").strip()
+        if raw:
+            names.append(raw)
+    for entry in params.get("loras") or []:
+        if isinstance(entry, dict):
+            raw = (entry.get("name") or "").strip()
+            if raw:
+                names.append(raw)
+    if not any(_is_distilled_video_lora(n) for n in names):
+        return
+    tuned = False
+    for node in workflow.values():
+        if not isinstance(node, dict) or node.get("class_type") != "WanVideoSampler":
+            continue
+        inp = node.setdefault("inputs", {})
+        if "start_step" in inp:
+            continue
+        inp["steps"] = 4
+        inp["cfg"] = 1.0
+        if not isinstance(inp.get("shift"), (int, float)):
+            inp["shift"] = 5.0
+        tuned = True
+    if tuned:
+        params.setdefault("_photo_meta", {})["video_sampler"] = {
+            "steps": 4,
+            "cfg": 1.0,
+            "reason": "lora_turbo",
+        }
+
+
+def _ensure_sdxl_lora_node(workflow: dict, params: dict) -> None:
+    """Si hay LoRA de acto y el workflow SDXL no tiene LoraLoader, la encaja tras el checkpoint."""
+    raw = (params.get("lora_name") or "").strip()
+    if not raw or raw.lower() == "none":
+        return
+    if any(
+        isinstance(node, dict) and node.get("class_type") == "LoraLoader"
+        for node in workflow.values()
+    ):
+        return
+    ckpt_id = next(
+        (
+            str(key)
+            for key, node in workflow.items()
+            if isinstance(node, dict) and node.get("class_type") == "CheckpointLoaderSimple"
+        ),
+        "",
+    )
+    if not ckpt_id:
+        return
+    numeric = [int(key) for key in workflow if str(key).isdigit()]
+    node_id = str((max(numeric) + 1) if numeric else 90)
+    name = _resolve_lora_comfy_name(raw)
+    strength = float(params.get("lora_strength", 0.85) or 0.85)
+    workflow[node_id] = {
+        "class_type": "LoraLoader",
+        "_meta": {"title": "LoRA acto"},
+        "inputs": {
+            "model": [ckpt_id, 0],
+            "clip": [ckpt_id, 1],
+            "lora_name": name,
+            "strength_model": strength,
+            "strength_clip": strength,
+        },
+    }
+    for key, node in workflow.items():
+        if str(key) == node_id or not isinstance(node, dict):
+            continue
+        inputs = node.setdefault("inputs", {})
+        for field, link in list(inputs.items()):
+            if link == [ckpt_id, 0] and field == "model":
+                inputs[field] = [node_id, 0]
+            elif link == [ckpt_id, 1] and field == "clip":
+                inputs[field] = [node_id, 1]
+
+
 def _inject_loras(workflow: dict, params: dict) -> None:
     """Inject LoRAs into workflow nodes.
 
@@ -1816,41 +3114,127 @@ def _inject_loras(workflow: dict, params: dict) -> None:
       3. LoraLoader               (SDXL/flux_image workflows)
     If no LoRA is selected, sets lora_name='none' so the node is a pass-through.
     """
-    loras_list = params.get("loras")
-    if not loras_list:
-        if params.get("lora_name") and params["lora_name"] not in ("", "none"):
-            loras_list = [{"name": _resolve_lora_comfy_name(params["lora_name"]),
-                           "strength": float(params.get("lora_strength", 1.0))}]
+    loras_list = _prepare_lora_entries(params)
+
+    installed = params.get("_comfy_lora_names") or []
+    for node in workflow.values():
+        if isinstance(node, dict) and node.get("class_type") == "WanVideoLoraSelect" \
+                and "fijo" in ((node.get("_meta") or {}).get("title") or "").lower():
+            inp = node.setdefault("inputs", {})
+            inp["lora"] = _match_installed_lora(inp.get("lora", ""), installed)
+
+    multi_nodes = [
+        n for n in workflow.values()
+        if isinstance(n, dict) and n.get("class_type") == "WanVideoLoraSelectMulti"
+    ]
+    import lora_arch
+
+    for node in multi_nodes:
+        inp = node.setdefault("inputs", {})
+        title = ((node.get("_meta") or {}).get("title") or "").lower()
+        noise = "high" if "high" in title else "low" if "low" in title else ""
+        for i in range(5):
+            if loras_list and i < len(loras_list):
+                name = loras_list[i]["name"]
+                pair = lora_arch.wan_noise_pair(name, installed) if noise else None
+                if pair:
+                    name = pair[0] if noise == "high" else pair[1]
+                inp[f"lora_{i}"] = name
+                inp[f"strength_{i}"] = float(loras_list[i].get("strength", 1.0))
+            else:
+                inp[f"lora_{i}"] = "none"
+                inp[f"strength_{i}"] = 1.0
+    if multi_nodes:
+        return
 
     for node in workflow.values():
         if not isinstance(node, dict):
             continue
         ct = node.get("class_type", "")
-        if ct == "WanVideoLoraSelectMulti":
-            inp = node.setdefault("inputs", {})
-            for i in range(5):
-                if loras_list and i < len(loras_list):
-                    inp[f"lora_{i}"] = loras_list[i]["name"]
-                    inp[f"strength_{i}"] = float(loras_list[i].get("strength", 1.0))
-                else:
-                    inp[f"lora_{i}"] = "none"
-                    inp[f"strength_{i}"] = 1.0
-            return
         if ct == "WanVideoLoraSelect":
+            if "fijo" in ((node.get("_meta") or {}).get("title") or "").lower():
+                continue
             if loras_list:
                 node["inputs"]["lora"] = loras_list[0]["name"]
                 node["inputs"]["strength"] = float(loras_list[0].get("strength", 1.0))
             return
         if ct == "LoraLoader":
+            pass  # múltiples LoraLoader: ver bloque tras el bucle
+
+    lora_loaders = sorted(
+        [
+            (k, n)
+            for k, n in workflow.items()
+            if isinstance(n, dict) and n.get("class_type") == "LoraLoader"
+        ],
+        key=lambda x: int(x[0]) if str(x[0]).isdigit() else str(x[0]),
+    )
+    installed = params.get("_comfy_lora_names") or []
+
+    def _norm_lora_name(raw: str) -> str:
+        try:
+            import character_evolution as cev
+
+            resolved = cev.match_comfy_lora_name(raw, installed) if installed else raw
+            if installed and resolved not in installed:
+                bare = resolved.replace("\\", "/").rsplit("/", 1)[-1].lower()
+                for n in installed:
+                    if (n or "").replace("\\", "/").rsplit("/", 1)[-1].lower() == bare:
+                        return n
+            return resolved
+        except Exception:
+            return raw
+
+    def _lora_loader_role(node: dict) -> str | None:
+        title = ((node.get("_meta") or {}).get("title") or "").lower()
+        if "age" in title and "slider" in title:
+            return "age"
+        if "identity" in title:
+            return "identity"
+        return None
+
+    if len(lora_loaders) > 1 and loras_list:
+        by_role: dict[str, dict] = {}
+        unroled: list[dict] = []
+        for entry in loras_list:
+            role = (entry.get("role") or "").strip().lower()
+            if role in {"age", "identity"}:
+                by_role[role] = entry
+            else:
+                unroled.append(entry)
+        if not by_role and unroled:
+            if len(unroled) == 1:
+                by_role["age"] = unroled[0]
+            else:
+                by_role["identity"] = unroled[0]
+                by_role["age"] = unroled[1]
+
+        for _, node in lora_loaders:
+            role = _lora_loader_role(node)
             inp = node.setdefault("inputs", {})
-            if loras_list:
-                inp["lora_name"] = loras_list[0]["name"]
-                s = float(loras_list[0].get("strength", 1.0))
-                inp["strength_model"] = s
-                inp["strength_clip"] = s
-            # Si no hay loras_list, NO tocar el nodo — el workflow flux_image.json
-            # no tiene LoraLoader, y flux_image_lora.json solo se usa cuando hay LoRA.
-            return
+            entry = by_role.get(role or "")
+            if not entry:
+                inp["strength_model"] = 0.0
+                inp["strength_clip"] = 0.0
+                continue
+            inp["lora_name"] = _norm_lora_name(entry["name"])
+            s = float(entry.get("strength", 1.0))
+            inp["strength_model"] = s
+            inp["strength_clip"] = s
+        return
+
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        if node.get("class_type") != "LoraLoader":
+            continue
+        inp = node.setdefault("inputs", {})
+        if loras_list:
+            inp["lora_name"] = _norm_lora_name(loras_list[0]["name"])
+            s = float(loras_list[0].get("strength", 1.0))
+            inp["strength_model"] = s
+            inp["strength_clip"] = s
+        return
 
 
 
@@ -1911,6 +3295,7 @@ def _inject_ipadapter_strengths(workflow: dict, params: dict) -> None:
     """Inyecta subject_strength / pose_strength en nodos IP-Adapter del workflow."""
     sub = params.get("subject_strength")
     pose = params.get("pose_strength")
+    end_at = params.get("ipadapter_end_at")
     applied: dict[str, float] = {}
 
     for node in workflow.values():
@@ -1920,16 +3305,99 @@ def _inject_ipadapter_strengths(workflow: dict, params: dict) -> None:
         title = ((node.get("_meta") or {}).get("title") or "").lower()
         inp = node.setdefault("inputs", {})
 
-        if ct == "easy ipadapterApply" or ("ipadapter" in title and "subject" in title):
+        is_pulid_apply = (
+            ct in {"easy pulIDApply", "easy pulIDApplyADV", "ApplyPulid", "ApplyPulidAdvanced"}
+            or "pulid" in title
+        )
+        is_faceid_apply = (
+            not is_pulid_apply
+            and ct == "easy ipadapterApply"
+            and "faceid" in title
+        )
+        is_body_apply = ct == "easy ipadapterApply" and "subject body" in title
+        is_pose_apply = (
+            not is_faceid_apply
+            and not is_body_apply
+            and ct == "easy ipadapterApply"
+            and ("pose" in title or ("composition" in title and "subject" not in title))
+        )
+        is_style_apply = (
+            ct == "easy ipadapterApply"
+            and not is_pose_apply
+            and not is_faceid_apply
+            and not is_body_apply
+            and ("location" in title or ("style" in title and "subject" not in title))
+        )
+        is_identity_apply = (
+            not is_pose_apply
+            and not is_style_apply
+            and not is_faceid_apply
+            and not is_pulid_apply
+            and not is_body_apply
+            and (ct == "easy ipadapterApply" or ("ipadapter" in title and "subject" in title))
+        )
+        is_style_comp = (
+            ct == "easy ipadapterStyleComposition"
+            or "style + pose" in title
+        )
+
+        if is_pulid_apply:
+            if sub is not None:
+                w = max(0.3, min(1.6, float(sub)))
+                inp["weight"] = w
+                applied["identity"] = w
+                applied["pulid"] = w
+        elif is_faceid_apply:
+            if sub is not None:
+                w = max(0.2, min(1.4, float(sub)))
+                inp["weight"] = w
+                inp["weight_faceidv2"] = max(0.5, min(1.5, w * 1.15))
+                applied["identity"] = w
+                applied["faceid_v2"] = float(inp["weight_faceidv2"])
+        elif is_body_apply:
+            body = params.get("body_strength")
+            if body is not None:
+                bw = max(0.05, min(1.0, float(body)))
+                inp["weight"] = bw
+                if "lora_strength" in inp:
+                    inp["lora_strength"] = max(0.05, min(0.6, bw))
+                applied["body"] = bw
+        elif is_pose_apply:
+            if pose is not None:
+                w = max(0.1, min(1.5, float(pose)))
+                inp["weight"] = w
+                applied["composition"] = w
+        elif is_style_apply:
+            style_w = params.get("style_strength")
+            if style_w is not None:
+                sw = max(0.05, min(1.2, float(style_w)))
+                if "extra" in title:
+                    if params.get("_story_two_plates"):
+                        sw = max(0.05, min(1.2, sw * 0.6))
+                    else:
+                        sw = 0.05
+                inp["weight"] = sw
+                applied["style_extra" if "extra" in title else "style"] = sw
+        elif is_identity_apply:
             if sub is not None:
                 w = max(0.1, min(1.5, float(sub)))
                 inp["weight"] = w
                 applied["identity"] = w
-        if ct == "easy ipadapterStyleComposition" or ("composition" in title and "pose" in title):
+            if end_at is not None and "end_at" in inp:
+                inp["end_at"] = max(0.35, min(1.0, float(end_at)))
+                applied["end_at"] = float(end_at)
+            if params.get("age_mirror") and "use_tiled" in inp:
+                inp["use_tiled"] = True
+        if is_style_comp:
             if pose is not None:
                 w = max(0.1, min(1.5, float(pose)))
                 inp["weight_composition"] = w
                 applied["composition"] = w
+            style_w = params.get("style_strength")
+            if style_w is not None and "weight_style" in inp:
+                sw = max(0.05, min(1.2, float(style_w)))
+                inp["weight_style"] = sw
+                applied["style"] = sw
 
     if applied:
         meta = params.setdefault("_photo_meta", {})
@@ -1986,6 +3454,20 @@ def _inject_reactor_params(workflow: dict, params: dict) -> None:
         elif restore == "none":
             inp["face_restore_model"] = "none"
         applied = True
+    if restore == "none":
+        for node in workflow.values():
+            if isinstance(node, dict) and node.get("class_type") == "ReActorFaceBoost":
+                node.setdefault("inputs", {})["enabled"] = False
+    job_id = (params.get("_job_id") or "").strip()
+    for node in workflow.values():
+        if not isinstance(node, dict) or node.get("class_type") != "SaveImage":
+            continue
+        title = (node.get("_meta", {}).get("title") or "").lower()
+        if "save" in title or node.get("class_type") == "SaveImage":
+            prefix = node.setdefault("inputs", {}).get("filename_prefix") or "genesis_identity_face_reactor"
+            if job_id:
+                node.setdefault("inputs", {})["filename_prefix"] = f"{prefix}_{job_id[:8]}"
+            break
     if applied:
         meta = params.setdefault("_photo_meta", {})
         meta["reactor_params_applied"] = {
@@ -2004,6 +3486,185 @@ def _inject_reactor_params(workflow: dict, params: dict) -> None:
         )
 
 
+async def _measure_scene_faces(
+    cli: httpx.AsyncClient,
+    base: str,
+    scene_url: str,
+    subject_paths: list[str],
+) -> list[int]:
+    """Qué cara generada corresponde a cada foto, por parecido. Si no se puede medir, por tamaño."""
+    fallback = list(range(len(subject_paths)))
+    if not subject_paths:
+        return []
+    try:
+        raw = await cli.get(scene_url, timeout=60.0)
+        raw.raise_for_status()
+    except Exception as exc:
+        logger.warning("no se pudo bajar la escena para medir caras: %s", exc)
+        return fallback
+    suffix = ".jpg" if ".jpg" in scene_url.lower() else ".png"
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+        tmp.write(raw.content)
+        scene_path = tmp.name
+    try:
+        from scene_ref_fit import _comfy_python, _helper
+
+        py = _comfy_python()
+        helper = _helper()
+        if py is None or not helper.is_file():
+            return fallback
+        proc = await asyncio.to_thread(
+            __import__("subprocess").run,
+            [str(py), str(helper), "--assign", scene_path, *subject_paths],
+            capture_output=True,
+            text=True,
+            timeout=180,
+            check=False,
+        )
+        lines = [ln.strip() for ln in (proc.stdout or "").splitlines() if ln.strip().startswith("{")]
+        if not lines:
+            logger.warning("medir caras sin salida: %s", (proc.stderr or "")[-300:])
+            return fallback
+        data = json.loads(lines[-1])
+        got = data.get("assignments")
+        if not isinstance(got, list) or len(got) != len(subject_paths):
+            return fallback
+        logger.info("caras medidas %s escena=%s", got, data.get("scene_faces"))
+        return [int(item) for item in got]
+    except Exception as exc:
+        logger.warning("medir caras falló: %s", exc)
+        return fallback
+    finally:
+        Path(scene_path).unlink(missing_ok=True)
+
+
+async def _klein_lock_face(
+    cli: httpx.AsyncClient,
+    base: str,
+    klein_url: str,
+    params: dict,
+    progress_cb,
+    *,
+    face_path: str = "",
+    input_faces_index: str = "0",
+    message: str = "Pegando la cara de la foto…",
+) -> str:
+    """Pega una cara medida. Sin GFPGAN. Si ReActor devuelve negro, se descarta."""
+    face_path = (face_path or params.get("face_path") or params.get("image_path") or "").strip()
+    if not face_path or not Path(face_path).is_file():
+        return ""
+    restore = "none"
+    wf_path = Path(__file__).parent / "workflows" / "identity_face_reactor.json"
+    if not wf_path.is_file():
+        return ""
+    face_src = face_path
+    try:
+        from identity_face_auto import crop_primary_face
+
+        cropped = await asyncio.to_thread(crop_primary_face, face_path)
+        if cropped:
+            face_src = str(cropped)
+            params.setdefault("_photo_meta", {})["face_crop"] = face_src
+    except Exception:
+        logger.debug("klein face crop omitido", exc_info=True)
+    try:
+        await progress_cb(
+            stage="processing",
+            message=message,
+            progress=88,
+        )
+        await cum.free_vram(base, wait_sec=3.0)
+        raw = await cli.get(klein_url, timeout=60.0)
+        raw.raise_for_status()
+        suffix = ".png"
+        if ".jpg" in klein_url.lower():
+            suffix = ".jpg"
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+            tmp.write(raw.content)
+            tmp_path = tmp.name
+        try:
+            scene_name = await _comfy_upload_image(
+                cli, base, tmp_path, upload_as=f"klein_lock_{uuid.uuid4().hex[:8]}{suffix}"
+            )
+            face_name = await _comfy_upload_image(cli, base, face_src)
+        finally:
+            Path(tmp_path).unlink(missing_ok=True)
+        workflow = json.loads(wf_path.read_text(encoding="utf-8"))
+        workflow.pop("_comment", None)
+        _inject_source_image(workflow, scene_name)
+        _inject_node_image(workflow, face_name, title_keyword="face")
+        params["face_restore_model"] = restore
+        params["face_restore_visibility"] = 0.0
+        params["codeformer_weight"] = 0.0
+        params["input_faces_index"] = str(input_faces_index or "0")
+        params["source_faces_index"] = "0"
+        _inject_reactor_params(workflow, params)
+        locked = await _submit_and_wait_image(cli, base, workflow, progress_cb, seconds=180)
+        if not locked:
+            return ""
+        checked = await cli.get(locked, timeout=60.0)
+        checked.raise_for_status()
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as out:
+            out.write(checked.content)
+            out_path = out.name
+        try:
+            from identity_face_auto import is_output_mostly_black
+            from identity_face_reactor import is_reactor_nsfw_block_output
+
+            blocked = is_reactor_nsfw_block_output(Path(out_path)) or is_output_mostly_black(Path(out_path))
+        finally:
+            Path(out_path).unlink(missing_ok=True)
+        if blocked:
+            logger.warning("cara pegada descartada: ReActor devolvió negro")
+            return ""
+        return locked
+    except Exception as exc:
+        logger.warning("klein face lock falló: %s", exc)
+        return ""
+
+
+async def _submit_and_wait_image(
+    cli: httpx.AsyncClient,
+    base: str,
+    workflow: dict,
+    progress_cb,
+    *,
+    seconds: int = 180,
+) -> str:
+    client_id = uuid.uuid4().hex
+    resp = await cli.post(f"{base}/prompt", json={"prompt": workflow, "client_id": client_id})
+    resp.raise_for_status()
+    prompt_id = (resp.json() or {}).get("prompt_id")
+    if not prompt_id:
+        return ""
+    attempts = max(8, seconds // 2)
+    for attempt in range(attempts):
+        await asyncio.sleep(2)
+        hist = await cli.get(f"{base}/history/{prompt_id}")
+        if hist.status_code != 200:
+            continue
+        data = (hist.json() or {}).get(prompt_id) or {}
+        url = _extract_comfy_output_url(base, data.get("outputs") or {}, "klein_edit")
+        if url:
+            return url
+        if data.get("status", {}).get("status_str") == "error":
+            raise RuntimeError(
+                cum.format_comfy_status_messages(data.get("status", {}).get("messages", []))
+            )
+        if attempt % 5 == 0:
+            await progress_cb(
+                stage="processing",
+                message="Pegando tu cara (ReActor)…",
+                progress=min(98, 88 + attempt),
+            )
+    return ""
+
+
+def _photo_checkpoint_ok(name: str) -> bool:
+    """Las fotos salen de un workflow SDXL. Natural Sin RC1 es SD 1.5 y rompe la imagen."""
+    return "naturalsin" not in (name or "").lower()
+
+
 def _inject_checkpoint(workflow: dict, params: dict, models: dict) -> None:
     """Inyecta el checkpoint elegido por el usuario en CheckpointLoaderSimple.
 
@@ -2017,6 +3678,7 @@ def _inject_checkpoint(workflow: dict, params: dict, models: dict) -> None:
     profile_hint = (params.get("_profile_checkpoint_hint") or "").strip().lower()
     checkpoints = models.get("checkpoints", []) or []
     quality_mode = params.get("quality_mode", "quality")
+    age_mirror = bool(params.get("age_mirror") or params.get("job_type") == "character_evolution")
 
     target = ""
 
@@ -2028,30 +3690,38 @@ def _inject_checkpoint(workflow: dict, params: dict, models: dict) -> None:
 
     # Selección explícita del usuario
     if explicit:
-        if explicit in checkpoints:
+        if explicit in checkpoints and _photo_checkpoint_ok(explicit):
             target = explicit
         else:
             for c in checkpoints:
-                if explicit.lower() in c.lower():
+                if explicit.lower() in c.lower() and _photo_checkpoint_ok(c):
                     target = c
                     break
 
     if not target and profile_hint in _HINT_KEYWORDS:
         for kw in _HINT_KEYWORDS[profile_hint]:
             for c in checkpoints:
-                if kw in c.lower():
+                if kw in c.lower() and _photo_checkpoint_ok(c):
                     target = c
                     break
             if target:
                 break
 
+    if not target and age_mirror:
+        try:
+            import character_evolution as cev
+
+            target = cev.pick_age_mirror_checkpoint(checkpoints, preferred=explicit) or ""
+        except Exception:
+            target = ""
+
     if not target:
-        if quality_mode == "fast":
+        if quality_mode == "fast" and not age_mirror:
             # Modo rápido: Lightning o DreamShaper turbo
             fast_kws = ["lightningdpmsde", "lightning", "dreamshaper", "turbo"]
             for kw in fast_kws:
                 for c in checkpoints:
-                    if kw in c.lower():
+                    if kw in c.lower() and _photo_checkpoint_ok(c):
                         target = c
                         break
                 if target:
@@ -2062,14 +3732,15 @@ def _inject_checkpoint(workflow: dict, params: dict, models: dict) -> None:
                             "epicrealism", "juggernaut"]
             for kw in priority_kws:
                 for c in checkpoints:
-                    if kw in c.lower():
+                    if kw in c.lower() and _photo_checkpoint_ok(c):
                         target = c
                         break
                 if target:
                     break
             if not target:
                 non_lightning = [c for c in checkpoints
-                                 if "lightning" not in c.lower() and "turbo" not in c.lower()]
+                                 if "lightning" not in c.lower() and "turbo" not in c.lower()
+                                 and _photo_checkpoint_ok(c)]
                 if non_lightning:
                     target = non_lightning[0]
 
@@ -2081,25 +3752,85 @@ def _inject_checkpoint(workflow: dict, params: dict, models: dict) -> None:
                 break
 
 
+def _workflow_checkpoint_name(workflow: dict) -> str:
+    for node in workflow.values():
+        if isinstance(node, dict) and node.get("class_type") == "CheckpointLoaderSimple":
+            return str((node.get("inputs") or {}).get("ckpt_name") or "")
+    return ""
+
+
+def _checkpoint_sampler_recipe(name: str) -> dict | None:
+    """Pasos y CFG que ese checkpoint aguanta. Lightning a 28 pasos solo quema tiempo."""
+    n = (name or "").lower()
+    if not n:
+        return None
+    if "zimage" in n or "z_image" in n or "z-image" in n:
+        return {"steps": 8, "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "reason": "zimage_turbo"}
+    if "lustify" in n and "inpaint" not in n:
+        # Ficha de Lustify: DPM++ 2M SDE Karras, ~30 pasos, CFG 2.5–4.5.
+        return {"steps": 30, "cfg": 3.5, "sampler_name": "dpmpp_2m_sde", "scheduler": "karras", "reason": "lustify"}
+    if any(tok in n for tok in ("lightning", "turbo", "lcm")):
+        baked_sde = "dpmsde" in n or "sde" in n
+        return {
+            "steps": 8,
+            "cfg": 2.0,
+            "sampler_name": "dpmpp_sde" if baked_sde else "euler",
+            "scheduler": "karras" if baked_sde else "sgm_uniform",
+            "reason": "lightning",
+        }
+    return None
+
+
 def _inject_steps_cfg(workflow: dict, params: dict) -> None:
-    """Inyecta steps, CFG, sampler y scheduler en KSampler según quality_mode o valores explícitos."""
+    """Inyecta steps, CFG, sampler y scheduler según el modelo, no solo el modo de calidad."""
     quality_mode = params.get("quality_mode", "quality")
     preset = _PHOTO_QUALITY_PRESETS.get(quality_mode, _PHOTO_QUALITY_PRESETS["quality"])
+    age_mirror = bool(params.get("age_mirror") or params.get("job_type") == "character_evolution")
+    ckpt = (params.get("checkpoint") or "").strip() or _workflow_checkpoint_name(workflow)
+    recipe = None if age_mirror else _checkpoint_sampler_recipe(ckpt)
 
-    steps = int(params.get("steps") or preset["steps"])
-    cfg   = float(params.get("cfg")   or preset["cfg"])
-    sampler    = params.get("sampler_name") or preset["sampler_name"]
-    scheduler  = params.get("scheduler")    or preset["scheduler"]
+    if (params.get("image_engine") or "") == "z_image_turbo":
+        steps, cfg = 8, 1.0
+        sampler, scheduler = "euler", "simple"
+        reason = "zimage_turbo"
+    elif recipe:
+        requested_steps = int(params.get("steps") or 0)
+        requested_cfg = float(params.get("cfg") or 0)
+        steps = recipe["steps"] if requested_steps <= 0 or requested_steps > recipe["steps"] + 2 else requested_steps
+        cfg = recipe["cfg"] if requested_cfg <= 0 or requested_cfg > 3 else requested_cfg
+        sampler = params.get("sampler_name") or recipe["sampler_name"]
+        scheduler = params.get("scheduler") or recipe["scheduler"]
+        reason = recipe["reason"]
+    else:
+        steps = int(params.get("steps") or preset["steps"])
+        cfg   = float(params.get("cfg")   or preset["cfg"])
+        sampler    = params.get("sampler_name") or preset["sampler_name"]
+        scheduler  = params.get("scheduler")    or preset["scheduler"]
+        reason = quality_mode
+
+    if recipe or (params.get("image_engine") or "") == "z_image_turbo":
+        params.setdefault("_photo_meta", {})["photo_sampler"] = {
+            "steps": steps,
+            "cfg": cfg,
+            "reason": reason,
+            "checkpoint": ckpt,
+        }
 
     for node in workflow.values():
         if not isinstance(node, dict):
             continue
-        if node.get("class_type") == "KSampler":
-            inp = node.setdefault("inputs", {})
-            inp["steps"] = steps
-            inp["cfg"]   = cfg
-            inp["sampler_name"] = sampler
-            inp["scheduler"]    = scheduler
-            logger.info("flux_image KSampler steps=%d cfg=%.1f sampler=%s scheduler=%s",
-                        steps, cfg, sampler, scheduler)
-            break
+        if node.get("class_type") != "KSampler":
+            continue
+        title = ((node.get("_meta") or {}).get("title") or "").lower()
+        if "refine" in title and "harmony" in title:
+            continue
+        inp = node.setdefault("inputs", {})
+        inp["steps"] = steps
+        inp["cfg"]   = cfg
+        inp["sampler_name"] = sampler
+        inp["scheduler"]    = scheduler
+        logger.info(
+            "KSampler steps=%d cfg=%.1f sampler=%s scheduler=%s title=%s",
+            steps, cfg, sampler, scheduler, title[:40],
+        )
+        break

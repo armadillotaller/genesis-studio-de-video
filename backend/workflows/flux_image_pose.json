@@ -1,5 +1,5 @@
 {
-  "_comment": "Genesis Studio — SDXL + IPAdapterStyleComposition solo pose/composición (sin ref de sujeto)",
+  "_comment": "Solo escena: img2img de la foto a imitar (pose/ataduras se conservan).",
   "1": {
     "class_type": "CheckpointLoaderSimple",
     "_meta": { "title": "Checkpoint" },
@@ -9,7 +9,7 @@
     "class_type": "CLIPTextEncode",
     "_meta": { "title": "Positive Prompt" },
     "inputs": {
-      "text": "a beautiful portrait, professional photography, 8k",
+      "text": "photorealistic, 8k, keep pose and framing",
       "clip": ["1", 1]
     }
   },
@@ -21,48 +21,41 @@
       "clip": ["1", 1]
     }
   },
-  "4": {
-    "class_type": "EmptyLatentImage",
-    "_meta": { "title": "Canvas" },
-    "inputs": { "width": 1024, "height": 1024, "batch_size": 1 }
-  },
   "20": {
     "class_type": "LoadImage",
     "_meta": { "title": "Reference Pose" },
     "inputs": { "image": "pose_ref.png", "upload": "image" }
   },
-  "21": {
-    "class_type": "easy ipadapterStyleComposition",
-    "_meta": { "title": "IPAdapter Pose Composition" },
+  "22": {
+    "class_type": "ImageScale",
+    "_meta": { "title": "Scene Canvas" },
     "inputs": {
-      "model": ["1", 0],
-      "image_style": ["20", 0],
-      "image_composition": ["20", 0],
-      "preset": "PLUS (high strength)",
-      "weight_style": 0.15,
-      "weight_composition": 0.80,
-      "expand_style": false,
-      "combine_embeds": "average",
-      "start_at": 0.0,
-      "end_at": 1.0,
-      "embeds_scaling": "V only",
-      "cache_mode": "all"
+      "image": ["20", 0],
+      "upscale_method": "lanczos",
+      "width": 1024,
+      "height": 1024,
+      "crop": "center"
     }
+  },
+  "23": {
+    "class_type": "VAEEncode",
+    "_meta": { "title": "Scene Latent" },
+    "inputs": { "pixels": ["22", 0], "vae": ["1", 2] }
   },
   "5": {
     "class_type": "KSampler",
     "_meta": { "title": "KSampler" },
     "inputs": {
       "seed": 1234567890,
-      "steps": 25,
-      "cfg": 7.0,
+      "steps": 28,
+      "cfg": 6.5,
       "sampler_name": "dpmpp_2m",
       "scheduler": "karras",
-      "denoise": 1.0,
-      "model": ["21", 0],
+      "denoise": 0.42,
+      "model": ["1", 0],
       "positive": ["2", 0],
       "negative": ["3", 0],
-      "latent_image": ["4", 0]
+      "latent_image": ["23", 0]
     }
   },
   "6": {

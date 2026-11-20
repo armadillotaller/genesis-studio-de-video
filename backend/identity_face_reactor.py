@@ -17,6 +17,11 @@ logger = logging.getLogger(__name__)
 
 REACTOR_NODE = "ReActorFaceSwap"
 SWAP_MODEL_NAME = "inswapper_128.onnx"
+REACTOR_SFW_SCRIPT = Path(
+    r"D:/ComfyUI_Portable/ComfyUI/custom_nodes/ComfyUI-ReActor/scripts/reactor_sfw.py"
+)
+GENESIS_NSFW_PATCH_MARKER = "genesis: disable nsfw filter for local studio"
+REACTOR_NSFW_BLOCK_SIZE = (512, 512)
 SWAP_MODEL_CANDIDATES = (
     Path(r"D:/ComfyUI_Portable/ComfyUI/models/insightface") / SWAP_MODEL_NAME,
     Path(r"D:/ComfyUI_Portable/ComfyUI/models/insightface/models") / SWAP_MODEL_NAME,
@@ -43,6 +48,34 @@ def swap_model_path() -> Path | None:
         if p.is_file():
             return p
     return None
+
+
+def reactor_nsfw_patch_applied() -> bool:
+    """True si reactor_sfw.py tiene el parche Génesis (filtro NSFW desactivado)."""
+    try:
+        if not REACTOR_SFW_SCRIPT.is_file():
+            return False
+        return GENESIS_NSFW_PATCH_MARKER in REACTOR_SFW_SCRIPT.read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+
+def is_reactor_nsfw_block_output(output_path: Path, mean_threshold: float = 14.0) -> bool:
+    """ReActor devuelve 512×512 negro cuando el filtro NSFW bloquea la imagen base."""
+    if not output_path.is_file():
+        return False
+    try:
+        from PIL import Image
+        import numpy as np
+
+        im = Image.open(output_path).convert("RGB")
+        if im.size != REACTOR_NSFW_BLOCK_SIZE:
+            return False
+        arr = np.asarray(im, dtype=np.float32)
+        return float(arr.mean()) < mean_threshold
+    except Exception as e:
+        logger.warning("is_reactor_nsfw_block_output failed: %s", e)
+        return False
 
 
 def list_face_restore_models() -> list[str]:
@@ -91,6 +124,7 @@ async def check_reactor_operational(comfy_url: str) -> dict[str, Any]:
     model_ok = model is not None
     operational = bool(comfy_ok and node_present and model_ok)
     block_reason = None
+    nsfw_patch = reactor_nsfw_patch_applied()
     if not comfy_ok:
         block_reason = "ComfyUI no responde."
     elif not node_present:
@@ -111,6 +145,7 @@ async def check_reactor_operational(comfy_url: str) -> dict[str, Any]:
         "reactor_node_present": node_present,
         "swap_model_present": model_ok,
         "swap_model_path": str(model) if model else None,
+        "nsfw_filter_disabled": nsfw_patch,
         "block_reason": block_reason,
     }
 
@@ -193,6 +228,8 @@ __all__ = [
     "list_face_restore_models",
     "preferred_refine_model",
     "refine_workflow_ready",
+    "reactor_nsfw_patch_applied",
+    "is_reactor_nsfw_block_output",
     "scan_faceswap_nodes",
     "swap_model_path",
 ]

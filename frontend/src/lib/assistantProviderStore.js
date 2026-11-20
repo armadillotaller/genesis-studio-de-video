@@ -6,8 +6,8 @@ const STORAGE_KEY = "genesis.assistant.provider";
 export const ASSISTANT_PROVIDERS = [
     {
         id: "ollama",
-        label: "Ollama / Gemma",
-        short: "Ollama",
+        label: "Ollama / Gemma Uncensored",
+        short: "Gemma E4B",
         privacy: "local",
         cost: "0 €",
         uses: "Chat conversacional · contexto por pantalla",

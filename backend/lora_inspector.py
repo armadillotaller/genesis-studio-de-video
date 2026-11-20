@@ -356,6 +356,56 @@ def extract_lora_record(lora_path: Path, root: Path) -> dict[str, Any]:
     }
 
 
+def example_url_for(*candidates: Path) -> str:
+    """Ruta de API si junto al .safetensors hay una foto de ejemplo."""
+    from urllib.parse import quote
+
+    for raw in candidates:
+        path = Path(raw)
+        if path.suffix.lower() != ".safetensors":
+            continue
+        if _find_preview_file(path):
+            return "/api/loras/example?filename=" + quote(path.name)
+    return ""
+
+
+def locate_lora_example(filename: str, extra_roots: list[Path] | None = None) -> Optional[Path]:
+    """Localiza la miniatura de una LoRA por su nombre de archivo, sin salir de las carpetas conocidas."""
+    raw = str(filename or "").replace("\\", "/").strip()
+    if not raw or "/" in raw or ".." in raw:
+        return None
+    name = Path(raw).name
+    if not name.lower().endswith(".safetensors"):
+        return None
+    key = name.lower()
+    cached = _EXAMPLE_CACHE.get(key)
+    if cached and Path(cached).is_file():
+        return Path(cached)
+    roots = list(get_lora_scan_roots())
+    for root in extra_roots or []:
+        if root and Path(root).is_dir():
+            resolved = Path(root).resolve()
+            if resolved not in roots:
+                roots.append(resolved)
+    for root in roots:
+        if not root.is_dir():
+            continue
+        try:
+            hits = list(root.rglob(name))
+        except OSError:
+            continue
+        for hit in hits:
+            if hit.is_file() and hit.name.lower() == key:
+                prev = _find_preview_file(hit)
+                if prev:
+                    _EXAMPLE_CACHE[key] = str(prev)
+                    return prev
+    return None
+
+
+_EXAMPLE_CACHE: dict[str, str] = {}
+
+
 def _find_preview_file(lora_path: Path) -> Optional[Path]:
     parent = lora_path.parent
     stem = lora_path.stem

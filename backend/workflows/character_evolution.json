@@ -1,5 +1,5 @@
 {
-  "_comment": "Genesis Character Evolution — SDXL img2img + IP-Adapter PLUS opcional. Sin LoRA por defecto (engines inyecta LoraLoader si hay loras en params). LOCAL ONLY · solo adultos.",
+  "_comment": "Genesis Age Mirror — SDXL img2img + Identity LoRA + Age Slider LoRA + IP-Adapter. LOCAL ONLY.",
 
   "1": {
     "class_type": "CheckpointLoaderSimple",
@@ -9,12 +9,36 @@
     }
   },
 
+  "10": {
+    "class_type": "LoraLoader",
+    "_meta": { "title": "Identity LoRA" },
+    "inputs": {
+      "model": ["1", 0],
+      "clip": ["1", 1],
+      "lora_name": "age_slider_sdxl.safetensors",
+      "strength_model": 0.0,
+      "strength_clip": 0.0
+    }
+  },
+
+  "14": {
+    "class_type": "LoraLoader",
+    "_meta": { "title": "Age Slider LoRA" },
+    "inputs": {
+      "model": ["10", 0],
+      "clip": ["10", 1],
+      "lora_name": "age_slider_sdxl.safetensors",
+      "strength_model": 0.0,
+      "strength_clip": 0.0
+    }
+  },
+
   "2": {
     "class_type": "CLIPTextEncode",
     "_meta": { "title": "Positive Prompt" },
     "inputs": {
-      "text": "adult person, same identity, photorealistic portrait, natural skin",
-      "clip": ["1", 1]
+      "text": "photorealistic img2img edit of the same reference image, same person, same identity",
+      "clip": ["14", 1]
     }
   },
 
@@ -22,8 +46,8 @@
     "class_type": "CLIPTextEncode",
     "_meta": { "title": "Negative Prompt" },
     "inputs": {
-      "text": "child, teenager, minor, underage, low quality, blurry, distorted, watermark, wrong person",
-      "clip": ["1", 1]
+      "text": "low quality, blurry, distorted, watermark, wrong person, bad anatomy",
+      "clip": ["14", 1]
     }
   },
 
@@ -48,7 +72,7 @@
     "class_type": "easy ipadapterApply",
     "_meta": { "title": "IPAdapter Subject Identity" },
     "inputs": {
-      "model": ["1", 0],
+      "model": ["14", 0],
       "image": ["7", 0],
       "preset": "PLUS (high strength)",
       "lora_strength": 0.5,
@@ -84,7 +108,7 @@
       "cfg": 6.5,
       "sampler_name": "dpmpp_2m",
       "scheduler": "karras",
-      "denoise": 0.48
+      "denoise": 0.38
     }
   },
 
@@ -97,12 +121,47 @@
     }
   },
 
+  "15": {
+    "class_type": "VAEEncode",
+    "_meta": { "title": "VAE Encode Refine" },
+    "inputs": {
+      "pixels": ["12", 0],
+      "vae": ["1", 2]
+    }
+  },
+
+  "16": {
+    "class_type": "KSampler",
+    "_meta": { "title": "KSampler Refine Harmony" },
+    "inputs": {
+      "model": ["14", 0],
+      "positive": ["2", 0],
+      "negative": ["3", 0],
+      "latent_image": ["15", 0],
+      "seed": 0,
+      "steps": 22,
+      "cfg": 4.2,
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "denoise": 0.16
+    }
+  },
+
+  "17": {
+    "class_type": "VAEDecode",
+    "_meta": { "title": "VAE Decode Refine" },
+    "inputs": {
+      "samples": ["16", 0],
+      "vae": ["1", 2]
+    }
+  },
+
   "13": {
     "class_type": "SaveImage",
     "_meta": { "title": "Save Result" },
     "inputs": {
       "images": ["12", 0],
-      "filename_prefix": "genesis_character_evolution"
+      "filename_prefix": "genesis_age_mirror"
     }
   }
 }
