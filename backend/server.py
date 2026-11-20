@@ -258,7 +258,7 @@ class GeneratePhotoRequest(ContinuityMetadataFields):
     visual_profile: str = "auto"  # auto | realista | rapido | retrato | referencias | personaje_lora | privado_local
     image_engine: str = ""  # "" | sdxl | z_image_turbo (menú Nude)
     zimage_unet: str = ""  # modelo Z-Image distinto del Turbo, p. ej. la versión NSFW en .gguf
-    allow_auto_privado_routing: bool = False  # True = promover a privado_local por keywords (legacy)
+    allow_auto_privado_routing: bool = True  # adulto → privado_local sin tener que marcar nada
     subject_ref_index: int = Field(0, ge=0, le=23)
     pose_ref_index: int = Field(0, ge=0, le=23)
     style_ref_index: int = Field(0, ge=0, le=23)
@@ -4560,6 +4560,105 @@ async def rerun_series_frame(series_id: str, frame_index: int, background: Backg
 async def list_photo_series():
     """Lista las últimas 50 series."""
     return {"series": _list_series(50)}
+
+
+# ── Asistente Crear ─────────────────────────────────────────────────────────
+class CrearPlanRequest(BaseModel):
+    """Lo mínimo que el asistente necesita preguntar."""
+
+    objetivo: str = "foto"
+    origen: str = "nada"
+    prompt: str = ""
+    estilo: str = ""
+    subject_refs: list[str] = Field(default_factory=list)
+    lora_name: str = ""
+    usar_lora: str = "auto"      # auto | si | no
+    output_count: int = Field(1, ge=1, le=12)
+    aspect_ratio: str = "2:3"
+
+
+async def _crear_estado_motor() -> dict:
+    """Qué hay encendido y qué modelos hay, para no prometer lo imposible."""
+    import genesis_crear_plan as _plan
+
+    comfy_ok = await _comfyui_is_reachable()
+    engine_mode = (engines.config.mode or "").strip() or "mock"
+    checkpoints: list[str] = []
+    loras: list[str] = []
+    if engine_mode == "local_comfyui":
+        try:
+            models = await engines.list_models()
+            checkpoints = list(models.get("checkpoints") or [])
+            loras = list(models.get("loras") or [])
+        except Exception:
+            pass
+    klein_ready = False
+    try:
+        import klein_edit as _klein
+
+        klein_ready = bool((_klein.status() or {}).get("ready"))
+    except Exception:
+        pass
+
+    avisos: list[str] = []
+    if comfy_ok and engine_mode != "local_comfyui":
+        avisos.append(
+            "ComfyUI está respondiendo pero el motor de Génesis está en modo "
+            f"«{engine_mode}». Pon ENGINE_MODE=local_comfyui en backend/.env: hasta "
+            "entonces no se listan tus modelos ni tus LoRAs."
+        )
+    if not comfy_ok:
+        avisos.append(
+            "ComfyUI no responde. Arráncalo desde el launcher de Génesis: sin él no "
+            "hay desnudo, ni referencias de cara, ni tus modelos."
+        )
+    return {
+        "comfy_ok": comfy_ok,
+        "engine_mode": engine_mode,
+        "klein_ready": klein_ready,
+        "checkpoints": checkpoints,
+        "loras": loras,
+        "avisos_motor": avisos,
+        "_plan_mod": _plan,
+    }
+
+
+@api.get("/crear/opciones")
+async def crear_opciones():
+    """Preguntas del asistente + qué está realmente disponible ahora mismo."""
+    estado = await _crear_estado_motor()
+    plan_mod = estado.pop("_plan_mod")
+    return {
+        "objetivos": plan_mod.OBJETIVOS,
+        "origenes": plan_mod.ORIGENES,
+        "estilos_ilustracion": plan_mod.ESTILOS_ILUSTRACION,
+        "estado": estado,
+    }
+
+
+@api.post("/crear/plan")
+async def crear_plan(req: CrearPlanRequest):
+    """Devuelve el plan explicado y el body exacto para /api/generate/photo."""
+    estado = await _crear_estado_motor()
+    plan_mod = estado.pop("_plan_mod")
+    plan = plan_mod.build_plan(
+        objetivo=req.objetivo,
+        origen=req.origen,
+        prompt=req.prompt,
+        estilo=req.estilo,
+        subject_refs=req.subject_refs,
+        lora_name=req.lora_name,
+        usar_lora=req.usar_lora,
+        output_count=req.output_count,
+        aspect=req.aspect_ratio,
+        comfy_ok=estado["comfy_ok"],
+        klein_ready=estado["klein_ready"],
+        installed_checkpoints=estado["checkpoints"],
+        installed_loras=estado["loras"],
+    )
+    plan["avisos"] = list(estado["avisos_motor"]) + list(plan.get("avisos") or [])
+    plan["estado"] = {k: v for k, v in estado.items() if k != "avisos_motor"}
+    return plan
 
 
 @api.post("/generate/photo", response_model=JobOut)

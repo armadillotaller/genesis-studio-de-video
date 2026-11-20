@@ -18,6 +18,7 @@ const TrainingPanel = lazy(() => import("./components/TrainingPanel"));
 import Gallery from "./components/Gallery";
 import ImageLabPanel from "./components/ImageLabPanel";
 import CrearFotografiaPanel from "./components/CrearFotografiaPanel";
+import CrearAsistentePanel from "./components/CrearAsistentePanel";
 import CrearGuiadoPanel from "./components/CrearGuiadoPanel";
 import ImageLightbox from "./components/ImageLightbox";
 import JobPreviewModal from "./components/JobPreviewModal";
@@ -234,7 +235,8 @@ const TOOLS = [
 ];
 
 const HERO_COPY = {
-    crear_guiado: { title: "Crear",                            sub: "Ilustración o fotografía. Una pregunta y el motor prepara el resto." },
+    crear: { title: "Crear",                                   sub: "Dime qué quieres y el programa elige el motor. Te lo cuenta antes de generar." },
+    crear_guiado: { title: "Crear (ilustración guiada)",                            sub: "Ilustración o fotografía. Una pregunta y el motor prepara el resto." },
     foto:        { title: "Crear Fotografía",                      sub: "Texto + modelo + pose + lugar + estilo → imagen real. FLUX y ComfyUI como motores invisibles." },
     foto_refs:   { title: "Tú en otra escena",                   sub: "Tus fotos (tu cara y cuerpo) + fotos de la escena a imitar · ComfyUI te coloca en esas poses y situaciones. Álbum: una imagen por cada escena." },
     i2v:         { title: "Crea a la velocidad del pensamiento",  sub: "Anima imágenes, escribe escenas o construye personajes — todo en un solo lugar." },
@@ -688,7 +690,7 @@ export default function App() {
         if (previewJob?.id === id) setPreviewJob(null);
     }
 
-    async function submitPhoto(payload, onResult) {
+    async function submitPhoto(payload, onResult, endpoint = "/generate/photo") {
         setApiError(null);
         setSubmitting(true);
         const body = mergeContinuityIntoPayload(payload, "foto");
@@ -697,7 +699,7 @@ export default function App() {
             body.continuity_seed = lockedSeed;
         }
         try {
-            const r = await api.post("/generate/photo", body);
+            const r = await api.post(endpoint, body);
             const job = r.data;
             setCurrentJob(job);
             setJobs(prev => [job, ...prev]);
@@ -1076,6 +1078,22 @@ export default function App() {
                                     onDelete={deleteJob}
                                     onCopyPrompt={j => navigator.clipboard?.writeText(j.prompt || "")}
                                 />
+                            </section>
+                        )}
+
+                        {view === "crear" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-crear">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <div className="studio-workspace-card">
+                                <ActiveProjectBanner />
+                                <CrearAsistentePanel
+                                    onSubmit={submitPhoto}
+                                    submitting={submitting}
+                                    onError={setApiError}
+                                />
+                                </div>
                             </section>
                         )}
 

@@ -75,7 +75,10 @@ SAMPLE_VIDEOS = [
 
 class EngineConfig:
     def __init__(self) -> None:
-        self.mode: str = os.environ.get("ENGINE_MODE", "mock")
+        # Génesis es un estudio local: si no se dice otra cosa, ComfyUI.
+        # Con "mock" el programa devolvía muestras y no listaba modelos ni LoRAs,
+        # que es lo que hacía parecer que nada funcionaba.
+        self.mode: str = os.environ.get("ENGINE_MODE", "local_comfyui")
         self.hf_space_id: str = os.environ.get("HF_SPACE_ID", "FrameAI4687/Omni-Video-Factory")
         self.hf_token: Optional[str] = os.environ.get("HF_TOKEN") or None
         self.hf_api_name: Optional[str] = (

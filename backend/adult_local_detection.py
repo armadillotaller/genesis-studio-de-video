@@ -46,8 +46,14 @@ def resolve_effective_visual_profile(
     if profile == "privado_local":
         return "privado_local", False, ""
 
-    if local_engine and profile == "auto" and detect_adult_local_intent(combined):
-        return "privado_local", True, "local_engine_adult"
+    if profile == "auto" and detect_adult_local_intent(combined):
+        # El contenido adulto va SIEMPRE a local. Si no hay motor local, el
+        # router privado_local lo dirá claramente en vez de mandarlo a la nube,
+        # que lo modera y devuelve una imagen genérica.
+        reason = "local_engine_adult" if local_engine else "prompt_adult_local"
+        if has_refs:
+            reason = "refs_adult_local"
+        return "privado_local", True, reason
 
     if detect_adult_local_intent(combined) and (allow_keyword_promotion or has_refs):
         reason = "refs_adult_local" if has_refs else "prompt_adult_local"

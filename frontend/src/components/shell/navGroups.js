@@ -23,7 +23,9 @@ export const NAV_EQUIVALENCE = [
 
     // ── CREAR ─────────────────────────────────────────────────────────────
     { block: "Crear",      viewId: "home",               label: "Inicio",                icon: Home,              status: "real" },
-    { block: "Crear",      viewId: "crear_guiado",       label: "Crear",                 icon: Sparkles,          status: "real",
+    { block: "Crear",      viewId: "crear",              label: "Crear (asistente)",     icon: Sparkles,          status: "real",
+        requirement: "Te pregunta qué quieres y elige el motor" },
+    { block: "Crear",      viewId: "crear_guiado",       label: "Ilustración guiada",    icon: Sparkles,          status: "real",
         requirement: "Pregunta a pregunta. El motor elige el resto." },
     { block: "Crear",      viewId: "foto",               label: "Crear Fotografía",      icon: Aperture,          status: "real",
         requirement: "Menú completo. Se queda hasta probar el camino nuevo." },

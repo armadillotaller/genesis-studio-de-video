@@ -9,10 +9,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from adult_local_detection import resolve_effective_visual_profile  # noqa: E402
 
 
-def test_no_keyword_promotion_by_default():
+def test_adulto_siempre_va_a_local_aunque_no_se_marque_nada():
+    """El contenido adulto nunca debe salir a la nube, que lo modera.
+
+    Antes hacía falta marcar un selector escondido (allow_keyword_promotion) y,
+    sin marcarlo, el prompt adulto acababa en un modelo genérico o en cloud.
+    """
     profile, promoted, reason = resolve_effective_visual_profile(
         "auto",
         narrative="mujer desnuda en la playa",
+        allow_keyword_promotion=False,
+    )
+    assert profile == "privado_local"
+    assert promoted is True
+    assert reason == "prompt_adult_local"
+
+
+def test_prompt_sin_adulto_no_se_promueve():
+    profile, promoted, reason = resolve_effective_visual_profile(
+        "auto",
+        narrative="retrato de un pescador en el muelle",
         allow_keyword_promotion=False,
     )
     assert profile == "auto"
