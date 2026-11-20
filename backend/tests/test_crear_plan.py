@@ -62,3 +62,35 @@ def test_comfyui_apagado_avisa_de_la_nube():
     plan = build_plan(objetivo="foto", prompt="un pescador", comfy_ok=False)
     assert "nube" in plan["donde_se_genera"].lower()
     assert any("ComfyUI" in a for a in plan["avisos"])
+
+
+def test_personaje_con_canon_fija_refs_y_semilla():
+    """Lo que hace que el personaje salga igual en todas las viñetas."""
+    plan = build_plan(
+        objetivo="ilustracion", origen="personaje", estilo="line_art",
+        prompt="Prudencio discute con el alcalde", comfy_ok=True,
+        personaje={
+            "nombre": "Prudencio",
+            "refs": ["/static/uploads/c1.png", "/static/uploads/c2.png"],
+            "semilla": 123456,
+            "notas": "barba blanca corta, boina",
+            "lora": "",
+        },
+    )
+    assert plan["puede_generar"] is True
+    assert plan["body"]["continuity_seed"] == 123456
+    assert len(plan["body"]["subject_refs"]) == 2
+
+
+def test_personaje_sin_canon_no_promete_parecido():
+    plan = build_plan(
+        objetivo="ilustracion", origen="personaje", prompt="una viñeta",
+        comfy_ok=True, personaje={"nombre": "Prudencio", "refs": []},
+    )
+    assert plan["puede_generar"] is False
+    assert plan["accion_sugerida"] == "crear_canon"
+
+
+def test_personaje_no_elegido_se_bloquea():
+    plan = build_plan(objetivo="foto", origen="personaje", prompt="algo", comfy_ok=True)
+    assert plan["puede_generar"] is False

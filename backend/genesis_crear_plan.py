@@ -79,6 +79,7 @@ def build_plan(
     aspect: str = "2:3",
     comfy_ok: bool = False,
     klein_ready: bool = False,
+    personaje: dict[str, Any] | None = None,
     installed_checkpoints: list[str] | None = None,
     installed_loras: list[str] | None = None,
 ) -> dict[str, Any]:
@@ -103,10 +104,11 @@ def build_plan(
     avisos: list[str] = []
     bloqueos: list[str] = []
     endpoint = "/generate/photo"
+    accion_sugerida = ""
 
     body: dict[str, Any] = {
         "prompt": prompt,
-        "subject_refs": refs,
+        "subject_refs": [],
         "output_count": max(1, min(int(output_count or 1), 12)),
         "aspect_ratio": aspect or "2:3",
         "quality_mode": "quality",
@@ -121,11 +123,39 @@ def build_plan(
         bloqueos.append("Escribe qué quieres ver. Sin texto y sin foto no hay nada que generar.")
 
     # ── ¿De quién? ─────────────────────────────────────────────────────────
-    if origen in {"foto", "personaje"} and not refs and not lora_name:
+    canon_semilla = 0
+    if origen == "personaje":
+        if not personaje:
+            bloqueos.append("Elige el personaje de tu biblioteca.")
+        else:
+            nombre_pj = (personaje.get("nombre") or "ese personaje").strip()
+            canon_refs = [r for r in (personaje.get("refs") or []) if r]
+            if canon_refs:
+                refs = canon_refs[:4]
+                canon_semilla = int(personaje.get("semilla") or 0)
+                pasos.append(
+                    f"Uso el canónigo de {nombre_pj}: sus vistas aprobadas como "
+                    "referencia y su misma semilla, para que salga igual que "
+                    "en las otras viñetas."
+                )
+                notas_pj = (personaje.get("notas") or "").strip()
+                if notas_pj:
+                    pasos.append(f"Añado sus rasgos fijos: {notas_pj}.")
+                if personaje.get("lora") and usar_lora != "no" and not lora_name:
+                    lora_name = personaje["lora"]
+                    pasos.append(f"Y su LoRA entrenada: {_nombre_corto(lora_name)}.")
+            else:
+                bloqueos.append(
+                    f"{nombre_pj} todavía no tiene canónigo, así que no puedo "
+                    "garantizar que salga igual. Créalo primero: son unos minutos "
+                    "y vale para todo el cómic."
+                )
+                accion_sugerida = "crear_canon"
+    elif origen == "foto" and not refs and not lora_name:
         bloqueos.append(
-            "Has elegido partir de una persona, pero no has subido foto ni elegido personaje."
+            "Has elegido partir de una foto, pero no has subido ninguna."
         )
-    if refs:
+    if refs and origen != "personaje":
         pasos.append(f"Mantengo la cara de la foto que has subido ({len(refs)} imagen(es)).")
 
     # ── LoRA: decisión explícita, nunca a escondidas ────────────────────────
@@ -143,9 +173,10 @@ def build_plan(
             body["color_mode"] = "bw"
         body["visual_profile"] = "auto"
         pasos.insert(0, f"Ilustración en estilo «{_label(ESTILOS_ILUSTRACION, body['style_preset'])}».")
-        if refs:
-            body["guided_intent"] = "illustration_continue"
-            pasos.append("Copio la línea, la tinta y el papel de la lámina de referencia.")
+        if refs and not comfy_ok:
+            bloqueos.append(
+                "Mantener a esa persona en la ilustración necesita ComfyUI local. Arráncalo."
+            )
 
     elif objetivo == "escena":
         if not refs:
@@ -211,7 +242,10 @@ def build_plan(
             )
 
     if endpoint == "/generate/photo":
+        body["subject_refs"] = refs
         body["lora_name"] = lora_elegida if (lora_elegida and usar_lora != "no") else ""
+        if canon_semilla:
+            body["continuity_seed"] = canon_semilla
 
     # ── Dónde se genera: la frase que el usuario necesita leer ─────────────
     solo_local = (
@@ -239,6 +273,7 @@ def build_plan(
         "avisos": avisos,
         "bloqueos": bloqueos,
         "puede_generar": not bloqueos,
+        "accion_sugerida": accion_sugerida,
         "endpoint": endpoint,
         "body": body,
     }

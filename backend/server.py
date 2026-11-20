@@ -4562,6 +4562,185 @@ async def list_photo_series():
     return {"series": _list_series(50)}
 
 
+# ── Canónigo de personaje ───────────────────────────────────────────────────
+class CanonPersonajeRequest(BaseModel):
+    """Hoja de personaje a partir de las fotos que ya hay del personaje."""
+
+    subject_refs: list[str] = Field(default_factory=list)   # vacío = las del personaje
+    vistas: list[str] = Field(default_factory=list)         # vacío = las 6 habituales
+    estilo: str = "comic"
+    semilla: Optional[int] = Field(None, ge=0)
+    notas_fisicas: str = ""
+
+
+class CanonAprobarRequest(BaseModel):
+    """Las vistas que el autor da por buenas pasan a ser el canónigo."""
+
+    urls: list[str] = Field(default_factory=list)
+    semilla: Optional[int] = Field(None, ge=0)
+    estilo: str = ""
+    vistas: list[str] = Field(default_factory=list)
+
+
+@api.get("/canon/catalogo")
+async def canon_catalogo():
+    """Vistas y estilos disponibles para la hoja de personaje."""
+    import genesis_canon_personaje as canon
+
+    return {
+        "vistas": canon.VISTAS,
+        "vistas_por_defecto": canon.VISTAS_POR_DEFECTO,
+        "estilos": canon.ESTILOS,
+    }
+
+
+@api.get("/characters/{character_id}/canon")
+async def obtener_canon(character_id: str):
+    """Canónigo guardado del personaje, si lo tiene, y la última hoja lanzada."""
+    doc = await _get_character_or_404(character_id)
+    pack = doc.get("canon_pack") or None
+    serie = None
+    series_id = (doc.get("canon_series_id") or "").strip()
+    if series_id:
+        from series_batch_engine import load_series
+
+        serie = load_series(series_id)
+    jobs: list[dict] = []
+    if series_id:
+        cursor = db.jobs.find({"params._series_id": series_id}, {"_id": 0}).sort("created_at", 1)
+        jobs = await cursor.to_list(length=40)
+    return {
+        "character_id": character_id,
+        "name": doc.get("name") or "",
+        "tiene_canon": bool(pack and (pack.get("urls") or [])),
+        "canon": pack,
+        "canon_series_id": series_id or None,
+        "serie": serie,
+        "vistas_generadas": [
+            {
+                "id": j.get("id"),
+                "vista": ((j.get("params") or {}).get("_canon_vista") or ""),
+                "status": j.get("status"),
+                "image_url": j.get("image_url") or j.get("thumbnail_url") or "",
+                "error": j.get("error") or "",
+            }
+            for j in jobs
+        ],
+    }
+
+
+@api.post("/characters/{character_id}/canon")
+async def crear_canon(
+    character_id: str,
+    body: CanonPersonajeRequest,
+    background: BackgroundTasks,
+):
+    """Genera la hoja de personaje: una imagen por vista, misma cara, misma semilla."""
+    import genesis_canon_personaje as canon
+
+    doc = await _get_character_or_404(character_id)
+    refs = [r for r in (body.subject_refs or []) if r] or list(doc.get("image_urls") or [])
+    if not refs:
+        raise HTTPException(
+            422,
+            "Este personaje no tiene ninguna foto. Sube 2 o más imágenes suyas antes "
+            "de crear el canónigo: son las que sostienen el parecido.",
+        )
+    await _require_comfyui(
+        "canon_requires_comfyui",
+        "La hoja de personaje usa las fotos como referencia y eso necesita ComfyUI "
+        "local. Arráncalo desde el launcher de Génesis.",
+    )
+
+    plan = canon.plan_canon(
+        nombre=doc.get("name") or "",
+        notas_fisicas=(body.notas_fisicas or doc.get("notes_physical") or ""),
+        trigger=(doc.get("trigger_word") or "") if doc.get("lora_library_filename") else "",
+        estilo=body.estilo,
+        vistas=body.vistas,
+        refs=refs,
+        semilla=body.semilla,
+    )
+
+    series_id = uuid.uuid4().hex
+    lora = (doc.get("lora_library_filename") or "").strip()
+    creados: list[dict] = []
+    for vista in plan["vistas"]:
+        peticion = GeneratePhotoRequest(
+            prompt=vista["prompt"],
+            subject_refs=refs[:4],
+            painting_negative_prompt=plan["negativo"],
+            composition_hint=vista["composition_hint"],
+            visual_profile="referencias",
+            aspect_ratio="2:3",
+            quality_mode="quality",
+            lora_name=lora,
+            flux_mode="local",
+            series_id=series_id,
+            continuity_seed=plan["semilla"],
+        )
+        job = await generate_photo(peticion, background)
+        job_dict = job.model_dump() if hasattr(job, "model_dump") else dict(job)
+        await db.jobs.update_one(
+            {"id": job_dict["id"]},
+            {"$set": {"params._canon_vista": vista["id"],
+                      "params._canon_character_id": character_id}},
+        )
+        creados.append({"job_id": job_dict["id"], "vista": vista["id"], "label": vista["label"]})
+
+    await db.characters.update_one(
+        {"id": character_id},
+        {"$set": {
+            "canon_series_id": series_id,
+            "canon_semilla": plan["semilla"],
+            "canon_estilo": plan["estilo"],
+            "updated_at": now_iso(),
+        }},
+    )
+    return {
+        "character_id": character_id,
+        "series_id": series_id,
+        "semilla": plan["semilla"],
+        "estilo": plan["estilo"],
+        "vistas": creados,
+        "mensaje": (
+            f"{len(creados)} vistas en cola, todas con la misma semilla y tus "
+            "fotos como referencia. Cuando acaben, elige las buenas y pulsa "
+            "«Guardar canónigo»."
+        ),
+    }
+
+
+@api.post("/characters/{character_id}/canon/aprobar")
+async def aprobar_canon(character_id: str, body: CanonAprobarRequest):
+    """Guarda las vistas buenas como canónigo del personaje."""
+    import genesis_canon_personaje as canon
+
+    doc = await _get_character_or_404(character_id)
+    if not body.urls:
+        raise HTTPException(422, "Elige al menos una vista buena para guardar el canónigo.")
+    pack = canon.pack_aprobado(
+        urls=body.urls,
+        semilla=body.semilla or doc.get("canon_semilla") or 0,
+        estilo=body.estilo or doc.get("canon_estilo") or "comic",
+        vistas=body.vistas,
+        notas_fisicas=doc.get("notes_physical") or "",
+        trigger=(doc.get("trigger_word") or ""),
+    )
+    await db.characters.update_one(
+        {"id": character_id},
+        {"$set": {"canon_pack": pack, "updated_at": now_iso()}},
+    )
+    return {
+        "character_id": character_id,
+        "canon": pack,
+        "mensaje": (
+            "Canónigo guardado. A partir de ahora, al elegir este personaje en el "
+            "asistente se usan estas vistas y esta semilla, así que sale igual."
+        ),
+    }
+
+
 # ── Asistente Crear ─────────────────────────────────────────────────────────
 class CrearPlanRequest(BaseModel):
     """Lo mínimo que el asistente necesita preguntar."""
@@ -4575,6 +4754,7 @@ class CrearPlanRequest(BaseModel):
     usar_lora: str = "auto"      # auto | si | no
     output_count: int = Field(1, ge=1, le=12)
     aspect_ratio: str = "2:3"
+    character_id: str = ""
 
 
 async def _crear_estado_motor() -> dict:
@@ -4628,10 +4808,26 @@ async def crear_opciones():
     """Preguntas del asistente + qué está realmente disponible ahora mismo."""
     estado = await _crear_estado_motor()
     plan_mod = estado.pop("_plan_mod")
+    personajes = await db.characters.find(
+        {}, {"_id": 0, "id": 1, "name": 1, "canon_pack": 1, "image_urls": 1,
+             "lora_library_filename": 1}
+    ).sort("name", 1).to_list(length=200)
     return {
         "objetivos": plan_mod.OBJETIVOS,
         "origenes": plan_mod.ORIGENES,
         "estilos_ilustracion": plan_mod.ESTILOS_ILUSTRACION,
+        "personajes": [
+            {
+                "id": p.get("id"),
+                "nombre": p.get("name") or "",
+                "tiene_canon": bool((p.get("canon_pack") or {}).get("urls")),
+                "tiene_lora": bool(p.get("lora_library_filename")),
+                "fotos": len(p.get("image_urls") or []),
+                "miniatura": ((p.get("canon_pack") or {}).get("urls")
+                              or p.get("image_urls") or [""])[0],
+            }
+            for p in personajes
+        ],
         "estado": estado,
     }
 
@@ -4641,6 +4837,24 @@ async def crear_plan(req: CrearPlanRequest):
     """Devuelve el plan explicado y el body exacto para /api/generate/photo."""
     estado = await _crear_estado_motor()
     plan_mod = estado.pop("_plan_mod")
+
+    personaje = None
+    if (req.character_id or "").strip():
+        import genesis_canon_personaje as canon
+
+        doc = await db.characters.find_one({"id": req.character_id.strip()}, {"_id": 0})
+        if not doc:
+            raise HTTPException(404, "Personaje no encontrado")
+        pack = doc.get("canon_pack") or {}
+        personaje = {
+            "nombre": doc.get("name") or "",
+            "refs": canon.refs_para_generar(pack),
+            "semilla": pack.get("semilla") or doc.get("canon_semilla") or 0,
+            "notas": pack.get("notas_fisicas") or doc.get("notes_physical") or "",
+            "lora": doc.get("lora_library_filename") or "",
+            "tiene_canon": bool(pack.get("urls")),
+        }
+
     plan = plan_mod.build_plan(
         objetivo=req.objetivo,
         origen=req.origen,
@@ -4653,6 +4867,7 @@ async def crear_plan(req: CrearPlanRequest):
         aspect=req.aspect_ratio,
         comfy_ok=estado["comfy_ok"],
         klein_ready=estado["klein_ready"],
+        personaje=personaje,
         installed_checkpoints=estado["checkpoints"],
         installed_loras=estado["loras"],
     )

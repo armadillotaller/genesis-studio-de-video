@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { absUrl, api } from "../lib/api";
 import { photoDropProps } from "../lib/photoDrop";
+import CanonPersonajeBox from "./CanonPersonajeBox";
 import "./crear-asistente.css";
 
 const ASPECTS = ["2:3", "3:2", "1:1", "16:9", "9:16"];
@@ -26,6 +27,7 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
     const [usarLora, setUsarLora] = useState("auto");
     const [count, setCount] = useState(1);
     const [aspect, setAspect] = useState("2:3");
+    const [personajeId, setPersonajeId] = useState("");
     const [plan, setPlan] = useState(null);
     const [planeando, setPlaneando] = useState(false);
     const [salida, setSalida] = useState([]);
@@ -54,6 +56,7 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
                 usar_lora: usarLora,
                 output_count: Number(count) || 1,
                 aspect_ratio: aspect,
+                character_id: personajeId,
             });
             setPlan(r.data);
         } catch (e) {
@@ -62,7 +65,7 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
         } finally {
             setPlaneando(false);
         }
-    }, [objetivo, origen, prompt, estilo, refs, loraName, usarLora, count, aspect, onError]);
+    }, [objetivo, origen, prompt, estilo, refs, loraName, usarLora, count, aspect, personajeId, onError]);
 
     useEffect(() => {
         const t = setTimeout(pedirPlan, 350);
@@ -103,8 +106,8 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
     const estado = opciones.estado || {};
     const avisosMotor = estado.avisos_motor || [];
     const loras = estado.loras || [];
+    const personajes = opciones.personajes || [];
     const esIlustracion = objetivo === "ilustracion";
-    const pidePersona = origen === "foto" || origen === "personaje";
 
     return (
         <div className="ca-wrap">
@@ -150,7 +153,43 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
                         ))}
                     </div>
 
-                    {pidePersona && (
+                    {origen === "personaje" && (
+                        <div className="ca-field">
+                            <span className="ca-field__label">Qué personaje</span>
+                            {personajes.length === 0 ? (
+                                <p className="ca-card__hint" style={{ margin: 0 }}>
+                                    No tienes personajes todavía. Créalo en Personajes · Biblioteca,
+                                    súbele las fotos que ya tengas y vuelve aquí.
+                                </p>
+                            ) : (
+                                <div className="ca-chips">
+                                    {personajes.map((p) => (
+                                        <button
+                                            key={p.id}
+                                            type="button"
+                                            className="ca-chip"
+                                            aria-pressed={personajeId === p.id}
+                                            onClick={() => setPersonajeId(p.id)}
+                                        >
+                                            {p.nombre}
+                                            {p.tiene_canon ? " ✓" : ` · ${p.fotos} foto(s)`}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {origen === "personaje" && personajeId && (
+                        <CanonPersonajeBox
+                            characterId={personajeId}
+                            nombre={personajes.find((p) => p.id === personajeId)?.nombre || ""}
+                            onListo={pedirPlan}
+                            onError={onError}
+                        />
+                    )}
+
+                    {origen === "foto" && (
                         <div
                             className="ca-ups"
                             {...photoDropProps({ disabled: subiendo || refs.length >= 4, onFiles: subirFotos })}
