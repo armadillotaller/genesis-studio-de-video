@@ -17,6 +17,8 @@ export default function CanonPersonajeBox({ characterId, nombre = "", onListo, o
     const [lanzando, setLanzando] = useState(false);
     const [elegidas, setElegidas] = useState([]);
     const [guardando, setGuardando] = useState(false);
+    const [entrenando, setEntrenando] = useState(false);
+    const [aviso, setAviso] = useState("");
     const timer = useRef(null);
 
     useEffect(() => {
@@ -86,6 +88,21 @@ export default function CanonPersonajeBox({ characterId, nombre = "", onListo, o
         }
     }
 
+    async function entrenarLora() {
+        setEntrenando(true);
+        setAviso("");
+        try {
+            const r = await api.post(`/characters/${characterId}/canon/entrenar`, {});
+            setAviso([r.data.mensaje, r.data.aviso].filter(Boolean).join(" "));
+            await leerEstado();
+        } catch (e) {
+            const d = e?.response?.data?.detail;
+            onError?.((d && typeof d === "object" && d.message) || d || "No he podido lanzar el entrenamiento.");
+        } finally {
+            setEntrenando(false);
+        }
+    }
+
     if (!catalogo || !characterId) return null;
 
     const generadas = estado?.vistas_generadas || [];
@@ -104,6 +121,10 @@ export default function CanonPersonajeBox({ characterId, nombre = "", onListo, o
                 Después eliges las vistas buenas y eso queda como canónigo: a partir de ahí,
                 en cada viñeta sale el mismo personaje.
             </p>
+
+            {catalogo.lora_hoja_nota && (
+                <p className="ca-card__hint" style={{ margin: 0 }}>{catalogo.lora_hoja_nota}</p>
+            )}
 
             <div className="ca-field">
                 <span className="ca-field__label">Estilo de la hoja</span>
@@ -212,6 +233,27 @@ export default function CanonPersonajeBox({ characterId, nombre = "", onListo, o
                     </button>
                 </>
             )}
+
+            {estado?.tiene_canon && (
+                <>
+                    <p className="ca-card__hint" style={{ margin: 0 }}>
+                        Con el canónigo guardado ya puedes dibujar. Si quieres el máximo
+                        parecido para un protagonista, entrena su LoRA: cojo las vistas
+                        aprobadas más sus fotos originales, monto el dataset y lanzo Kohya
+                        sin que tengas que tocar nada más.
+                    </p>
+                    <button
+                        type="button"
+                        className="ca-go"
+                        disabled={entrenando}
+                        onClick={entrenarLora}
+                    >
+                        {entrenando ? "Montando dataset y lanzando…" : "Entrenar la LoRA con este canónigo"}
+                    </button>
+                </>
+            )}
+
+            {aviso && <div className="ca-note ca-note--warn">{aviso}</div>}
         </div>
     );
 }

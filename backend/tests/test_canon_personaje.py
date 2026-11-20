@@ -50,3 +50,27 @@ def test_refs_para_generar_limita_las_referencias():
     pack = canon.pack_aprobado(urls=[f"/u/{i}.png" for i in range(8)], semilla=1)
     assert len(canon.refs_para_generar(pack)) == 4
     assert canon.refs_para_generar(None) == []
+
+
+def test_detecta_la_lora_de_hoja_por_el_nombre():
+    assert canon.lora_hoja_disponible(
+        ["x.safetensors", "CharacterSheet_TripleView_FLUX2.safetensors"]
+    ) == "CharacterSheet_TripleView_FLUX2.safetensors"
+    assert canon.lora_hoja_disponible(["charturner_v2.safetensors"])
+    assert canon.lora_hoja_disponible(["juggernaut_xl.safetensors"]) == ""
+    assert canon.lora_hoja_disponible(None) == ""
+
+
+def test_con_lora_de_hoja_esa_vista_va_primera_y_lleva_la_lora():
+    plan = canon.plan_canon(
+        lora_hoja="CharacterSheet_TripleView.safetensors", vistas=["frente", "perfil"]
+    )
+    assert plan["vistas"][0]["id"] == "hoja"
+    assert plan["vistas"][0]["lora"] == "CharacterSheet_TripleView.safetensors"
+    assert plan["vistas"][1]["lora"] == ""
+
+
+def test_sin_lora_de_hoja_no_se_inventa_esa_vista():
+    plan = canon.plan_canon(vistas=["frente"])
+    assert [v["id"] for v in plan["vistas"]] == ["frente"]
+    assert plan["lora_hoja"] == ""

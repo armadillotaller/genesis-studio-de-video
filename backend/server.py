@@ -4587,10 +4587,26 @@ async def canon_catalogo():
     """Vistas y estilos disponibles para la hoja de personaje."""
     import genesis_canon_personaje as canon
 
+    loras: list[str] = []
+    try:
+        modelos = await engines.list_models()
+        loras = list(modelos.get("loras") or [])
+    except Exception:
+        pass
+    hoja = canon.lora_hoja_disponible(loras)
     return {
         "vistas": canon.VISTAS,
         "vistas_por_defecto": canon.VISTAS_POR_DEFECTO,
         "estilos": canon.ESTILOS,
+        "lora_hoja": hoja,
+        "lora_hoja_nota": (
+            f"Usaré {hoja.replace('.safetensors', '')} para sacar frente, lateral "
+            "y espalda en una sola imagen."
+            if hoja else
+            "Si dejas una LoRA tipo CharacterSheet o TripleView en "
+            "ComfyUI/models/loras, la hoja saldrá además en una sola imagen, que "
+            "es lo más fiel. El programa la detecta sola; no hay que configurar nada."
+        ),
     }
 
 
@@ -4652,7 +4668,15 @@ async def crear_canon(
         "local. Arráncalo desde el launcher de Génesis.",
     )
 
+    loras_instaladas: list[str] = []
+    try:
+        modelos = await engines.list_models()
+        loras_instaladas = list(modelos.get("loras") or [])
+    except Exception:
+        pass
+
     plan = canon.plan_canon(
+        lora_hoja=canon.lora_hoja_disponible(loras_instaladas),
         nombre=doc.get("name") or "",
         notas_fisicas=(body.notas_fisicas or doc.get("notes_physical") or ""),
         trigger=(doc.get("trigger_word") or "") if doc.get("lora_library_filename") else "",
@@ -4674,7 +4698,7 @@ async def crear_canon(
             visual_profile="referencias",
             aspect_ratio="2:3",
             quality_mode="quality",
-            lora_name=lora,
+            lora_name=(vista.get("lora") or lora),
             flux_mode="local",
             series_id=series_id,
             continuity_seed=plan["semilla"],
@@ -4702,6 +4726,7 @@ async def crear_canon(
         "series_id": series_id,
         "semilla": plan["semilla"],
         "estilo": plan["estilo"],
+        "lora_hoja": plan.get("lora_hoja") or "",
         "vistas": creados,
         "mensaje": (
             f"{len(creados)} vistas en cola, todas con la misma semilla y tus "
@@ -4737,6 +4762,128 @@ async def aprobar_canon(character_id: str, body: CanonAprobarRequest):
         "mensaje": (
             "Canónigo guardado. A partir de ahora, al elegir este personaje en el "
             "asistente se usan estas vistas y esta semilla, así que sale igual."
+        ),
+    }
+
+
+class CanonEntrenarRequest(BaseModel):
+    """Del canónigo a la LoRA sin pasos manuales."""
+
+    max_train_steps: int = Field(2000, ge=100, le=100_000)
+    model_family: str = Field("sdxl", pattern="^(sd15|sdxl)$")
+    repeat: int = Field(50, ge=1, le=999)
+
+
+@api.post("/characters/{character_id}/canon/entrenar")
+async def entrenar_desde_canon(character_id: str, body: CanonEntrenarRequest):
+    """Canónigo → dataset → Kohya, de una vez.
+
+    Mete las vistas aprobadas junto a las fotos originales, selecciona todo,
+    prepara el árbol de Kohya y lanza el entrenamiento. El usuario no tiene que
+    tocar ninguna otra pantalla.
+    """
+    doc = await _get_character_or_404(character_id)
+    pack = doc.get("canon_pack") or {}
+    urls = [u for u in (pack.get("urls") or []) if u]
+    if not urls:
+        raise HTTPException(
+            422,
+            "Este personaje no tiene canónigo guardado. Genera la hoja de "
+            "personaje y guarda las vistas buenas antes de entrenar.",
+        )
+
+    slug = (doc.get("character_slug") or "").strip()
+    if not slug:
+        raise HTTPException(422, "El personaje no tiene carpeta de dataset.")
+    root = character_pipeline.character_root(DATASETS_DIR, slug)
+    character_pipeline.ensure_character_tree(root)
+    raw = root / "raw"
+    raw.mkdir(parents=True, exist_ok=True)
+
+    # 1) Las vistas aprobadas entran en raw, junto a las fotos que ya había.
+    copiadas = 0
+    perdidas: list[str] = []
+    for url in urls:
+        nombre = (url or "").rsplit("/", 1)[-1]
+        origen = UPLOAD_DIR / nombre
+        if not origen.is_file():
+            perdidas.append(url)
+            continue
+        destino = raw / f"canon_{nombre}"
+        if not destino.exists():
+            shutil.copy2(origen, destino)
+        copiadas += 1
+    if not copiadas:
+        raise HTTPException(
+            422,
+            "No he encontrado en disco las imágenes del canónigo. Vuelve a "
+            "generar la hoja de personaje.",
+        )
+
+    # 2) Todo lo de raw pasa a selected: canónigo + originales.
+    seleccion = character_pipeline.sync_selected_from_raw(raw, root / "selected", None)
+    total = character_pipeline.count_images(root / "selected")
+
+    # 3) Árbol de Kohya con el trigger del personaje.
+    trigger = (doc.get("trigger_word") or slug).strip()
+    prep = character_pipeline.prepare_kohya_train_tree(
+        root,
+        trigger_word=trigger,
+        character_slug=slug,
+        character_type=str(doc.get("character_type") or "person"),
+        repeat=body.repeat,
+        overwrite_captions=False,
+    )
+    if not prep.get("ok"):
+        await _char_update(
+            character_id,
+            {"status": "error", "error_message": prep.get("error", "prepare")},
+        )
+        raise HTTPException(400, prep.get("error", "No se pudo preparar el dataset"))
+    await _char_update(
+        character_id,
+        {"status": "dataset_preparado", "error_message": "", "last_prepare": prep},
+    )
+
+    # 4) Lanzar Kohya con los valores del personaje.
+    aviso = ""
+    if total < 10:
+        aviso = (
+            f"Solo hay {total} imágenes. Con menos de 10 la LoRA aprende peor: "
+            "añade más vistas al canónigo o más fotos del personaje si el "
+            "parecido no te convence."
+        )
+    try:
+        lanzado = await character_train_lora(
+            character_id,
+            TrainCharacterLoraBody(
+                output_name=f"canon_{slug}",
+                max_train_steps=body.max_train_steps,
+                model_family=body.model_family,
+                network_dim=64 if body.model_family == "sdxl" else 16,
+                kohya_repeat=body.repeat,
+            ),
+        )
+    except HTTPException as e:
+        detalle = e.detail if isinstance(e.detail, str) else str(e.detail)
+        raise HTTPException(
+            e.status_code,
+            f"El dataset está preparado ({total} imágenes) pero Kohya no ha "
+            f"arrancado: {detalle}",
+        ) from e
+
+    return {
+        "character_id": character_id,
+        "imagenes_canon": copiadas,
+        "imagenes_totales": total,
+        "sin_encontrar": perdidas,
+        "seleccion": seleccion,
+        "entrenamiento": lanzado,
+        "aviso": aviso,
+        "mensaje": (
+            f"Dataset montado con {total} imágenes (canónigo + fotos originales) "
+            "y Kohya en marcha. Cuando termine, la LoRA queda registrada en el "
+            "personaje y el asistente la usará sola."
         ),
     }
 

@@ -103,7 +103,35 @@ ESTILOS: list[dict[str, str]] = [
     },
 ]
 
+# Hoja completa en una sola imagen. La hacen las LoRAs tipo CharacterSheet /
+# TripleView: con una referencia devuelven frente, lateral y espalda juntos.
+# Se elige esta vía antes que ACE++ porque es un solo archivo .safetensors que
+# se deja caer en ComfyUI/models/loras, sin flujos ni modelos Fill aparte.
+VISTA_HOJA: dict[str, str] = {
+    "id": "hoja",
+    "label": "Hoja completa en una imagen (frente, lateral, espalda)",
+    "prompt": "character sheet of the same character, front view, side view and back view side by side, full body, orthographic, plain flat background",
+    "composition": "landscape",
+}
+
+_LORA_HOJA_CLAVES: tuple[str, ...] = (
+    "charactersheet", "character_sheet", "character-sheet",
+    "tripleview", "triple_view", "quadview", "quad_view",
+    "turnaround", "charturner", "model_sheet", "modelsheet",
+)
+
+
+def lora_hoja_disponible(loras: list[str] | None) -> str:
+    """Devuelve la LoRA de hoja de personaje instalada, si hay alguna."""
+    for nombre in loras or []:
+        plano = (nombre or "").lower().replace(" ", "")
+        if any(clave in plano for clave in _LORA_HOJA_CLAVES):
+            return nombre
+    return ""
+
+
 _VISTAS_POR_ID = {v["id"]: v for v in VISTAS}
+_VISTAS_POR_ID[VISTA_HOJA["id"]] = VISTA_HOJA
 _ESTILOS_POR_ID = {e["id"]: e for e in ESTILOS}
 
 
@@ -151,9 +179,14 @@ def plan_canon(
     vistas: list[str] | None = None,
     refs: list[str] | None = None,
     semilla: int | None = None,
+    lora_hoja: str = "",
 ) -> dict[str, Any]:
     """Qué se va a generar, vista a vista, con la semilla compartida."""
     elegidas = vistas_seleccionadas(vistas)
+    if lora_hoja:
+        # Con la LoRA instalada, la hoja de las tres vistas va primero: sale en
+        # una sola imagen y es la más fiel al parecido.
+        elegidas = [VISTA_HOJA] + [v for v in elegidas if v["id"] != VISTA_HOJA["id"]]
     semilla = int(semilla) if semilla else nueva_semilla()
     refs = [r for r in (refs or []) if r]
     return {
@@ -161,11 +194,13 @@ def plan_canon(
         "estilo": estilo if estilo in _ESTILOS_POR_ID else "comic",
         "refs": refs,
         "negativo": NEGATIVO_CANON,
+        "lora_hoja": lora_hoja or "",
         "vistas": [
             {
                 "id": v["id"],
                 "label": v["label"],
                 "composition_hint": v["composition"],
+                "lora": lora_hoja if (lora_hoja and v["id"] == VISTA_HOJA["id"]) else "",
                 "prompt": prompt_de_vista(
                     v,
                     nombre=nombre,
