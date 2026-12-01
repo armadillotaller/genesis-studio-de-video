@@ -102,13 +102,13 @@ def test_workflow_picks_full_when_pose_and_location():
     assert path.name == "flux_image_ref_full.json"
 
 
-def test_zimage_yields_when_identity_and_scene_exist():
+def test_zimage_stays_when_the_photo_is_normal():
     wf_dir = Path(__file__).resolve().parents[1] / "workflows"
     path = _select_flux_image_workflow_path(wf_dir, {
         "image_engine": "z_image_turbo",
         "_photo_refs": {"subject": ["/s.png"], "pose": ["/p.png"]},
     })
-    assert path.name == "flux_image_ref_pose.json"
+    assert path.name == "z_image_turbo.json"
 
 
 def test_identity_swap_uses_faceid_img2img_reactor():

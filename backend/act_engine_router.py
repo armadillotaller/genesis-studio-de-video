@@ -118,7 +118,7 @@ _INFER_HINTS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "mamada", "blowjob", "felación", "felacion",
         "chupar la polla", "chupa la polla", "chupa una polla", "chupar una polla",
         "chupar pene", "chupa pene", "chupa polla",
-        "les chupa", "chupándole", "chupandole",
+        "les chupa", "chupándole", "chupandole", "se la chupa",
     )),
     ("trans_follar", ("con pene a una mujer", "yo con pene")),
     ("trans_pene", ("añadir pene", "ponme pene", "woman with a penis")),
@@ -126,7 +126,7 @@ _INFER_HINTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("beso", ("beso con una mujer", "beso lesb")),
     ("vaquera", ("vaquera", "cowgirl")),
     ("cuatro_patas", ("cuatro patas", "doggy")),
-    ("misionero", ("misionero", "missionary")),
+    ("misionero", ("misionero", "missionary", "se le folla", "me folla", "la folla", "follando")),
     ("anal", ("anal", "por el culo")),
     ("desnudo", ("desnudo", "quita la ropa", "nudes")),
 )

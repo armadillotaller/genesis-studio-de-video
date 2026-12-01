@@ -55,12 +55,10 @@ ACTS: dict[str, dict] = {
         "group": "pareja",
         "loras": [("Klein_Mamada_POV.safetensors", 1.0)],
         "prompt": (
-            "The adult woman in image 1 is performing oral sex on an adult man. "
-            "Most of his large erect penis is deep inside her mouth, not just the tip. "
-            "Her lips are past the glans and corona, sealed around the thick shaft; "
-            "her jaw is wide open, one cheek bulges, the shaft fills her mouth. "
-            "Only a short length of shaft remains outside. Anatomically connected, not hovering. "
-            "Realistic human penis, not a vegetable, not a blob. The man's face is outside the frame."
+            "The adult woman in image 1 performs oral sex on one adult man. "
+            "His penis is in her mouth. "
+            "Her face stays the face from the photos: same eyes, same nose, same jaw. "
+            "Do not swell her cheeks, do not bruise her skin, do not melt her eyes."
         ),
     },
     "mamada_lado": {
@@ -69,11 +67,10 @@ ACTS: dict[str, dict] = {
         "group": "pareja",
         "loras": [("Klein_Mamada_Lado.safetensors", 0.85)],
         "prompt": (
-            "Side view of the adult woman in image 1 performing oral sex on an adult man. "
-            "Most of his large erect penis is deep inside her mouth from the side, not just the tip. "
-            "Her lips are past the glans, the cheek bulges from the shaft's volume, jaw wide open. "
-            "Only a short length of shaft remains outside. Anatomically connected. "
-            "Realistic human penis, not a vegetable, not a blob."
+            "Side view of the adult woman in image 1 performing oral sex on one adult man. "
+            "His penis is in her mouth. "
+            "Her face stays the face from the photos: same eyes, same nose, same jaw. "
+            "Do not swell her cheeks, do not bruise her skin, do not melt her eyes."
         ),
     },
     "misionero": {
@@ -440,9 +437,9 @@ _KEEP_IDENTITY = (
 )
 
 _KEEP_IDENTITY_ORAL = (
-    "Keep the exact adult identity of the woman in image 1: same eyes, nose, skin tone and hair. "
-    "Only her mouth is open for oral sex. Do not open the men's mouths. "
-    "Do not keep her sitting or looking at the camera if the written scene is oral sex. "
+    "Keep the exact adult identity of the woman in image 1: same eyes, nose, jaw, skin tone and hair. "
+    "Only her mouth is open for oral sex. Do not swell the cheeks, do not bruise the face, do not melt the eyes. "
+    "Do not open the men's mouths. "
     "Natural skin texture, not plastic, not overly smooth."
 )
 
@@ -776,6 +773,17 @@ def partner_face_locks(pairing: str = "", *, guide: bool = False) -> tuple[bool,
     return True, bool(guide)
 
 
+def edit_face_locks(pairing: str = "", act: str = "", *, guide: bool = False) -> tuple[bool, bool]:
+    """No pegar la sonrisa de la foto sobre la escena.
+
+    Sin otra foto, Klein ya parte de la suya. Pegarla después cierra la boca
+    y emborrona los ojos. En una mamada, la boca tiene que quedarse abierta.
+    """
+    if not guide or act in _ORAL_ACTS:
+        return False, False
+    return partner_face_locks(pairing, guide=True)
+
+
 def act_rows() -> list[dict]:
     return [
         {
@@ -859,6 +867,7 @@ def _canon_from_all_photos(
     sheet_image: int = 0,
     *,
     copy_nipples: bool = True,
+    keep_smile: bool = True,
 ) -> str:
     """La fisonomía sale de las fotos: pezones, labios, sonrisa y orejas, no un cuerpo genérico."""
     n = max(1, int(photo_count or 1))
@@ -891,8 +900,12 @@ def _canon_from_all_photos(
         "Exactly one face on this person: two eyes, two ears, one nose, one mouth. "
         "Not a melted face, not a second head. "
         "Face: same eye shape, iris color, eyelids, eyebrows, nose, jaw, skin tone, moles and hair. "
-        "Smile: if the smile is wide, keep it wide; if it is small, keep it small. Same mouth. "
-        "Ears: same size and same shape. "
+        + (
+            "Smile: if the smile is wide, keep it wide; if it is small, keep it small. Same mouth. "
+            if keep_smile
+            else "Her mouth opens for the act. Eyes and nose stay the ones in the photo. "
+        )
+        + "Ears: same size and same shape. "
         "If one photo has closed eyes, copy the open eyes from another. "
         "Body: same shoulders, waist, belly, hips, ass, thighs and legs. "
         "Breasts: same size and shape. "
@@ -964,6 +977,63 @@ def _strip_script_tail(text: str) -> str:
     return (text[: match.start()] if match else (text or "")).strip()
 
 
+_ACT_FINDERS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("oral", re.compile(r"chupa\w*|mamada\w*|felaci\w*", re.I)),
+    ("anal", re.compile(r"\bculo\b|por el culo|\banal\b", re.I)),
+    ("vaginal", re.compile(r"coi?[nñ]o|\bvagina\b|foll\w*", re.I)),
+)
+_KIND_ACT = {"oral": "mamada", "anal": "anal", "vaginal": "misionero"}
+_CLAUSE = {
+    "oral": "se la chupa",
+    "anal": "por el culo",
+    "vaginal": "en el coño",
+}
+
+
+def act_kinds(text: str) -> list[str]:
+    """Actos distintos, en el orden en que aparecen. Los seguidos del mismo tipo cuentan una vez."""
+    hits: list[tuple[int, str]] = []
+    for kind, pat in _ACT_FINDERS:
+        hits.extend((m.start(), kind) for m in pat.finditer(text or ""))
+    hits.sort()
+    kinds: list[str] = []
+    for _, kind in hits:
+        if not kinds or kinds[-1] != kind:
+            kinds.append(kind)
+    return kinds
+
+
+def listed_act_moments(text: str) -> list[str]:
+    """Varios actos escritos en un párrafo son varias fotos, no una sola postura imposible."""
+    raw = text or ""
+    kinds = act_kinds(raw)
+    if len(kinds) < 2:
+        return []
+    where = []
+    if re.search(r"tomando el sol", raw, re.I):
+        where.append("tomando el sol")
+    place = re.search(r"faro\s+vil[aá]n", raw, re.I)
+    if place:
+        where.append(f"en {place.group(0)}")
+    who = "un hombre"
+    if re.search(r"negro|\bbbc\b", raw, re.I):
+        who = "un hombre negro"
+    if re.search(r"enorme|descomunal|muy gord|muy grande|gord[ao]", raw, re.I):
+        who += " con una polla muy grande"
+    setting = ", ".join(where)
+    head = f"{setting}, {who}." if setting else f"{who}."
+    vaginal_clause = _CLAUSE["vaginal"]
+    if not re.search(r"coi?[nñ]o|\bvagina\b", raw, re.I):
+        vaginal_clause = "se le folla"
+    clauses = {"vaginal": vaginal_clause}
+    return [f"{head} {clauses.get(kind, _CLAUSE[kind])}." for kind in kinds]
+
+
+def listed_act_ids(text: str) -> list[str]:
+    """El acto de cada foto. Lo aplica la LoRA de ese acto, no una frase del prompt."""
+    return [_KIND_ACT[kind] for kind in act_kinds(text) if kind in _KIND_ACT]
+
+
 def scene_beats(text: str) -> list[str]:
     """Cada bloque ESCENA, sin la lista de tomas ni el texto de 'elige la opción'."""
     body = _strip_script_tail(text or "")
@@ -1001,6 +1071,15 @@ def one_photograph(text: str) -> str:
     if not raw:
         return raw
     scenes = scene_beats(raw)
+    moments = listed_act_moments(raw)
+    if len(scenes) < 2 and len(moments) >= 2:
+        body = moments[0]
+        return (
+            body.rstrip()
+            + " Una sola fotografía, un solo instante."
+            + " Cada persona tiene dos brazos y dos manos."
+            + " Proporciones humanas reales, sin miembros de más."
+        )
     if len(scenes) >= 2:
         chosen = scenes[-1]
         for scene in reversed(scenes):
@@ -1047,11 +1126,13 @@ def build_prompt(
     if text:
         parts.append(_PROMPT_FIRST_TWO_PHOTOS if partner_photo else _PROMPT_FIRST)
         parts.append(f"Written scene: {text}.")
-        boost = adult_action_boost(text)
-        if boost and act in {"trans_pene", "crece_pene", "trans_follar"}:
-            boost = boost.replace(ANATOMY_LOCK, "").strip(" ,")
-        if boost:
-            parts.append(f"{boost}.")
+        # Si el acto ya tiene su modelo, el texto no repite la lección.
+        if not (preset.get("prompt") or "").strip():
+            boost = adult_action_boost(text)
+            if boost and act in {"trans_pene", "crece_pene", "trans_follar"}:
+                boost = boost.replace(ANATOMY_LOCK, "").strip(" ,")
+            if boost:
+                parts.append(f"{boost}.")
     user_slots = max(1, int(identity_count or 1))
     user_photos = max(user_slots, int(identity_photo_count or 0))
     n_id = 1 if partner_photo else user_slots
@@ -1098,6 +1179,7 @@ def build_prompt(
                 user_photos,
                 sheet_image=2 if identity_sheet else 0,
                 copy_nipples=act != "crece_pezones",
+                keep_smile=act not in {"mamada", "mamada_lado", "mamada_multiple", "mamada_chicos"},
             )
         )
         parts.append(
@@ -1182,6 +1264,7 @@ def build_prompt(
                 user_photos,
                 sheet_image=2 if identity_sheet else 0,
                 copy_nipples=act != "crece_pezones",
+                keep_smile=act not in {"mamada", "mamada_lado", "mamada_multiple", "mamada_chicos"},
             )
         )
     if partner_photo:
@@ -1467,9 +1550,10 @@ def apply(workflow: dict, params: dict, models: dict) -> None:
             inputs["steps"], inputs["cfg"] = quality["steps"], quality["cfg"]
 
     act = params.get("act") if params.get("act") in ACTS else "libre"
-    used_loras = _attach_loras(
-        workflow, ACTS[act]["loras"], models.get("loras") or []
-    )
+    requested = list(ACTS[act]["loras"])
+    if not any(name == REALISM for name, _strength in requested):
+        requested = [*requested, (REALISM, 0.85)]
+    used_loras = _attach_loras(workflow, requested, models.get("loras") or [])
     params.setdefault("_photo_meta", {})["klein_edit"] = {
         "act": act,
         "partner": params.get("partner") or "auto",

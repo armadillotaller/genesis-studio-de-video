@@ -65,8 +65,8 @@ export default function HubHomePanel({
                             }
                         </div>
                         <div className="cf-hub-canon__actions">
-                            <button type="button" className="cf-hub-btn-primary" onClick={() => onNavigate?.("foto")}>
-                                <Sparkles size={14} /> Crear fotografía
+                            <button type="button" className="cf-hub-btn-primary" onClick={() => onNavigate?.("crear")}>
+                                <Sparkles size={14} /> Crear
                             </button>
                             <button type="button" className="cf-hub-btn-ghost" onClick={() => onNavigate?.("effects")}>
                                 <Palette size={14} /> Mejorar imagen
@@ -88,11 +88,11 @@ export default function HubHomePanel({
             {/* ── Accesos principales ── */}
             <section className="cf-hub-main-access">
                 <div className="cf-hub-main-access__grid">
-                    <button type="button" className="cf-hub-access-card cf-hub-access-card--foto" onClick={() => onNavigate?.("crear_guiado")}>
+                    <button type="button" className="cf-hub-access-card cf-hub-access-card--foto" onClick={() => onNavigate?.("crear")}>
                         <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
                         <div className="cf-hub-access-card__icon"><Sparkles size={22} /></div>
                         <strong>Crear</strong>
-                        <span>Ilustración o fotografía. El programa pregunta y el motor hace el resto</span>
+                        <span>Foto con Z-Image o Lustify. Escribes la escena y subes tu foto</span>
                     </button>
                     <button type="button" className="cf-hub-access-card cf-hub-access-card--foto" onClick={() => onNavigate?.("foto")}>
                         <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
@@ -111,12 +111,6 @@ export default function HubHomePanel({
                         <div className="cf-hub-access-card__icon"><Wand2 size={22} /></div>
                         <strong>Tú en otra escena</strong>
                         <span>Tus fotos + escenas a imitar · te coloca en esas poses</span>
-                    </button>
-                    <button type="button" className="cf-hub-access-card cf-hub-access-card--foto" onClick={() => onNavigate?.("klein_edit")}>
-                        <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
-                        <div className="cf-hub-access-card__icon"><Camera size={22} /></div>
-                        <strong>Tu foto + texto</strong>
-                        <span>Tu foto + botones: desnudo, mamada, trío, DP, bukkake</span>
                     </button>
                     <button type="button" className="cf-hub-access-card cf-hub-access-card--effects" onClick={() => onNavigate?.("effects")}>
                         <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>

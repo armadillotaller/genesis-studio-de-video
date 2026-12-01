@@ -16,6 +16,7 @@ Flujo:
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -279,6 +280,11 @@ def session_frame_user_prompts(
                 return [klein_edit.one_photograph(master_text)]
             indexes = [round(i * (len(beats) - 1) / (n - 1)) for i in range(n)]
             return [beats[i] for i in indexes]
+        moments = klein_edit.listed_act_moments(master_text)
+        if len(moments) >= 2:
+            from adult_prompt_boost import spread_beats
+
+            return spread_beats(moments, n)
     if mode == "per_frame":
         out: list[str] = []
         for i, note in enumerate(notes):
@@ -363,7 +369,10 @@ def klein_frame_request_kwargs(series: dict, frame_index: int) -> dict:
     if 0 <= frame_index < len(prompts):
         user_prompt = str(prompts[frame_index] or "")
     act = (base.get("act") or "libre").strip() or "libre"
-    if (series.get("prompt_mode") or "shared") == "per_frame":
+    frame_acts = series.get("frame_acts") or []
+    if 0 <= frame_index < len(frame_acts) and str(frame_acts[frame_index] or "").strip():
+        act = str(frame_acts[frame_index]).strip()
+    elif (series.get("prompt_mode") or "shared") == "per_frame":
         act = "libre"
     return {
         "image_url": base.get("image_url") or "",
@@ -382,6 +391,191 @@ def klein_frame_request_kwargs(series: dict, frame_index: int) -> dict:
         "quality": base.get("quality") or "calidad",
         "remote_hf": bool(base.get("remote_hf")),
     }
+
+
+def brief_wants_bw_photograph(style_preset: str, brief: str) -> bool:
+    """El chip B&N de una foto no es el estilo de dibujo a tinta."""
+    preset = (style_preset or "").strip().lower()
+    if preset == "photo_bw":
+        return True
+    if preset != "bw":
+        return False
+    text = (brief or "").lower()
+    if any(w in text for w in ("ilustr", "grabado", "dibujo", "ink drawing", "engraving", "sketch")):
+        return False
+    return any(w in text for w in ("photograph", "fotograf", "photo", "leica", "film"))
+
+
+def _scene_first(frame_prompt: str, series: dict, frame_index: int) -> str:
+    """La escena va al principio. El modelo solo lee las primeras ~70 palabras.
+
+    Si la nota del plano va al final de un ensayo, esa escena no llega.
+    Blanco y negro de una foto es una fotografía, no un dibujo a tinta.
+    """
+    notes = series.get("frame_notes") or []
+    note = ""
+    if 0 <= frame_index < len(notes):
+        note = str(notes[frame_index] or "").strip()
+    if not note:
+        match = re.search(r"\[FRAME\s+\d+\s*:\s*(.+?)\]", frame_prompt or "", re.I | re.S)
+        note = match.group(1).strip() if match else ""
+    scene = note or (frame_prompt or "").strip()
+    brief = f"{series.get('master_brief') or ''} {scene}".lower().replace("-", " ").replace("—", " ")
+    style = str(series.get("style_preset") or "").strip().lower()
+    illustration = style in {
+        "engraving", "pencil", "ink_blue", "fine_art", "line_art", "comic", "charcoal",
+    }
+    wants_photo = (
+        not illustration
+        and (
+            str(series.get("color_mode") or "") == "bw"
+            or style in {"", "bw", "cinematic", "vintage"}
+            or "photograph" in brief
+            or "fotograf" in brief
+        )
+    )
+    bits: list[str] = []
+    if wants_photo and (
+        str(series.get("color_mode") or "") == "bw"
+        or style in {"bw", "photo_bw"}
+        or "black and white" in brief
+        or "blanco y negro" in brief
+    ):
+        bits.append("black and white photograph, monochrome film")
+    elif wants_photo:
+        bits.append("photorealistic photograph")
+    bits.append(scene)
+    bits.append("same face as the reference photo")
+    words = " ".join(bits).split()
+    return " ".join(words[:70])
+
+
+_KONTEXT_CHANGES = (
+    "Change the photograph. Not a copy. Wide view from much farther away, full body, a different pose, bright daylight.",
+    "Change the photograph. Not a copy. Night, heavy snow, the subject walking, seen from the side.",
+    "Change the photograph. Not a copy. Close view in the rain and wind, a different expression, storm clouds.",
+    "Change the photograph. Not a copy. Seen from the water, the subject small in the distance, rough sea, another hour.",
+    "Change the photograph. Not a copy. High view looking down, summer light, a different season.",
+    "Change the photograph. Not a copy. Dawn fog, the subject sitting somewhere else in the same landscape.",
+)
+
+
+def _order_is_only_similar(text: str) -> bool:
+    """«Hazme otras, con esta de ejemplo» no es una escena. Kontext, si no hay cambio, reimprime la foto."""
+    raw = (text or "").strip()
+    if not raw:
+        return False
+    if not re.search(
+        r"(?i)diferent|distint|similares|parecid|variacion|ejemplo|jemple|jemplo|como esta",
+        raw,
+    ):
+        return False
+    stripped = re.sub(
+        r"(?i)quiero que|crees|crea|hazme|genera|im[aá]genes|fotos|fotograf[ií]as|"
+        r"diferentes|distintas|similares|parecidas|variaciones|teniendo|esta|este|"
+        r"como|ejemplo|jemple|jemplo|cpon|con|una|unas|la|el",
+        " ",
+        raw,
+    )
+    words = [w for w in re.findall(r"[a-záéíóúñ]+", stripped, re.I) if len(w) > 2]
+    return len(words) <= 3
+
+
+def _named_change(text: str) -> str:
+    low = (text or "").lower()
+    bits: list[str] = []
+    if re.search(r"aurora", low):
+        bits.append("a huge green aurora borealis filling the sky")
+    if re.search(r"barco", low):
+        bits.append("fishing boats on the water")
+    if re.search(r"\bfaro\b", low):
+        bits.append("the lighthouse in the background")
+    if re.search(r"nieve|nevada", low):
+        bits.append("heavy snow")
+    return ", ".join(bits)
+
+
+def kontext_order(user_text: str, frame_index: int, *, bw: bool) -> str:
+    """Cada foto pide un cambio distinto. La frase del usuario entra si describe una escena."""
+    film = "black and white photograph, monochrome film. " if bw else "photorealistic photograph. "
+    change = _KONTEXT_CHANGES[frame_index % len(_KONTEXT_CHANGES)]
+    extra = _named_change(user_text)
+    if extra:
+        change = f"{change} Include {extra}."
+    scene = re.sub(r"\s+", " ", (user_text or "")).strip()
+    if scene and not _order_is_only_similar(scene):
+        change = f"{change} Follow this scene: {scene}."
+    return film + change
+
+
+def apply_photo_engine(
+    params: dict,
+    *,
+    intent: str,
+    has_person: bool,
+    adult: bool,
+    illustration: bool,
+    user_scene: str = "",
+    frame_index: int = 0,
+) -> None:
+    """Personas → Kontext. Entorno → Z-Image. Intimidad → Lustify."""
+    choice = (intent or "").strip().lower()
+    if choice in {"", "normal"} and adult:
+        choice = "x"
+    elif choice in {"", "normal"}:
+        choice = "persona" if has_person else "entorno"
+    if illustration:
+        return
+    if choice == "x" or (adult and choice not in {"persona", "entorno"}):
+        params["image_engine"] = ""
+        params.pop("zimage_unet", None)
+        ck = (params.get("checkpoint") or "").lower()
+        if not ck or any(k in ck for k in ("cocksxl", "juggernaut", "epicrealism", "dreamshaper")):
+            params["checkpoint"] = "lustify"
+        return
+    if choice == "entorno" or (not has_person and choice != "persona"):
+        params["image_engine"] = "z_image_turbo"
+        params["zimage_unet"] = "z_image_turbo_bf16.safetensors"
+        params["checkpoint"] = ""
+        params["_profile_checkpoint_hint"] = ""
+        params["steps"] = 8
+        params["cfg"] = 1.0
+        meta = params.setdefault("_photo_meta", {})
+        meta["workflow_template"] = "z_image_turbo.json"
+        meta["engine_stack"] = "LOCAL · Z-Image · entorno"
+        return
+    params["image_engine"] = "kontext"
+    params.pop("zimage_unet", None)
+    params["checkpoint"] = ""
+    params["_profile_checkpoint_hint"] = ""
+    params["steps"] = 20
+    params["cfg"] = 1.0
+    params["face_detailer"] = False
+    params.pop("denoise_strength", None)
+    meta = params.setdefault("_photo_meta", {})
+    meta["workflow_template"] = "kontext_person.json"
+    meta["engine_stack"] = "LOCAL · FLUX Kontext · la cara de la foto"
+    if params.get("director_locked"):
+        params.pop("denoise_strength", None)
+        if (params.get("image_engine") or "") == "kontext":
+            params["kontext_ref"] = "first"
+        return
+    prompt = (params.get("prompt") or "").strip()
+    if "different body pose" in prompt.lower() or _order_is_only_similar(user_scene):
+        params["kontext_ref"] = "first"
+        params["prompt"] = kontext_order(
+            user_scene,
+            frame_index,
+            bw=prompt.lower().startswith("black and white"),
+        )
+        return
+    lead = "Keep the same person as the reference photo, identical face and hair."
+    if prompt and lead.lower() not in prompt.lower():
+        if prompt.lower().startswith("black and white"):
+            head, _, tail = prompt.partition(". ")
+            params["prompt"] = f"{head}. {lead}" + (f" {tail}" if tail else "")
+        else:
+            params["prompt"] = f"{lead} {prompt}"
 
 
 def make_frame_job_params(
@@ -414,19 +608,59 @@ def make_frame_job_params(
     )
     force_comfy = bool(series.get("_force_comfyui")) or has_real_refs
 
+    from adult_prompt_boost import (
+        CENSOR_SHAPE_NEGATIVE,
+        adult_action_boost,
+        clip_scene_line,
+        strip_censor_negative,
+    )
+
     pose_for_frame = [per_frame_pose] if per_frame_pose else list(series.get("pose_refs") or [])
     subjects = list(series.get("subject_refs") or [])
+    action = bool(
+        adult_action_boost(frame_prompt)
+        or adult_action_boost(series.get("master_brief") or "")
+    )
+    # En una secuencia la foto es la cara. Copiarla como pose redibuja esa escena
+    # y sale otra persona. Solo las variaciones sin texto nuevo rehacen la foto.
+    orders = [str(x).strip() for x in (series.get("director_orders") or [])]
+    director_locked = bool(series.get("director_locked")) and frame_index < len(orders) and bool(orders[frame_index])
+    if director_locked:
+        frame_prompt = orders[frame_index]
     vary_uploaded = (
         bool(subjects)
         and not pose_for_frame
-        and (series.get("mode") or "variations") in {"variations", "narrative", "shot_list"}
+        and not action
+        and not director_locked
+        and (series.get("mode") or "variations") == "variations"
+        and not any(str(n or "").strip() for n in (series.get("frame_notes") or []))
     )
     if vary_uploaded:
         pose_for_frame = [subjects[0]]
 
-    negative = (series.get("painting_negative_prompt") or "").strip()
+    negative = strip_censor_negative((series.get("painting_negative_prompt") or "").strip())
     if subjects and SAME_PERSON_NEGATIVE not in negative:
         negative = ", ".join(p for p in [negative, SAME_PERSON_NEGATIVE] if p)
+    if action and CENSOR_SHAPE_NEGATIVE not in negative:
+        negative = ", ".join(p for p in [negative, CENSOR_SHAPE_NEGATIVE] if p)
+    if director_locked:
+        pass
+    elif action:
+        frame_prompt = clip_scene_line(
+            frame_prompt,
+            has_subject=bool(subjects),
+            context=series.get("master_brief") or "",
+        )
+    elif subjects:
+        frame_prompt = _scene_first(
+            frame_prompt,
+            series,
+            frame_index,
+        )
+    if frame_prompt.lower().startswith("black and white"):
+        bw_neg = "color photograph, vibrant colors, illustration, ink drawing"
+        if bw_neg not in negative.lower():
+            negative = ", ".join(p for p in [negative, bw_neg] if p)
 
     photo_meta = dict(series.get("_photo_meta") or {"visual_profile": series.get("visual_profile", "auto")})
     photo_meta.pop("privado_local_warning", None)
@@ -464,13 +698,36 @@ def make_frame_job_params(
         "_series_id": series["id"],
         "_frame_index": frame_index,
     }
+    if subjects and not pose_for_frame:
+        # La foto es la cara. Afinarla después pone a otra persona.
+        params["face_detailer"] = False
+        params["subject_strength"] = 1.0
+        if not (params.get("checkpoint") or "").strip() and not params.get("_profile_checkpoint_hint"):
+            params["_profile_checkpoint_hint"] = ""
+    if director_locked:
+        params["director_locked"] = True
     if force_comfy:
         params["_force_comfyui"] = True
     if series.get("_local_only"):
         params["_local_only"] = True
+    if series.get("continuity_seed"):
+        params["continuity"] = {"seed": int(series["continuity_seed"])}
     hint = (series.get("_profile_checkpoint_hint") or "").strip()
     if hint:
         params["_profile_checkpoint_hint"] = hint
+    notes = series.get("frame_notes") or []
+    note = str(notes[frame_index] or "").strip() if 0 <= frame_index < len(notes) else ""
+    apply_photo_engine(
+        params,
+        intent=str(series.get("image_intent") or ""),
+        has_person=bool(subjects),
+        adult=bool(action),
+        illustration=str(series.get("style_preset") or "").strip().lower() in {
+            "engraving", "pencil", "ink_blue", "fine_art", "line_art", "comic", "charcoal",
+        },
+        user_scene=note or str(series.get("master_brief") or "").strip(),
+        frame_index=frame_index,
+    )
     return params
 
 

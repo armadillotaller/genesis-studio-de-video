@@ -31,7 +31,6 @@ export const NAV_INVENTORY = [
     { menu: "Upscale", viewId: "upscale", component: "ImageLabPanel (upscale)", status: NAV_STATUS.PRODUCTIVO_REAL },
     { menu: "Focus Stacking", viewId: "stub_focus_stacking", component: "LovableStubPanel", status: NAV_STATUS.PREVIEW_FUTURO_OK },
     { menu: "Cámara IA", viewId: "camera_ia", component: "CameraAnglePanel", status: NAV_STATUS.PRODUCTIVO_REAL },
-    { menu: "Tu foto + texto", viewId: "klein_edit", component: "KleinEditPanel", status: NAV_STATUS.PRODUCTIVO_REAL },
     { menu: "Escultor", viewId: "sculptor", component: "SculptorPanel", status: NAV_STATUS.PRODUCTIVO_REAL },
     { menu: "Personalizador", viewId: "personalizador", component: "PersonalizadorPanel", status: NAV_STATUS.PRODUCTIVO_REAL },
     { menu: "Artistas", viewId: "artist_styles", component: "ArtistStylePanel", status: NAV_STATUS.PRODUCTIVO_REAL },

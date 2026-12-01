@@ -806,12 +806,10 @@ def _select_flux_image_workflow_path(wf_dir: Path, params: dict) -> Path:
         story = wf_dir / "flux_image_story.json"
         if story.exists():
             return story
-    has_photo_refs = slots["has_subject"] or slots["has_pose"] or slots["has_style"]
-    if (
-        (params.get("image_engine") or "") == "z_image_turbo"
-        and not has_photo_refs
-        and (wf_dir / "z_image_turbo.json").exists()
-    ):
+    engine = (params.get("image_engine") or "").strip()
+    if engine == "kontext" and (wf_dir / "kontext_person.json").exists():
+        return wf_dir / "kontext_person.json"
+    if engine == "z_image_turbo" and (wf_dir / "z_image_turbo.json").exists():
         return wf_dir / "z_image_turbo.json"
     has_subject = slots["has_subject"]
     has_pose = slots["has_pose"]
@@ -1324,7 +1322,20 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                         if local and Path(local).is_file():
                             locals_id.append(str(local))
                     if locals_id:
-                        best = identity_pack.pulid_face_path(locals_id) or locals_id[0]
+                        if (params.get("image_engine") or "") == "kontext" and params.get("kontext_ref") == "first":
+                            best = locals_id[0]
+                        elif (params.get("image_engine") or "") == "kontext":
+                            best = identity_pack.pick_kontext_reference(locals_id) or locals_id[0]
+                        else:
+                            best = identity_pack.pulid_face_path(locals_id) or locals_id[0]
+                        if (params.get("image_engine") or "") != "kontext":
+                            try:
+                                from identity_face_auto import crop_primary_face
+                                cropped = crop_primary_face(best)
+                                if cropped:
+                                    best = str(cropped)
+                            except Exception:
+                                pass
                         ref_local_paths["sujeto"] = best
                         params["face_path"] = best
                         await progress_cb(
@@ -1581,7 +1592,7 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             _inject_checkpoint(workflow, params, models)
         if job_type == "identity_face_reactor":
             _inject_reactor_params(workflow, params)
-        if params.get("denoise_strength") is not None:
+        if params.get("denoise_strength") is not None and (params.get("image_engine") or "") != "kontext":
             if job_type == "flux_image":
                 _inject_denoise(workflow, float(params["denoise_strength"]))
             else:
@@ -2595,6 +2606,18 @@ def _inject_resolution(workflow: dict, params: dict) -> None:
                         px_h = int(px_h * scale)
                 px_w = max(256, (px_w // 8) * 8)
                 px_h = max(256, (px_h // 8) * 8)
+            if (params.get("image_engine") or "") == "kontext":
+                ratio = px_w / float(max(px_h, 1))
+                px_w, px_h = min(
+                    (
+                        (672, 1568), (688, 1504), (720, 1456), (752, 1392),
+                        (800, 1328), (832, 1248), (880, 1184), (944, 1104),
+                        (1024, 1024), (1104, 944), (1184, 880), (1248, 832),
+                        (1328, 800), (1392, 752), (1456, 720), (1504, 688),
+                        (1568, 672),
+                    ),
+                    key=lambda wh: abs((wh[0] / wh[1]) - ratio),
+                )
             params["width"], params["height"] = px_w, px_h
             for node in workflow.values():
                 if not isinstance(node, dict):
@@ -3796,6 +3819,10 @@ def _inject_steps_cfg(workflow: dict, params: dict) -> None:
         steps, cfg = 8, 1.0
         sampler, scheduler = "euler", "simple"
         reason = "zimage_turbo"
+    elif (params.get("image_engine") or "") == "kontext":
+        steps, cfg = 20, 1.0
+        sampler, scheduler = "euler", "simple"
+        reason = "kontext"
     elif recipe:
         requested_steps = int(params.get("steps") or 0)
         requested_cfg = float(params.get("cfg") or 0)
@@ -3811,7 +3838,7 @@ def _inject_steps_cfg(workflow: dict, params: dict) -> None:
         scheduler  = params.get("scheduler")    or preset["scheduler"]
         reason = quality_mode
 
-    if recipe or (params.get("image_engine") or "") == "z_image_turbo":
+    if recipe or (params.get("image_engine") or "") in {"z_image_turbo", "kontext"}:
         params.setdefault("_photo_meta", {})["photo_sampler"] = {
             "steps": steps,
             "cfg": cfg,

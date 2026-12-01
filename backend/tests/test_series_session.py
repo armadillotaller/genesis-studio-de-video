@@ -91,8 +91,93 @@ def test_variations_do_not_ask_for_a_camera_and_keep_the_uploaded_person():
     assert params["_photo_refs"]["pose"] == ["/static/uploads/yo.jpg"]
     assert params["_photo_refs"]["subject"] == ["/static/uploads/yo.jpg"]
     assert params["lora_name"] == "Estilo_Foto_Retrato.safetensors"
-    assert params["denoise_strength"] > 0.4
+    assert params["image_engine"] == "kontext"
+    assert "denoise_strength" not in params
+    assert "not a copy" in params["prompt"].lower()
+    other = make_frame_job_params(
+        {
+            "id": "s1",
+            "mode": "variations",
+            "aspect_ratio": "1:1",
+            "subject_refs": ["/static/uploads/yo.jpg"],
+            "pose_refs": [],
+            "variation_strength": 0.5,
+            "master_brief": "quiero que crees imagenes similares",
+            "lora_name": "Estilo_Foto_Retrato.safetensors",
+        },
+        1,
+        frames[1],
+    )
+    assert other["prompt"] != params["prompt"]
     assert "privado_local_warning" not in params["_photo_meta"]
+
+
+def test_canon_series_keeps_the_face_and_leads_with_the_scene():
+    note = "He rows alone across the inlet at dusk, wool coat, no one else in the boat."
+    essay = (
+        "Fine-art black-and-white documentary photograph of an elderly man, Leica, Tri-X. "
+        + ("identity notes " * 40)
+    )
+    params = make_frame_job_params(
+        {
+            "id": "canon",
+            "mode": "narrative",
+            "aspect_ratio": "3:2",
+            "subject_refs": ["/static/uploads/canon.png"],
+            "pose_refs": [],
+            "master_brief": essay,
+            "frame_notes": [note],
+            "style_preset": "",
+            "color_mode": "color",
+            "checkpoint": "Explicito_CocksXL_Tgirls_and_Males.safetensors",
+            "variation_strength": 0.5,
+        },
+        0,
+        essay + f", [FRAME 1: {note}]",
+    )
+    assert params["_photo_refs"]["pose"] == []
+    assert params["_photo_refs"]["subject"] == ["/static/uploads/canon.png"]
+    assert params["face_detailer"] is False
+    assert "denoise_strength" not in params
+    assert params["image_engine"] == "kontext"
+    assert "zimage_unet" not in params
+    assert params["checkpoint"] == ""
+    assert "same person as the reference" in params["prompt"].lower()
+    low = params["prompt"].lower()
+    assert low.startswith("black and white photograph")
+    assert "color photograph" in params["negative_prompt"]
+    assert "rows alone" in low
+    assert "ink drawing" not in low
+    assert "identity notes" not in low
+
+
+def test_adult_series_uses_the_photo_as_the_face_only():
+    text = "estoy sentada chupando la polla a un hombre negro"
+    params = make_frame_job_params(
+        {
+            "id": "s-adulta",
+            "mode": "variations",
+            "aspect_ratio": "2:3",
+            "subject_refs": ["/static/uploads/yo.jpg"],
+            "pose_refs": [],
+            "master_brief": text,
+            "painting_negative_prompt": "ugly, deformed, noisy, blurry, NSFW",
+            "variation_strength": 0.5,
+        },
+        0,
+        text,
+    )
+    assert params["_photo_refs"]["pose"] == []
+    assert params["_photo_refs"]["subject"] == ["/static/uploads/yo.jpg"]
+    assert params["face_detailer"] is False
+    assert params["subject_strength"] == 1.0
+    assert "denoise_strength" not in params
+    low = params["prompt"].lower()
+    assert "fellatio" in low
+    assert "black" in low
+    assert "sitting" in low
+    assert "nsfw" not in params["negative_prompt"].lower()
+    assert "black smear" in params["negative_prompt"].lower()
 
 
 def test_session_lines_do_not_mention_a_camera():
@@ -114,6 +199,50 @@ def test_max_series_is_thirty():
     assert clamp_series_count(99) == 30
     assert clamp_series_count(0) == 1
     assert clamp_series_count(12) == 12
+
+
+def test_each_photo_gets_its_act_model():
+    from klein_edit import listed_act_ids
+    from series_batch_engine import klein_frame_request_kwargs
+
+    text = (
+        "tomando el sol en Faro Vilán, un hombre negro, se la chupa, "
+        "por el culo y en el coño"
+    )
+    assert listed_act_ids(text) == ["mamada", "anal", "misionero"]
+    kw = klein_frame_request_kwargs(
+        {"klein_base": {"act": "libre"}, "frame_acts": ["mamada", "anal", "misionero"], "frame_user_prompts": ["a", "b", "c"]},
+        2,
+    )
+    assert kw["act"] == "misionero"
+
+
+def test_chupar_y_follar_son_dos_fotos():
+    text = (
+        "Álex está tumbada en un faro en un banco de un faro aparece un tío negro "
+        "con una polla descomunal ella se la chupa y él se le folla a Álex"
+    )
+    prompts = session_frame_user_prompts(text, "shared", [], 8)
+    assert "chupa" in prompts[0].lower()
+    assert "folla" not in prompts[0].lower()
+    assert "folla" in prompts[-1].lower()
+    assert "chupa" not in prompts[-1].lower()
+
+
+def test_a_list_of_acts_becomes_one_act_per_photo():
+    text = (
+        "Alex está tomando el sol en Faro Vilán se acerca un hombre negro con una polla enorme "
+        "y Alex se la chupa y se acaba follando. Una serie: estoy chupando la polla al negro, "
+        "el negro me da por el culo, me la mete en el coño."
+    )
+    prompts = session_frame_user_prompts(text, "shared", [], 8)
+    assert len(prompts) == 8
+    assert "chupa" in prompts[0].lower()
+    assert "culo" not in prompts[0].lower()
+    assert "coño" not in prompts[0].lower()
+    assert "culo" in prompts[-1].lower() or "coño" in prompts[-1].lower()
+    assert not any("mamada" in p.lower() and "culo" in p.lower() for p in prompts)
+    assert not any("culo" in p.lower() and "coño" in p.lower() for p in prompts)
 
 
 def test_shared_prompt_repeats_the_same_scene():

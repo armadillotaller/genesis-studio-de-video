@@ -75,6 +75,26 @@ def pulid_face_path(paths: list[str]) -> str:
     return pick_best_identity_path(valid) or valid[0]
 
 
+def pick_kontext_reference(paths: list[str]) -> str:
+    """Una foto de una sola persona. Un mosaico con varias caras confunde a Kontext."""
+    valid = [p for p in paths if p and Path(p).is_file()]
+    if not valid:
+        return ""
+    if len(valid) == 1:
+        return valid[0]
+    scored = [score_identity_photo(p) for p in valid]
+    singles = [row for row in scored if int(row.get("faces") or 0) == 1]
+    pool = singles or scored
+
+    def _rank(row: dict) -> tuple[float, float]:
+        return (float(row.get("score") or 0), float(row.get("eye_open") or 0))
+
+    best = max(pool, key=_rank)
+    if float(best.get("score") or 0) <= 0:
+        return valid[0]
+    return str(best.get("path") or valid[0])
+
+
 def pick_best_identity_path(paths: list[str]) -> str:
     """La foto con la cara más clara: ojos abiertos si se puede medir."""
     valid = [p for p in paths if p and Path(p).is_file()]
@@ -82,9 +102,12 @@ def pick_best_identity_path(paths: list[str]) -> str:
         return ""
     if len(valid) == 1:
         return valid[0]
+    def _rank(row: dict) -> tuple[float, float]:
+        return (float(row.get("score") or 0), float(row.get("eye_open") or 0))
+
     ranked = sorted(
         (score_identity_photo(p) for p in valid),
-        key=lambda row: (float(row.get("score") or 0), float(row.get("eye_open") or 0)),
+        key=_rank,
         reverse=True,
     )
     best = ranked[0] if ranked else {}

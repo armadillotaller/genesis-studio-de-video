@@ -258,6 +258,8 @@ class GeneratePhotoRequest(ContinuityMetadataFields):
     visual_profile: str = "auto"  # auto | realista | rapido | retrato | referencias | personaje_lora | privado_local
     image_engine: str = ""  # "" | sdxl | z_image_turbo (menú Nude)
     zimage_unet: str = ""  # modelo Z-Image distinto del Turbo, p. ej. la versión NSFW en .gguf
+    image_intent: str = "normal"
+    character_id: str = ""
     allow_auto_privado_routing: bool = True  # adulto → privado_local sin tener que marcar nada
     subject_ref_index: int = Field(0, ge=0, le=23)
     pose_ref_index: int = Field(0, ge=0, le=23)
@@ -1418,6 +1420,52 @@ async def engine_models():
     if doc:
         engines.config.load_from(doc)
     return await engines.list_models()
+
+
+class DirectorIaBody(BaseModel):
+    lugar: str = "local"
+    modelo: str = ""
+
+
+@api.get("/director-ia")
+async def director_ia_estado():
+    """Qué IA escribe la orden de los menús, y cuáles se pueden elegir."""
+    from menu_director import opciones
+    return await opciones()
+
+
+@api.put("/director-ia")
+async def director_ia_guardar(body: DirectorIaBody):
+    from menu_director import guardar, opciones
+    guardar(body.lugar, body.modelo)
+    return await opciones()
+
+
+async def _orden_del_director(
+    menu: str,
+    texto: str,
+    n: int = 1,
+    *,
+    has_photo: bool = False,
+    intent: str = "",
+    bw: bool = False,
+) -> dict:
+    """La IA del menú escribe la orden. Si no contesta, el menú se para y lo dice."""
+    frase = (texto or "").strip()
+    if not frase:
+        return {}
+    from menu_director import pedir_ordenes
+    try:
+        return await pedir_ordenes(
+            menu=menu,
+            texto=frase,
+            cantidad=n,
+            hay_foto=has_photo,
+            intento=intent,
+            blanco_y_negro=bw,
+        )
+    except Exception as exc:
+        raise HTTPException(503, str(exc)) from exc
 
 
 @api.get("/providers/registry")
@@ -3466,6 +3514,11 @@ def _abs_path_from_url(url: str) -> str:
 
 @api.post("/generate/i2v", response_model=JobOut)
 async def generate_i2v(req: GenerateI2VRequest, background: BackgroundTasks):
+    plan_dir = await _orden_del_director(
+        "Imagen a vídeo", req.prompt, 1, has_photo=True,
+    )
+    if plan_dir.get("ordenes"):
+        req.prompt = plan_dir["ordenes"][0]
     print(
         "[I2V] request received",
         {"image_url": (req.image_url or "")[:120], "prompt_len": len(req.prompt or ""), "model": req.model},
@@ -3491,6 +3544,10 @@ async def generate_i2v(req: GenerateI2VRequest, background: BackgroundTasks):
 @api.post("/generate/t2v", response_model=JobOut)
 async def generate_t2v(req: GenerateT2VRequest, background: BackgroundTasks):
     await _reload_engine_from_db()
+    texto_video = "\n".join(p for p in (req.prompts or []) if p)
+    plan_dir = await _orden_del_director("Texto a vídeo", texto_video, 1)
+    if plan_dir.get("ordenes"):
+        req.prompts = [plan_dir["ordenes"][0]]
     params = lora_params.merge_lora_params(req.model_dump())
     attach_continuity_from_dict(params)
     prime_continuity_video_reference_metadata(params, "t2v")
@@ -3503,6 +3560,9 @@ async def generate_t2v(req: GenerateT2VRequest, background: BackgroundTasks):
 @api.post("/generate/extend", response_model=JobOut)
 async def generate_extend(req: GenerateExtendRequest, background: BackgroundTasks):
     await _reload_engine_from_db()
+    plan_dir = await _orden_del_director("Extender un vídeo", req.prompt, 1)
+    if plan_dir.get("ordenes"):
+        req.prompt = plan_dir["ordenes"][0]
     params = lora_params.merge_lora_params(req.model_dump())
     attach_continuity_from_dict(params)
     prime_continuity_video_reference_metadata(params, "extend")
@@ -3524,6 +3584,11 @@ async def generate_extend(req: GenerateExtendRequest, background: BackgroundTask
 @api.post("/generate/motion", response_model=JobOut)
 async def generate_motion(req: GenerateMotionRequest, background: BackgroundTasks):
     await _reload_engine_from_db()
+    plan_dir = await _orden_del_director(
+        "Control de movimiento", req.prompt, 1, has_photo=True,
+    )
+    if plan_dir.get("ordenes"):
+        req.prompt = plan_dir["ordenes"][0]
     params = lora_params.merge_lora_params(req.model_dump())
     params["image_path"] = _abs_path_from_url(req.image_url)
     params["video_path"] = _abs_path_from_url(req.video_url)
@@ -3630,9 +3695,11 @@ async def list_upscale_models():
 # ──────────────────────────────────────────────────────────────────────────────
 
 from series_batch_engine import (
+    brief_wants_bw_photograph as _brief_wants_bw_photograph,
     build_master_prompt as _build_master_prompt,
     build_frame_prompts as _build_frame_prompts,
     make_frame_job_params as _make_frame_job_params,
+    apply_photo_engine as _apply_photo_engine,
     save_series as _save_series,
     load_series as _load_series,
     update_series as _update_series,
@@ -3678,6 +3745,7 @@ class PhotoSeriesRequest(BaseModel):
     # Para integración futura con personajes/director
     character_id: Optional[str] = None
     director_output: Optional[dict] = None
+    image_intent: str = "normal"
 
 
 _VALID_VISUAL_PROFILES = frozenset({
@@ -3956,6 +4024,9 @@ async def _apply_local_model_selection(
     if has_subject or has_pose:
         _apply_ref_engine_hints(params, has_subject=has_subject, has_pose=has_pose)
 
+    from adult_prompt_boost import adult_action_boost as _adult_scene_text
+
+    scene_text = f"{params.get('prompt') or ''} {params.get('narrative') or ''}"
     resolution = privado_local_routing.resolve_privado_local_models(
         installed_checkpoints=ckpts,
         installed_loras=loras,
@@ -3963,6 +4034,7 @@ async def _apply_local_model_selection(
         user_lora=lora,
         has_subject=has_subject,
         has_pose=has_pose,
+        adult_scene=bool(_adult_scene_text(scene_text)),
     )
     if not resolution.get("checkpoint") and not ckpts:
         raise HTTPException(
@@ -4025,6 +4097,13 @@ async def _apply_visual_profile_routing(
         or params.get("allow_auto_privado_routing")
     )
 
+    from adult_local_detection import MEDIOS_ILUSTRACION
+
+    style = (
+        params.get("style_preset")
+        or (params.get("_photo_meta") or {}).get("style_preset")
+        or ""
+    ).strip().lower()
     effective, promoted, reason = resolve_effective_visual_profile(
         visual_profile,
         prompt=prompt_text,
@@ -4032,6 +4111,7 @@ async def _apply_visual_profile_routing(
         has_refs=has_refs,
         allow_keyword_promotion=allow_kw,
         local_engine=(engines.config.mode or "").strip() == "local_comfyui",
+        keep_medium=style in MEDIOS_ILUSTRACION,
     )
     profile = effective if effective in _VALID_VISUAL_PROFILES else "auto"
     if profile not in _VALID_VISUAL_PROFILES:
@@ -4185,20 +4265,52 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
     - pose_gallery:     una generación por cada ref de pose (IP-Adapter ComfyUI)
     """
     STYLE_PROMPT_MAP = {
-        "bw": "black and white photography, monochrome, high contrast, fine art",
+        "bw": "black and white ink drawing, monochrome illustration",
+        "photo_bw": "black and white photograph, monochrome, film grain, realistic photo",
         "charcoal": "charcoal drawing, dark sketch, textured paper, dramatic shadows",
         "engraving": "copper engraving, crosshatch lines, old book illustration",
         "ink_blue": "blue ink etching, indigo monochrome, fine linework, aged paper",
         "cyanotype": "cyanotype print, deep blue monochrome, historic photographic process",
         "vintage": "vintage photograph, sepia tones, film grain, analog",
         "pencil": "pencil sketch, graphite drawing, academic study",
-        "fine_art": "fine art photography, editorial, professional studio lighting",
+        "fine_art": "oil painting, fine art plate, painted canvas",
         "cinematic": "cinematic photography, film still, anamorphic, color graded",
+        "line_art": "clean line art, coloring book style, detailed outline, white background",
+        "comic": "inked comic panel, western comic art",
     }
     style_suffix = (
         req.painting_style_prompt.strip()
         or STYLE_PROMPT_MAP.get(req.style_preset, "")
     )
+    if _brief_wants_bw_photograph(req.style_preset, req.master_brief):
+        style_suffix = "black and white photograph, monochrome, film grain, realistic photo"
+
+    canon_seed = 0
+    if req.character_id:
+        char_doc = await _get_character_or_404(req.character_id)
+        from genesis_canon_personaje import refs_para_generar as _canon_refs
+        pack = char_doc.get("canon_pack") or {}
+        canon_urls = _canon_refs(pack, maximo=4)
+        if not canon_urls:
+            canon_urls = [
+                u for u in (char_doc.get("image_urls") or [])
+                if isinstance(u, str) and u.strip()
+            ][:4]
+        merged_subjects: list[str] = []
+        for url in list(canon_urls) + list(req.subject_refs or []):
+            if url and url not in merged_subjects:
+                merged_subjects.append(url)
+        req.subject_refs = merged_subjects[:5]
+        try:
+            canon_seed = int(pack.get("semilla") or 0)
+        except (TypeError, ValueError):
+            canon_seed = 0
+
+    if (req.image_intent or "").strip().lower() == "persona" and not req.subject_refs:
+        raise HTTPException(
+            400,
+            "Para un retrato hace falta la foto de la persona, o elige su canónigo.",
+        )
 
     # Pistas de referencia para el master prompt
     ref_hints: list[str] = []
@@ -4217,6 +4329,7 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         "checkpoint": req.checkpoint,
         "prompt": req.master_brief.strip(),
         "narrative": req.master_brief.strip(),
+        "style_preset": req.style_preset,
         "_photo_meta": {},
     }
     await _apply_visual_profile_routing(
@@ -4230,7 +4343,13 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         allow_auto_privado_routing=req.allow_auto_privado_routing,
     )
 
-    from adult_prompt_boost import apply_adult_prompt_boost as _series_adult_boost
+    from adult_prompt_boost import (
+        apply_adult_prompt_boost as _series_adult_boost,
+        clip_scene_line as _clip_scene_line,
+        sequence_beats as _sequence_beats,
+        spread_beats as _spread_beats,
+        strip_censor_negative as _strip_censor_negative,
+    )
     from photo_ref_slots import keep_reference_clothes as _keep_series_clothes
     from series_batch_engine import lora_act_line as _series_lora_act
 
@@ -4307,6 +4426,42 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
             variation_strength=req.variation_strength,
             output_count=output_count,
         )
+        beats = _sequence_beats(req.master_brief)
+        if len(beats) >= 2:
+            # Un momento por foto. El párrafo entero en cada imagen mezcla todos los actos.
+            frame_prompts = [
+                _clip_scene_line(
+                    bit,
+                    has_subject=bool(req.subject_refs),
+                    context=req.master_brief,
+                )
+                for bit in _spread_beats(beats, output_count)
+            ]
+        elif series_boost:
+            frame_prompts = [
+                _clip_scene_line(
+                    req.master_brief,
+                    has_subject=bool(req.subject_refs),
+                )
+                for _ in range(output_count)
+            ]
+
+    menu_foto = {
+        "persona": "Fotografía de personas",
+        "entorno": "Fotografía de un entorno",
+        "x": "Fotografía de intimidad",
+    }.get((req.image_intent or "").strip().lower(), "Fotografía")
+    plan_dir = await _orden_del_director(
+        menu_foto,
+        req.master_brief,
+        output_count,
+        has_photo=bool(req.subject_refs or req.character_id),
+        intent=req.image_intent,
+        bw=(req.color_mode or "") == "bw",
+    )
+    if plan_dir.get("ordenes"):
+        frame_prompts = list(plan_dir["ordenes"])
+        req.image_intent = plan_dir.get("intento") or req.image_intent
 
     series_id = uuid.uuid4().hex
     series_meta = {
@@ -4325,7 +4480,7 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         "variation_strength": req.variation_strength,
         "style_preset": req.style_preset,
         "painting_style_prompt": req.painting_style_prompt,
-        "painting_negative_prompt": req.painting_negative_prompt,
+        "painting_negative_prompt": _strip_censor_negative(req.painting_negative_prompt),
         "fooocus_style_name": req.fooocus_style_name,
         "color_mode": req.color_mode,
         "aspect_ratio": req.aspect_ratio,
@@ -4345,6 +4500,12 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         "style_refs": req.style_refs,
         "ref_hints": ref_hints,
         "character_id": req.character_id,
+        "image_intent": req.image_intent,
+        "director_orders": list(plan_dir.get("ordenes") or []),
+        "director_locked": bool(plan_dir.get("ordenes")),
+        "director_resumen": plan_dir.get("resumen") or "",
+        "director_modelo": plan_dir.get("modelo") or "",
+        "continuity_seed": canon_seed or None,
         "job_ids": [],
         "frame_results": _seed_frame_results(len(frame_prompts)),
         "status": "generating",
@@ -4522,6 +4683,8 @@ async def get_photo_series_results(series_id: str):
         "current_message": running_message,
         "frame_results": frame_results,
         "master_prompt": s.get("master_prompt", ""),
+        "director_resumen": s.get("director_resumen") or "",
+        "director_modelo": s.get("director_modelo") or "",
     }
 
 
@@ -5022,8 +5185,12 @@ class CrearPlanRequest(BaseModel):
     subject_refs: list[str] = Field(default_factory=list)
     lora_name: str = ""
     usar_lora: str = "auto"      # auto | si | no
-    output_count: int = Field(1, ge=1, le=12)
+    output_count: int = Field(1, ge=1, le=30)
     aspect_ratio: str = "2:3"
+    color_mode: str = "color"
+    foto_tipo: str = ""
+    serie: str = "una"
+    pose_refs: list[str] = Field(default_factory=list)
     character_id: str = ""
 
 
@@ -5121,6 +5288,7 @@ async def crear_plan(req: CrearPlanRequest):
             "refs": canon.refs_para_generar(pack),
             "semilla": pack.get("semilla") or doc.get("canon_semilla") or 0,
             "notas": pack.get("notas_fisicas") or doc.get("notes_physical") or "",
+            "trigger": pack.get("trigger") or doc.get("trigger_word") or "",
             "lora": doc.get("lora_library_filename") or "",
             "tiene_canon": bool(pack.get("urls")),
         }
@@ -5131,10 +5299,14 @@ async def crear_plan(req: CrearPlanRequest):
         prompt=req.prompt,
         estilo=req.estilo,
         subject_refs=req.subject_refs,
+        pose_refs=req.pose_refs,
+        serie=req.serie,
         lora_name=req.lora_name,
         usar_lora=req.usar_lora,
         output_count=req.output_count,
         aspect=req.aspect_ratio,
+        color=req.color_mode,
+        foto_tipo=req.foto_tipo,
         comfy_ok=estado["comfy_ok"],
         klein_ready=estado["klein_ready"],
         personaje=personaje,
@@ -5154,6 +5326,24 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
     Cuando IPAdapter esté disponible en ComfyUI, el backend usará ese workflow
     directamente; por ahora enruta a FLUX con prompt aumentado.
     """
+    if (req.character_id or "").strip():
+        char_doc = await _get_character_or_404(req.character_id)
+        from genesis_canon_personaje import refs_para_generar as _canon_refs
+        pack = char_doc.get("canon_pack") or {}
+        canon_urls = _canon_refs(pack, maximo=4) or [
+            u for u in (char_doc.get("image_urls") or [])
+            if isinstance(u, str) and u.strip()
+        ][:4]
+        merged: list[str] = []
+        for url in list(canon_urls) + list(req.subject_refs or []):
+            if url and url not in merged:
+                merged.append(url)
+        req.subject_refs = merged[:5]
+    if (req.image_intent or "").strip().lower() == "persona" and not req.subject_refs:
+        raise HTTPException(
+            400,
+            "Para un retrato hace falta la foto de la persona, o elige su canónigo.",
+        )
     params = req.model_dump()
     if (req.series_id or "").strip():
         params["_series_id"] = req.series_id.strip()
@@ -5207,22 +5397,26 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         ref_hints.append(f"{len(req.style_refs)} style reference{'s' if len(req.style_refs)>1 else ''}")
 
     STYLE_PROMPT_MAP = {
-        "bw": "black and white photography, monochrome, high contrast, fine art",
+        "bw": "black and white ink drawing, monochrome illustration",
+        "photo_bw": "black and white photograph, monochrome, film grain, realistic photo",
         "charcoal": "charcoal drawing, dark sketch, textured paper, dramatic shadows",
         "engraving": "copper engraving, crosshatch lines, old book illustration, high contrast",
         "ink_blue": "blue ink etching, indigo monochrome, fine linework, aged paper, archival",
         "cyanotype": "cyanotype print, deep blue monochrome, historic photographic process",
         "vintage": "vintage photograph, sepia tones, film grain, analog, faded colors",
         "pencil": "pencil sketch, graphite drawing, academic study, cream paper",
-        "fine_art": "fine art photography, editorial, professional studio lighting",
+        "fine_art": "oil painting, fine art plate, painted canvas",
         "cinematic": "cinematic photography, film still, anamorphic, color graded",
         "line_art": "clean line art, coloring book style, detailed outline, white background",
+        "comic": "inked comic panel, western comic art",
     }
     # painting_style_prompt tiene precedencia — es el prompt artístico completo del catálogo
     style_suffix = (
         req.painting_style_prompt.strip()
         or STYLE_PROMPT_MAP.get(req.style_preset, "")
     )
+    if _brief_wants_bw_photograph(req.style_preset, params.get("prompt") or ""):
+        style_suffix = "black and white photograph, monochrome, film grain, realistic photo"
     bw_suffix = "black and white, monochrome" if req.color_mode == "bw" else ""
 
     parts = [base]
@@ -5265,7 +5459,17 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         resolve_photo_ref_slots,
     )
 
+    from adult_prompt_boost import (
+        CENSOR_SHAPE_NEGATIVE,
+        adult_action_boost as _adult_action,
+        clip_scene_line as _clip_scene_line,
+        sequence_beats as _sequence_beats,
+        strip_censor_negative as _strip_censor_negative,
+    )
+
     plate = illustration_intent(req.guided_intent)
+    act = ""
+    adult_action = False
     if plate:
         boost_note = ""
     else:
@@ -5276,10 +5480,46 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
             boost_note = boost_note or act
         if user_wrote:
             boost_note = boost_note or user_text
+        beats = _sequence_beats(user_text)
+        scene_src = beats[0] if beats else user_text
+        adult_action = bool(_adult_action(scene_src) or _adult_action(user_text))
+        if adult_action:
+            # El modelo solo lee unas 75 palabras. La frase corta va delante.
+            params["prompt"] = _clip_scene_line(
+                scene_src,
+                has_subject=bool(req.subject_refs),
+                context=user_text,
+            )
+            merged_negative = _strip_censor_negative(merged_negative)
+            if CENSOR_SHAPE_NEGATIVE not in merged_negative:
+                merged_negative = ", ".join(
+                    p for p in [merged_negative, CENSOR_SHAPE_NEGATIVE] if p
+                )
     if req.style_refs and req.pose_refs and req.location_refs:
         params["prompt"] = (
             f"{params['prompt']}, match the artistic look of the style reference"
         )
+    menu_foto = {
+        "persona": "Fotografía de personas",
+        "entorno": "Fotografía de un entorno",
+        "x": "Fotografía de intimidad",
+    }.get((req.image_intent or "").strip().lower(), "Fotografía")
+    plan_dir = await _orden_del_director(
+        menu_foto,
+        user_text,
+        max(1, int(req.output_count or 1)),
+        has_photo=bool(req.subject_refs or req.character_id),
+        intent=req.image_intent,
+        bw=(req.color_mode or "") == "bw",
+    )
+    if plan_dir.get("ordenes"):
+        params["prompt"] = plan_dir["ordenes"][0]
+        params["director_locked"] = True
+        params.setdefault("_photo_meta", {})
+        params["_photo_meta"]["director_resumen"] = plan_dir.get("resumen") or ""
+        params["_photo_meta"]["director_modelo"] = plan_dir.get("modelo") or ""
+        if (req.image_intent or "").strip().lower() not in {"persona", "entorno", "x"}:
+            req.image_intent = plan_dir.get("intento") or req.image_intent
     params["flux_mode"] = req.flux_mode or "hf_api"
     params["width"] = req.width
     params["height"] = req.height
@@ -5296,10 +5536,13 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         "style_preset": req.style_preset,
         "painting_style_prompt_used": bool(req.painting_style_prompt),
         "adult_action_boost": boost_note or "",
+        "director_resumen": (plan_dir.get("resumen") or "") if plan_dir.get("ordenes") else "",
+        "director_modelo": (plan_dir.get("modelo") or "") if plan_dir.get("ordenes") else "",
     }
     adult_selfie_as_pose = (
         bool(req.subject_refs)
         and not req.pose_refs
+        and not adult_action
         and (
             bool(act)
             or any(
@@ -5346,7 +5589,10 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         action_prompt=bool(boost_note),
     )
     params.update(follow)
-    if adult_selfie_as_pose:
+    if adult_action and req.subject_refs:
+        params["face_detailer"] = False
+        params["subject_strength"] = 1.0
+    elif adult_selfie_as_pose:
         # La selfie no puede clavar la pose: el LoRA hace el acto y el texto rectifica.
         params["denoise_strength"] = 0.70 if user_wrote else 0.58
         follow["denoise_strength"] = params["denoise_strength"]
@@ -5379,10 +5625,10 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
             params["prompt"] = f"{prompt_now}, {lock}" if prompt_now else lock
         params.setdefault("_photo_meta", {})["identity_prompt_lock"] = True
 
-    if (req.image_engine or "").strip() == "z_image_turbo" and has_identity_or_scene:
+    if (req.image_engine or "").strip() == "z_image_turbo" and has_identity_or_scene and req.image_intent == "x":
         params["image_engine"] = ""
         params.setdefault("_photo_meta", {})["z_image_skipped"] = (
-            "Z-Image no mira las fotos de identidad ni de escena; se usa SDXL."
+            "El contenido X usa Lustify. Z-Image es para las fotos normales."
         )
         if "nsfw" in (req.zimage_unet or "").lower():
             params["_keep_adult_checkpoint"] = True
@@ -5417,6 +5663,19 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         meta["visual_profile"] = "privado_local"
         params["visual_profile"] = "privado_local"
 
+    from adult_local_detection import MEDIOS_ILUSTRACION as _MEDIOS_ILUSTRACION
+    _style = (req.style_preset or "").strip().lower()
+    _apply_photo_engine(
+        params,
+        intent=req.image_intent,
+        has_person=bool(req.subject_refs),
+        adult=bool(adult_action),
+        illustration=bool(plate) or _style in _MEDIOS_ILUSTRACION,
+    )
+    if (params.get("image_engine") or "") in {"z_image_turbo", "kontext"}:
+        params["_force_comfyui"] = True
+        params["_local_only"] = True
+
     attach_continuity_from_dict(params)
     apply_continuity_reference_to_photo_params(params)
     if plate:
@@ -5430,7 +5689,12 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         p = dict(params)
         cont = p.get("continuity")
         if isinstance(cont, dict):
-            p["continuity"] = dict(cont)
+            cont = dict(cont)
+            # Varias imágenes del mismo texto: misma persona, pero no la misma foto.
+            semilla = cont.get("seed")
+            if index and isinstance(semilla, int) and semilla >= 0:
+                cont["seed"] = semilla + index
+            p["continuity"] = cont
         p["_batch_index"] = index
         if plate:
             prepare_illustration_plate(p, page_index=index, page_count=count)
@@ -6768,7 +7032,9 @@ async def _prepare_klein_edit_params(req: KleinEditRequest, *, require_comfy: bo
             flux["_lock_face_after"] = True
         params = flux
     elif klein_edit.pairing_row(pairing, act)["bottom_role"] == "partner":
-        lock_user, lock_other = klein_edit.partner_face_locks(pairing, guide=bool(guide_path))
+        lock_user, lock_other = klein_edit.edit_face_locks(
+            pairing, act, guide=bool(guide_path)
+        )
         params["_lock_face_after"] = lock_user
         params["_lock_second_face"] = lock_other
     return params
@@ -6815,6 +7081,12 @@ async def generate_klein_edit_series(req: KleinEditSeriesRequest, background: Ba
     )
     await _prepare_klein_edit_params(first)
 
+    import klein_edit as _klein_acts
+    from adult_prompt_boost import spread_beats as _spread_acts
+
+    act_ids = _klein_acts.listed_act_ids(req.prompt)
+    frame_acts = _spread_acts(act_ids, count) if len(act_ids) >= 2 else []
+
     series_id = uuid.uuid4().hex
     series_meta = {
         "id": series_id,
@@ -6827,6 +7099,7 @@ async def generate_klein_edit_series(req: KleinEditSeriesRequest, background: Ba
         "frame_user_prompts": user_prompts,
         "frame_prompts": user_prompts,
         "frame_notes": frame_notes,
+        "frame_acts": frame_acts,
         "klein_base": {
             "image_url": req.image_url,
             "identity_urls": list(req.identity_urls or []),
@@ -7370,6 +7643,10 @@ async def generate_sculptor(req: SculptorRequest, background: BackgroundTasks):
     params["mask_url"] = f"/static/uploads/{mask_name}"
     if params.get("loras"):
         params["loras"] = [l for l in params["loras"] if l.get("name")]
+    plan_dir = await _orden_del_director("Escultor", params.get("prompt") or "", 1, has_photo=True)
+    if plan_dir.get("ordenes"):
+        params["prompt"] = plan_dir["ordenes"][0]
+        params["director_resumen"] = plan_dir.get("resumen") or ""
     params["prompt"] = lora_inspector.augment_prompt_with_lora_triggers(
         params.get("prompt") or "",
         params.get("loras") or [],

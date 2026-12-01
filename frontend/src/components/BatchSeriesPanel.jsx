@@ -295,6 +295,12 @@ export function SeriesResults({ seriesId, title, totalCount, onClose, onCancel, 
                     )}
                 </div>
             )}
+            {results?.director_resumen && (
+                <p className="text-[12px]" style={{ color: "var(--text)", lineHeight: 1.45 }}>
+                    <strong>La IA entendió: </strong>{results.director_resumen}
+                    {results.director_modelo ? ` · ${results.director_modelo}` : ""}
+                </p>
+            )}
             {["done", "completed"].includes(seriesStatus) && (
                 <div className="flex items-center gap-1.5 text-[11px]" style={{ color: "var(--ok)" }}>
                     <CheckCircle2 size={12} /> Sesión lista · {doneCount} fotos
@@ -489,6 +495,8 @@ export default function BatchSeriesPanel({
     checkpoint = "",
     visualProfile = "auto",
     allowAutoPrivadoRouting = false,
+    characterId = "",
+    imageIntent = "persona",
     defaultPoseGallery = false,
     onError,
     onOpenImage,
@@ -582,6 +590,8 @@ export default function BatchSeriesPanel({
                 checkpoint: checkpoint || "",
                 visual_profile: profileToSend,
                 allow_auto_privado_routing: allowAutoPrivadoRouting,
+                character_id: characterId || null,
+                image_intent: ["persona", "entorno", "x"].includes(imageIntent) ? imageIntent : "persona",
             });
             setActiveSeries({
                 seriesId: r.data.series_id,

@@ -64,6 +64,7 @@ def resolve_privado_local_models(
     user_lora: str = "",
     has_subject: bool,
     has_pose: bool,
+    adult_scene: bool = True,
 ) -> dict[str, Any]:
     """
     Elige checkpoint/LoRA/workflow para privado_local sin cloud.
@@ -88,7 +89,7 @@ def resolve_privado_local_models(
 
     if user_ck:
         checkpoint = user_ck
-    elif adult_ck:
+    elif adult_scene and adult_ck:
         checkpoint = adult_ck
     else:
         fallback = _pick_from_installed(SAFE_FALLBACK_CKPT_KEYWORDS, ckpts)

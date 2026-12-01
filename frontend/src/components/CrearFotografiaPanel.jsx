@@ -193,7 +193,7 @@ const FOTO_STYLE_TABS = [
     { label: "Fotográfico",      preset: "",                      colorMode: "color" },
     { label: "Cinematográfico",  preset: "cinematic",             colorMode: "color" },
     { label: "Fine Art",         preset: "fine_art",              colorMode: "color" },
-    { label: "B&N",              preset: "bw",                    colorMode: "bw" },
+    { label: "B&N",              preset: "photo_bw",              colorMode: "bw" },
     { label: "Vintage",          preset: "vintage",               colorMode: "color" },
     { label: "Documental",       preset: "color",                 colorMode: "color" },
 ];
@@ -695,6 +695,7 @@ export default function CrearFotografiaPanel({
     const [futureLora, setFutureLora] = useState("");
     const [futurePrompt, setFuturePrompt] = useState("");
     const [photoKind, setPhotoKind] = useState("foto");
+    const [imageIntent, setImageIntent] = useState("persona");
     const [showExtraRefs, setShowExtraRefs] = useState(false);
     const [loraStrength, setLoraStrength] = useState(1.0);
     const [checkpoint, setCheckpoint] = useState(""); // "" = auto
@@ -928,6 +929,11 @@ export default function CrearFotografiaPanel({
             onError?.("Selecciona un personaje primero.");
             return;
         }
+        const fotoTipo = photoKind === "nude" ? "x" : imageIntent;
+        if (fotoTipo === "persona" && creationMode !== "personaje" && subjectRefs.length === 0) {
+            onError?.("Para un retrato hace falta la foto de la persona, o elige su canónigo.");
+            return;
+        }
         const profileToSend = validateVisualProfile();
         if (!profileToSend) return;
         setResultImages([]);
@@ -956,7 +962,7 @@ export default function CrearFotografiaPanel({
             pose_refs: poseRefs,
             location_refs: locationRefs,
             style_refs: styleRefs,
-            style_preset: stylePreset || (colorMode === "bw" ? "bw" : ""),
+            style_preset: stylePreset || (colorMode === "bw" ? "photo_bw" : ""),
             painting_style_prompt: fooocusSuffix || paintingStyleSuffix,
             painting_negative_prompt: mergeContinuityNegative(
                 fooocusStyle?.negative_prompt || "",
@@ -979,6 +985,8 @@ export default function CrearFotografiaPanel({
             zimage_unet: imageEngine === "z_image_turbo" ? zimageUnet : "",
             subject_strength: subjectRefs.length && (poseRefs.length || locationRefs.length) ? 1.0 : 0.8,
             pose_strength: (poseRefs.length || locationRefs.length) ? 0.92 : 0.7,
+            image_intent: photoKind === "nude" ? "x" : imageIntent,
+            character_id: creationMode === "personaje" ? (selectedCharId || "") : "",
             flux_mode: "hf_api",
             composition_hint: compositionHint || "",
             visual_profile: profileToSend,
@@ -1261,35 +1269,12 @@ export default function CrearFotografiaPanel({
                         {label}
                     </button>
                 ))}
-                {onNavigate && (
-                    <button
-                        type="button"
-                        className="cf-foto-mode-toggle__jump"
-                        data-testid="goto-klein-edit"
-                        title="Mamada, trío, doble penetración, desnudo… partiendo de tu foto"
-                        onClick={() => onNavigate("klein_edit")}
-                    >
-                        <Wand2 size={14} />
-                        Tu foto + actos
-                    </button>
-                )}
             </div>
             {creationMode === "referencias" && (
                 <div className="cf-foto-refs-hero" id="cf-foto-refs-hero" data-testid="foto-refs-hero">
                     <p className="cf-foto-refs-hero__lead">
                         Sube las dos fotos aquí. La tuya pone la cara. La otra es la escena que se copia.
                     </p>
-                    {onNavigate && (
-                        <div className="cf-foto-klein-jump" data-testid="foto-klein-jump">
-                            <p>
-                                Esta pestaña no tiene botones de mamada, trío ni doble penetración.
-                                Eso está en <strong>Tu foto + texto</strong>: subes tu foto y eliges el acto.
-                            </p>
-                            <button type="button" onClick={() => onNavigate("klein_edit")}>
-                                Ir a Tu foto + actos
-                            </button>
-                        </div>
-                    )}
                     <div className="cf-foto-refcards-grid">
                         <RefCard
                             icon={User}
@@ -1922,6 +1907,8 @@ export default function CrearFotografiaPanel({
                     loraStrength={loraStrength}
                     qualityMode={qualityMode}
                     checkpoint={checkpoint}
+                    characterId={creationMode === "personaje" ? selectedCharId : ""}
+                    imageIntent={photoKind === "nude" ? "x" : imageIntent}
                     onError={onError}
                     onOpenImage={setLightboxUrl}
                 />
@@ -1982,6 +1969,26 @@ export default function CrearFotografiaPanel({
                 />
                 <div className="cf-foto-composer__bottom">
                     <div className="cf-foto-chips-row">
+                        <div className="cf-foto-chips-row__section">
+                            <span className="cf-foto-chips-row__label">Qué foto</span>
+                            <div className="cf-foto-composer__chips">
+                                {[
+                                    ["persona", "Personas"],
+                                    ["entorno", "Entorno"],
+                                    ["x", "Intimidad"],
+                                ].map(([id, label]) => (
+                                    <button
+                                        key={id}
+                                        type="button"
+                                        className="cf-foto-chip"
+                                        data-active={(photoKind === "nude" ? "x" : imageIntent) === id || undefined}
+                                        onClick={() => setImageIntent(id)}
+                                    >
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
                         <div className="cf-foto-chips-row__section">
                             <span className="cf-foto-chips-row__label">Estilo</span>
                             <div className="cf-foto-composer__chips">

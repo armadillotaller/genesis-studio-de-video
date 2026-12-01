@@ -23,6 +23,13 @@ def detect_adult_local_intent(text: str) -> bool:
     return any(sig in low for sig in _ADULT_LOCAL_SIGNALS)
 
 
+# Estilos de lámina. Si el menú eligió uno, el texto adulto no cambia el modelo a fotografía.
+MEDIOS_ILUSTRACION = {
+    "engraving", "pencil", "ink_blue", "fine_art", "line_art", "bw",
+    "charcoal", "comic", "paint_tempera_medieval",
+}
+
+
 def resolve_effective_visual_profile(
     visual_profile: str,
     *,
@@ -31,6 +38,7 @@ def resolve_effective_visual_profile(
     has_refs: bool = False,
     allow_keyword_promotion: bool = False,
     local_engine: bool = False,
+    keep_medium: bool = False,
 ) -> tuple[str, bool, str]:
     """
     Devuelve (perfil_efectivo, auto_promovido, motivo).
@@ -42,6 +50,11 @@ def resolve_effective_visual_profile(
     """
     profile = (visual_profile or "auto").strip().lower()
     combined = f"{prompt} {narrative}".strip()
+
+    if keep_medium:
+        if profile in ("", "auto", "privado_local"):
+            profile = "realista"
+        return profile, False, ""
 
     if profile == "privado_local":
         return "privado_local", False, ""

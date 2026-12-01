@@ -34,6 +34,16 @@ def test_three_men_are_not_described_as_two():
     assert "two penises" not in low
 
 
+def test_a_list_of_acts_keeps_only_the_first_in_one_photo():
+    note = adult_action_boost(
+        "se la chupa, luego por el culo y también en el coño, chupando la polla"
+    )
+    low = note.lower()
+    assert "fellatio" in low
+    assert "anal sex" not in low
+    assert "vaginal sex" not in low
+
+
 def test_one_black_man_is_not_a_threesome():
     note = adult_action_boost("Alex chupa una polla muy grande de un hombre negro")
     low = note.lower()
@@ -49,6 +59,40 @@ def test_boost_bdsm_atada():
     assert "bondage" in note.lower()
     assert "restrain" in boosted.lower() or "bondage" in boosted.lower()
     assert "groin" not in note.lower()
+
+
+def test_long_spanish_series_becomes_one_short_english_moment():
+    from adult_prompt_boost import clip_scene_line, sequence_beats
+
+    text = (
+        "ALEX SE FOLLA Y CHUPA LA POLLA A UN HOMBRE NEGRO, "
+        "EMPIEZA CON UNAS MAMADAS, CONTINUA CON EL NEGRO METIENDOLE LA POLLA EN EL COIÑO, "
+        "DESPUES ENE L CULO Y PARA TERMINAR ALEX VUELVE A CHUPAR ESA POLLA Y EL SE CORRE EN SU BOCA"
+    )
+    beats = sequence_beats(text)
+    assert len(beats) >= 3
+    assert "mamada" in beats[0].lower()
+    assert "coiño" in beats[1].lower()
+    line = clip_scene_line(beats[0], has_subject=True, context=text)
+    low = line.lower()
+    assert low.startswith("photorealistic")
+    assert "fellatio" in low
+    assert "black" in low
+    assert "identical face" in low
+    assert "vaginal" not in low
+    assert "alex" not in low
+    assert len(line.split()) <= 70
+    one = clip_scene_line(text, has_subject=True)
+    assert "fellatio" in one.lower()
+    assert "vaginal" not in one.lower()
+
+
+def test_nsfw_is_removed_from_the_negative():
+    from adult_prompt_boost import strip_censor_negative
+
+    cleaned = strip_censor_negative("ugly, deformed, noisy, blurry, NSFW")
+    assert "nsfw" not in cleaned.lower()
+    assert "blurry" in cleaned.lower()
 
 
 def test_relax_identity_when_action_and_subject_only():

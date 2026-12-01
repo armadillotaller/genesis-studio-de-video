@@ -162,14 +162,14 @@ const NAV_ITEMS = [
 ];
 
 const MODE_TABS = [
-    { id: "foto",  label: "Fotografía", icon: Camera,    match: ["foto"],                                                                                        target: "foto",  highlight: true },
+    { id: "foto",  label: "Fotografía", icon: Camera,    match: ["foto", "crear", "crear_guiado"],                                                               target: "crear", highlight: true },
     { id: "video", label: "Vídeo",      icon: Video,     match: ["i2v", "t2v", "extend", "motion"],                                                               target: "i2v" },
     { id: "image", label: "Imagen",     icon: ImageIcon, match: ["img_gen", "effects", "upscale", "gallery", "artist_styles"],                               target: "img_gen" },
     { id: "agent", label: "Agente",     icon: Bot,       match: ["characters", "personalizador", "sculptor", "camera_ia", "narrative_prompt", "training"],        target: "narrative_prompt" },
 ];
 
 const QUICK_ACTIONS = [
-    { id: "foto", label: "Crear fotografía", icon: Aperture, view: "foto" },
+    { id: "crear", label: "Crear", icon: Aperture, view: "crear" },
     { id: "img_gen", label: "Generar imagen", icon: Wand2, view: "img_gen" },
     { id: "i2v",         label: "Imagen → Vídeo",  icon: Video,     view: "i2v" },
     { id: "t2v",         label: "Texto → Vídeo",   icon: Sparkles,  view: "t2v" },
@@ -226,7 +226,6 @@ const TOOLS = [
     { id: "sculptor",    title: "Escultor de Cuerpo", desc: "Inpaint con sliders anatómicos", icon: Brush, view: "sculptor" },
     { id: "characters",  title: "Personajes",       desc: "Ficha maestra, dataset, Kohya y uso en generadores", icon: Users, view: "characters" },
     { id: "camera_ia",   title: "Cámara IA",        desc: "Nuevas vistas y ángulos desde una foto", icon: Camera, view: "camera_ia" },
-    { id: "klein_edit",  title: "Tu foto + texto",  desc: "Tu foto + botones: desnudo, mamada, trío, DP. Mantiene tu cara", icon: Wand2, view: "klein_edit" },
     { id: "n_prompt",    title: "Director de prompts", desc: "IA textual: narrativa, prompts y briefings para foto/serie/vídeo", icon: PenLine, view: "narrative_prompt" },
     { id: "extend",      title: "Extender clip",    desc: "Continúa una toma",      icon: Film,      view: "extend" },
     { id: "personalizador", title: "Personalizador", desc: "Prompts y carpetas locales", icon: SlidersHorizontal, view: "personalizador" },
@@ -703,10 +702,40 @@ export default function App() {
         try {
             const r = await api.post(endpoint, body);
             const job = r.data;
-            setCurrentJob(job);
-            setJobs(prev => [job, ...prev]);
+            if (job?.id) {
+                setCurrentJob(job);
+                setJobs(prev => [job, ...prev]);
+            }
 
-            if (onResult) {
+            if (onResult && job?.series_id && !job?.id) {
+                const seriesId = job.series_id;
+                let attempts = 0;
+                const pollSeries = async () => {
+                    while (attempts < 400) {
+                        await new Promise(res => setTimeout(res, 3000));
+                        try {
+                            const s = await api.get(`/photo-series/${seriesId}/results`);
+                            const data = s.data || {};
+                            const frames = data.frame_results || {};
+                            const urls = Object.entries(frames)
+                                .sort(([a], [b]) => Number(a) - Number(b))
+                                .map(([, fr]) => fr?.image_url)
+                                .filter(Boolean);
+                            if (urls.length) onResult(urls);
+                            if (["done", "completed", "error", "failed", "cancelled"].includes(data.status)) {
+                                if (!urls.length && data.status !== "cancelled") {
+                                    setApiError("La serie ha terminado sin imágenes.");
+                                }
+                                setSubmitting(false);
+                                return;
+                            }
+                        } catch (_) {}
+                        attempts++;
+                    }
+                    setSubmitting(false);
+                };
+                pollSeries();
+            } else if (onResult) {
                 const seriesId = body.series_id || body._series_id;
                 const want = Math.max(1, Number(body.output_count) || 1);
                 let attempts = 0;

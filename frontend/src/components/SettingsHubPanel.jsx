@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Cpu, Settings2, Sparkles } from "lucide-react";
 import { api } from "../lib/api";
 import DirectorEngineSelector from "./DirectorEngineSelector";
+import DirectorIaPanel from "./DirectorIaPanel";
 import ExternalProvidersPanel from "./ExternalProvidersPanel";
 import StudioRuntimeChecker from "./StudioRuntimeChecker";
 import "./projects-lovable.css";
@@ -25,6 +26,8 @@ export default function SettingsHubPanel({ engineStatus, onOpenEngineSettings })
                     y runtime checker. Sin cuentas SaaS ni pagos en esta pantalla.
                 </p>
             </section>
+
+            <DirectorIaPanel />
 
             <div className="cf-projects-panel">
                 <h3 className="cf-projects-panel__title">

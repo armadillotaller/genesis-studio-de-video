@@ -11,8 +11,7 @@ _ACTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
             r"comiendo\s+(dos\s+)?pollas?|mamada|felaci[oó]n|blow\s*job|fellatio|"
-            r"chupa(?:r|ndo|ndole|ndole|le)?\s*.{0,24}(polla|pene|pija|verga)|"
-            r"chupando.{0,24}(polla|pene|pija|verga)",
+            r"\bchupa\w*",
             re.I,
         ),
         "fellatio, deep oral, most of the shaft inside her mouth not just the tip, "
@@ -35,6 +34,14 @@ _ACTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
             re.I,
         ),
         "__BLACK_PARTNER__",
+    ),
+    (
+        re.compile(r"\bculo\b|por el culo|\banal\b", re.I),
+        "anal sex only, penis inside her anus, her mouth is empty",
+    ),
+    (
+        re.compile(r"coi?[nñ]o|\bvagina\b", re.I),
+        "vaginal sex only, penis inside her vagina, her mouth is empty",
     ),
     (
         re.compile(r"penetr|follan|cogien|intercourse|sex[oa]\b", re.I),
@@ -121,23 +128,44 @@ def scene_mentions_penis(text: str) -> bool:
     return bool(_PENIS_RE.search(text or ""))
 
 
+def _is_sex_act(phrase: str) -> bool:
+    return phrase.startswith(("fellatio", "anal sex", "vaginal sex", "penetrative sex", "bondage"))
+
+
 def adult_action_boost(text: str) -> str:
-    """Frases EN para que SDXL ejecute la acción pedida en español."""
+    """Frases EN para que SDXL ejecute la acción pedida en español.
+
+    Si el texto lista varios actos y no dice «a la vez», se queda el primero.
+    Una foto no puede ser boca, coño y culo al mismo tiempo.
+    """
     low = text or ""
-    bits: list[str] = []
+    other: list[str] = []
+    sex_hits: list[tuple[int, str]] = []
     seen: set[str] = set()
     penis_scene = scene_mentions_penis(low)
     for pat, phrase in _ACTION_PATTERNS:
-        if pat.search(low) and phrase not in seen:
+        found = pat.search(low)
+        if found and phrase not in seen:
             if phrase == "__BLACK_PARTNER__":
                 phrase = _BLACK_MANY if _MULTI_MEN.search(low) else _BLACK_ONE
             elif phrase == "__MEN_COUNT__":
                 phrase = _men_count_phrase(low)
-            bits.append(phrase)
             seen.add(phrase)
-            if any(tok in phrase for tok in ("penis", "fellatio", "penetrative")):
+            if any(tok in phrase for tok in ("penis", "fellatio", "penetrative", "anal", "vaginal")):
                 penis_scene = True
-    if penis_scene:
+            if _is_sex_act(phrase):
+                sex_hits.append((found.start(), phrase))
+            else:
+                other.append(phrase)
+    sex_hits.sort()
+    together = re.search(r"a la vez|al mismo tiempo|simult|mientras", low, re.I)
+    specific = [hit for hit in sex_hits if not hit[1].startswith("penetrative")]
+    if not together and specific:
+        sex_hits = [specific[0]]
+    elif not together and len(sex_hits) > 1:
+        sex_hits = sex_hits[:1]
+    bits = [phrase for _, phrase in sex_hits] + other
+    if penis_scene and ANATOMY_LOCK not in bits:
         bits.append(ANATOMY_LOCK)
     return ", ".join(bits)
 
@@ -153,6 +181,120 @@ def apply_adult_prompt_boost(prompt: str) -> tuple[str, str]:
     if boost.lower() in src.lower():
         return src, boost
     return f"{src}, {boost}", boost
+
+
+_SEQUENCE_SPLIT = re.compile(
+    r"(?i)\b(?:empieza(?:n|ndo)?|continua(?:n|ndo)?|continúa|"
+    r"despu[eé]s|luego|para terminar|al final)\b"
+)
+_ORAL = re.compile(
+    r"comiendo\s+(dos\s+)?pollas?|mamada|felaci[oó]n|blow\s*job|fellatio|"
+    r"chupa",
+    re.I,
+)
+_ANAL = re.compile(r"\bculo\b|\banal\b|por el culo", re.I)
+_VAGINAL = re.compile(r"coi?[nñ]o|vagina|meti[eé]ndole", re.I)
+_CUM = re.compile(r"se corre|corrida|ejacul", re.I)
+_SITTING = re.compile(r"sentad[ao]", re.I)
+_CENSOR_BIT = re.compile(r"(?i)(?<![a-z])(?:nsfw|censored|sfw)(?![a-z])")
+_PARTNER = re.compile(
+    r"hombres?\s+negros?|polla.{0,16}negra|black\s+men?|\bbbc\b|interracial",
+    re.I,
+)
+
+# Lo que SDXL llega a leer. El resto del párrafo se corta a las 75 palabras.
+CLIP_WORD_BUDGET = 70
+CENSOR_SHAPE_NEGATIVE = (
+    "black paint, black smear across her body, black clothing covering her, "
+    "censored bar, mosaic censor"
+)
+
+
+def sequence_beats(text: str) -> list[str]:
+    """Parte «empieza… continúa… después… para terminar» en un momento por foto.
+
+    Lo de antes del primer «empieza» es el título, no una foto.
+    """
+    raw = (text or "").strip()
+    if not raw or len(_SEQUENCE_SPLIT.findall(raw)) < 2:
+        return []
+    parts = [p.strip(" ,.;:") for p in _SEQUENCE_SPLIT.split(raw)]
+    parts = [p for p in parts if len(p) > 6]
+    steps = parts[1:] if len(parts) > 1 else parts
+    return steps if len(steps) >= 2 else []
+
+
+def spread_beats(beats: list[str], count: int) -> list[str]:
+    """Reparte los momentos entre las fotos. Una sola foto se queda en el primero."""
+    if not beats:
+        return []
+    n = max(1, int(count or 1))
+    if n == 1 or len(beats) == 1:
+        return [beats[0]] * n
+    indexes = [round(i * (len(beats) - 1) / (n - 1)) for i in range(n)]
+    return [beats[i] for i in indexes]
+
+
+def _partner_phrase(text: str) -> str:
+    if not _PARTNER.search(text or ""):
+        return ""
+    return _BLACK_MANY if _MULTI_MEN.search(text or "") else _BLACK_ONE
+
+
+def _short_act(text: str) -> str:
+    """Una frase corta por momento. El párrafo largo no cabe en el modelo."""
+    low = text or ""
+    bits: list[str] = []
+    if _SITTING.search(low):
+        bits.append("she is sitting")
+    if _ORAL.search(low):
+        bits.append("fellatio, his penis in her mouth, she sucks")
+    if _ANAL.search(low):
+        bits.append("anal sex, penis inside her anus")
+    if _VAGINAL.search(low):
+        bits.append("vaginal sex, penis inside her vagina")
+    if _CUM.search(low):
+        bits.append("he ejaculates in her mouth" if _ORAL.search(low) else "he ejaculates")
+    if re.search(r"\bbdsm\b|atad|bondage", low, re.I):
+        bits.append("bondage, she is bound with ropes")
+    count = men_requested(low)
+    if count and count >= 2:
+        bits.append(_men_count_phrase(low))
+    return ", ".join(bits)
+
+
+def clip_scene_line(user_text: str, *, has_subject: bool = False, context: str = "") -> str:
+    """Frase en inglés que el modelo sí lee: la cara, el acto y la pareja, al principio."""
+    src = (user_text or "").strip()
+    beats = sequence_beats(src)
+    if beats:
+        src = beats[0]
+    act = _short_act(src)
+    partner = _partner_phrase(f"{context} {src}")
+    if not act and not partner:
+        return src
+    bits = ["photorealistic explicit photograph"]
+    if has_subject:
+        bits.append("same woman as the reference photos, identical face, not another person")
+    if partner:
+        bits.append(partner)
+    if act:
+        bits.append(act)
+    bits.append("penis only on his groin, not a black smear, not black clothing")
+    words = ", ".join(bits).split()
+    if len(words) > CLIP_WORD_BUDGET:
+        words = words[:CLIP_WORD_BUDGET]
+    return " ".join(words)
+
+
+def strip_censor_negative(negative: str) -> str:
+    """Quita «NSFW» del negativo. Si se queda, el modelo evita justo la escena pedida."""
+    kept: list[str] = []
+    for bit in (negative or "").split(","):
+        piece = bit.strip()
+        if piece and not _CENSOR_BIT.search(piece):
+            kept.append(piece)
+    return ", ".join(kept)
 
 
 def relax_identity_for_action(prompt: str, *, has_subject: bool, has_pose: bool) -> float | None:

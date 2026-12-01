@@ -1,0 +1,122 @@
+{
+  "_comment": "FLUX Kontext: la foto es la persona, el texto es la escena nueva.",
+  "1": {
+    "class_type": "UNETLoader",
+    "_meta": { "title": "FLUX Kontext" },
+    "inputs": {
+      "unet_name": "flux1-dev-kontext_fp8_scaled.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "2": {
+    "class_type": "DualCLIPLoader",
+    "_meta": { "title": "CLIP-L + T5" },
+    "inputs": {
+      "clip_name1": "clip_l.safetensors",
+      "clip_name2": "t5xxl_fp8_e4m3fn_scaled.safetensors",
+      "type": "flux"
+    }
+  },
+  "3": {
+    "class_type": "VAELoader",
+    "_meta": { "title": "Flux VAE" },
+    "inputs": {
+      "vae_name": "ae.safetensors"
+    }
+  },
+  "4": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Positive Prompt" },
+    "inputs": {
+      "text": "a photograph",
+      "clip": ["2", 0]
+    }
+  },
+  "5": {
+    "class_type": "FluxGuidance",
+    "_meta": { "title": "Guidance" },
+    "inputs": {
+      "conditioning": ["4", 0],
+      "guidance": 3.5
+    }
+  },
+  "6": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Reference Subject Image" },
+    "inputs": {
+      "image": "subject_ref.png",
+      "upload": "image"
+    }
+  },
+  "7": {
+    "class_type": "FluxKontextImageScale",
+    "_meta": { "title": "Escala de la referencia" },
+    "inputs": {
+      "image": ["6", 0]
+    }
+  },
+  "8": {
+    "class_type": "VAEEncode",
+    "_meta": { "title": "Referencia a latent" },
+    "inputs": {
+      "pixels": ["7", 0],
+      "vae": ["3", 0]
+    }
+  },
+  "9": {
+    "class_type": "ReferenceLatent",
+    "_meta": { "title": "La persona de la foto" },
+    "inputs": {
+      "conditioning": ["5", 0],
+      "latent": ["8", 0]
+    }
+  },
+  "10": {
+    "class_type": "ConditioningZeroOut",
+    "_meta": { "title": "Negative vacio" },
+    "inputs": {
+      "conditioning": ["4", 0]
+    }
+  },
+  "11": {
+    "class_type": "EmptySD3LatentImage",
+    "_meta": { "title": "Canvas" },
+    "inputs": {
+      "width": 1024,
+      "height": 1024,
+      "batch_size": 1
+    }
+  },
+  "12": {
+    "class_type": "KSampler",
+    "_meta": { "title": "Kontext" },
+    "inputs": {
+      "seed": -1,
+      "steps": 20,
+      "cfg": 1.0,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1.0,
+      "model": ["1", 0],
+      "positive": ["9", 0],
+      "negative": ["10", 0],
+      "latent_image": ["11", 0]
+    }
+  },
+  "13": {
+    "class_type": "VAEDecode",
+    "_meta": { "title": "VAE Decode" },
+    "inputs": {
+      "samples": ["12", 0],
+      "vae": ["3", 0]
+    }
+  },
+  "14": {
+    "class_type": "SaveImage",
+    "_meta": { "title": "Output" },
+    "inputs": {
+      "filename_prefix": "genesis_kontext",
+      "images": ["13", 0]
+    }
+  }
+}

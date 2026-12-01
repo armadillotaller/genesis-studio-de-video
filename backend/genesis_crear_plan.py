@@ -9,7 +9,10 @@ instalar), el plan lo dice en `bloqueos` y no finge que va a funcionar.
 """
 from __future__ import annotations
 
+import uuid
 from typing import Any
+
+from genesis_canon_personaje import ANCLA_IDENTIDAD
 
 # ── Catálogo de objetivos (lo que el usuario quiere hacer) ──────────────────
 OBJETIVOS: list[dict[str, str]] = [
@@ -48,11 +51,22 @@ ESTILOS_ILUSTRACION: list[dict[str, str]] = [
     {"id": "ink_blue", "label": "Tinta azul"},
     {"id": "fine_art", "label": "Óleo / pintura"},
     {"id": "line_art", "label": "Línea limpia (para colorear)"},
+    {"id": "comic", "label": "Cómic"},
     {"id": "bw", "label": "Blanco y negro"},
 ]
 
 _VALID_OBJETIVOS = {o["id"] for o in OBJETIVOS}
 _VALID_ORIGENES = {o["id"] for o in ORIGENES}
+
+# Tamaños SDXL (múltiplos de 64). El asistente manda el formato; sin esto el
+# backend deja el lienzo en 1024×1024 y el botón de formato no hace nada.
+_ASPECT_PX: dict[str, tuple[int, int]] = {
+    "1:1": (1024, 1024),
+    "2:3": (832, 1216),
+    "3:2": (1216, 832),
+    "9:16": (768, 1344),
+    "16:9": (1344, 768),
+}
 
 
 def _label(options: list[dict[str, str]], oid: str) -> str:
@@ -62,8 +76,50 @@ def _label(options: list[dict[str, str]], oid: str) -> str:
     return oid
 
 
+# El estilo de la lámina lo pone su modelo, no una frase añadida al texto.
+_ESTILO_ARCHIVO = {
+    "engraving": "Illus_Grabado_SDXL.safetensors",
+    "pencil": "Illus_Carboncillo_SDXL.safetensors",
+    "ink_blue": "Illus_Libro_Antiguo_SDXL.safetensors",
+    "fine_art": "Illus_Libro_Antiguo_SDXL.safetensors",
+    "comic": "Western_Comic",
+}
+
+
+def _instalado(nombre: str, ficheros: list[str]) -> str:
+    clave = (nombre or "").lower()
+    if not clave:
+        return ""
+    for fichero in ficheros or []:
+        if clave in fichero.lower():
+            return fichero
+    return ""
+
+
 def _nombre_corto(fichero: str) -> str:
     return (fichero or "").rsplit("/", 1)[-1].replace(".safetensors", "").replace(".gguf", "")
+
+
+def _ya_esta(texto: str, trozo: str) -> bool:
+    return bool(trozo) and trozo.lower() in (texto or "").lower()
+
+
+def _prompt_de_personaje(prompt: str, *, notas: str = "", trigger: str = "") -> str:
+    """El texto del usuario manda. Detrás van los rasgos fijos y el ancla de parecido.
+
+    El ancla es lo que pide «la misma cara, el mismo pelo, la misma ropa» en cada
+    viñeta. Si no se mete en el prompt, el plan lo promete y el modelo no lo ve.
+    """
+    partes: list[str] = []
+    if trigger and not _ya_esta(prompt, trigger):
+        partes.append(trigger.strip())
+    if prompt.strip():
+        partes.append(prompt.strip())
+    if notas and not _ya_esta(prompt, notas):
+        partes.append(notas.strip())
+    if not _ya_esta(prompt, ANCLA_IDENTIDAD):
+        partes.append(ANCLA_IDENTIDAD)
+    return ", ".join(partes)
 
 
 def build_plan(
@@ -73,10 +129,14 @@ def build_plan(
     prompt: str = "",
     estilo: str = "",
     subject_refs: list[str] | None = None,
+    pose_refs: list[str] | None = None,
+    serie: str = "una",
     lora_name: str = "",
     usar_lora: str = "auto",          # "auto" | "si" | "no"
     output_count: int = 1,
     aspect: str = "2:3",
+    color: str = "color",
+    foto_tipo: str = "",
     comfy_ok: bool = False,
     klein_ready: bool = False,
     personaje: dict[str, Any] | None = None,
@@ -96,6 +156,10 @@ def build_plan(
 
     prompt = (prompt or "").strip()
     refs = [r for r in (subject_refs or []) if r]
+    poses = [r for r in (pose_refs or []) if r]
+    serie = (serie or "una").strip().lower()
+    if serie not in {"una", "variations", "narrative", "shot_list", "pose_gallery"}:
+        serie = "una"
     ckpts = list(installed_checkpoints or [])
     loras = list(installed_loras or [])
     lora_name = (lora_name or "").strip()
@@ -109,13 +173,13 @@ def build_plan(
     body: dict[str, Any] = {
         "prompt": prompt,
         "subject_refs": [],
-        "output_count": max(1, min(int(output_count or 1), 12)),
+        "output_count": max(1, min(int(output_count or 1), 30)),
         "aspect_ratio": aspect or "2:3",
         "quality_mode": "quality",
         "lora_name": "",
         "visual_profile": "auto",
         "allow_auto_privado_routing": True,
-        "flux_mode": "local" if comfy_ok else "hf_api",
+        "flux_mode": "local",
     }
 
     # ── Lo que el usuario escribe es obligatorio salvo con foto + LoRA ──────
@@ -144,6 +208,13 @@ def build_plan(
                 if personaje.get("lora") and usar_lora != "no" and not lora_name:
                     lora_name = personaje["lora"]
                     pasos.append(f"Y su LoRA entrenada: {_nombre_corto(lora_name)}.")
+                trigger_pj = (personaje.get("trigger") or "").strip()
+                prompt = _prompt_de_personaje(
+                    prompt,
+                    notas=notas_pj,
+                    trigger=trigger_pj if (lora_name and usar_lora != "no") else "",
+                )
+                body["prompt"] = prompt
             else:
                 bloqueos.append(
                     f"{nombre_pj} todavía no tiene canónigo, así que no puedo "
@@ -164,15 +235,24 @@ def build_plan(
         pasos.append("Sin LoRA: solo el modelo base y tu texto.")
     elif lora_name:
         lora_elegida = lora_name
-        pasos.append(f"Uso la LoRA que has elegido: {_nombre_corto(lora_name)}.")
+        if not any("LoRA" in p for p in pasos):
+            pasos.append(f"Uso la LoRA que has elegido: {_nombre_corto(lora_name)}.")
 
     # ── Rutas por objetivo ─────────────────────────────────────────────────
     if objetivo == "ilustracion":
         body["style_preset"] = (estilo or "engraving").strip()
         if body["style_preset"] == "bw":
             body["color_mode"] = "bw"
-        body["visual_profile"] = "auto"
-        pasos.insert(0, f"Ilustración en estilo «{_label(ESTILOS_ILUSTRACION, body['style_preset'])}».")
+        # Juggernaut aguanta el LoRA de estilo. Auto, con texto adulto, se iría al modelo de foto.
+        body["visual_profile"] = "realista"
+        body["allow_auto_privado_routing"] = False
+        archivo = _ESTILO_ARCHIVO.get(body["style_preset"], "")
+        modelo_estilo = _instalado(archivo, loras) if usar_lora != "no" and not lora_elegida else ""
+        if modelo_estilo:
+            lora_elegida = modelo_estilo
+            pasos.insert(0, f"Ilustración. El estilo lo hace el modelo {_nombre_corto(modelo_estilo)}.")
+        else:
+            pasos.insert(0, f"Ilustración en estilo «{_label(ESTILOS_ILUSTRACION, body['style_preset'])}».")
         if refs and not comfy_ok:
             bloqueos.append(
                 "Mantener a esa persona en la ilustración necesita ComfyUI local. Arráncalo."
@@ -182,8 +262,11 @@ def build_plan(
         if not refs:
             bloqueos.append("Para llevar a alguien a otro sitio hace falta al menos una foto suya.")
         body["visual_profile"] = "referencias"
+        body["image_intent"] = "persona"
+        body["image_engine"] = "kontext"
+        body.pop("zimage_unet", None)
         body["composition_hint"] = "full_body"
-        pasos.insert(0, "Llevo a esa persona al lugar que describes, manteniendo su cara.")
+        pasos.insert(0, "Retrato con FLUX Kontext: la cara es la de la foto, el sitio es el que escribes.")
         if not comfy_ok:
             bloqueos.append(
                 "Las referencias necesitan ComfyUI en tu ordenador. Arráncalo desde el "
@@ -205,64 +288,154 @@ def build_plan(
             refs=refs,
             lora_name=lora_elegida,
             usar_lora=usar_lora,
-            klein_ready=klein_ready,
+            klein_ready=False,
             ckpts=ckpts,
             loras=loras,
         )
-        pasos.extend(plan_adulto["pasos"])
+        pasos.extend(p for p in plan_adulto["pasos"] if "Klein" not in p)
         avisos.extend(plan_adulto["avisos"])
         for k, v in plan_adulto["body"].items():
+            if k == "image_engine" and v == "z_image_turbo":
+                continue
             body[k] = v
-        if plan_adulto.get("lora"):
+        if plan_adulto.get("lora") and "klein" not in plan_adulto["lora"].lower():
             lora_elegida = plan_adulto["lora"]
-        if plan_adulto.get("motor") == "klein":
-            if refs:
-                endpoint = "/generate/klein-edit"
-                body = {
-                    "image_url": refs[0],
-                    "identity_urls": refs[:3],
-                    "prompt": prompt,
-                    "act": plan_adulto.get("acto") or "libre",
-                    "quality": "calidad",
-                    "remote_hf": False,
-                }
-                pasos.append("Klein edita tu propia foto, así que la cara es la tuya de verdad.")
-            else:
-                avisos.append(
-                    "El motor Klein edita una foto tuya y no has subido ninguna: "
-                    "sube una foto o el modelo se inventará la persona."
-                )
+        if not body.get("checkpoint"):
+            foto = _instalado("lustify", ckpts)
+            if foto:
+                body["checkpoint"] = foto
+            pasos.append("El modelo es Lustify: fotografía explícita. El de 6 GB no entra.")
 
     else:  # foto
         body["visual_profile"] = "realista"
-        pasos.insert(0, "Fotografía realista.")
-        if refs and not comfy_ok:
-            bloqueos.append(
-                "Mantener una cara concreta necesita ComfyUI en tu ordenador. Arráncalo."
-            )
+        tipo = (foto_tipo or "").strip().lower()
+        if tipo == "x":
+            body["image_intent"] = "x"
+            body["visual_profile"] = "privado_local"
+            pasos.insert(0, "Intimidad. El modelo es Lustify, en tu ordenador.")
+        elif tipo == "entorno" or (not tipo and not refs):
+            body["image_intent"] = "entorno"
+            body["image_engine"] = "z_image_turbo"
+            body["zimage_unet"] = "z_image_turbo_bf16.safetensors"
+            pasos.insert(0, "Entorno con Z-Image. No hay una persona concreta que mantener.")
+        else:
+            body["image_intent"] = "persona"
+            body["image_engine"] = "kontext"
+            body.pop("zimage_unet", None)
+            if not refs:
+                bloqueos.append("Para un retrato hace falta la foto de la persona, o su canónigo.")
+            pasos.insert(0, "Retrato con FLUX Kontext: usa la cara de las fotos.")
+        if (color or "").strip().lower() == "bw":
+            body["color_mode"] = "bw"
+            pasos.insert(0, "Fotografía en blanco y negro.")
+        if not comfy_ok:
+            bloqueos.append("Arranca ComfyUI. Estas fotos se hacen en tu ordenador.")
+
+    # El menú manda el medio. Una foto no pasa al modelo de edición, aunque el texto sea adulto.
+    if objetivo != "desnudo" and endpoint == "/generate/photo":
+        from adult_local_detection import detect_adult_local_intent
+
+        if detect_adult_local_intent(prompt) and objetivo == "ilustracion":
+            body["flux_mode"] = "local"
+            pasos.append("Sigue siendo la ilustración elegida. No pasa al modelo de fotografía.")
+        elif (
+            detect_adult_local_intent(prompt)
+            and objetivo in {"foto", "escena"}
+            and (foto_tipo or "").strip().lower() not in {"persona", "entorno"}
+        ):
+            body["visual_profile"] = "privado_local"
+            body["flux_mode"] = "local"
+            foto = _instalado("lustify", ckpts)
+            if foto:
+                body["checkpoint"] = foto
+            body["image_intent"] = "x"
+            body.pop("image_engine", None)
+            body.pop("zimage_unet", None)
+            pasos.append("El modelo es Lustify: fotografía explícita. El de 6 GB no entra.")
+
+    if usar_lora == "si" and not lora_elegida:
+        bloqueos.append(
+            "Has dicho que sí a la LoRA, pero no has elegido cuál. "
+            "Elige una de la lista, o marca «Que decida el programa»."
+        )
+    elif usar_lora == "auto" and not lora_elegida and not any(p.startswith("Sin LoRA") for p in pasos):
+        pasos.append("Sin LoRA: ninguna encaja con lo que pides. Uso solo el modelo base y tu texto.")
 
     if endpoint == "/generate/photo":
+        body["prompt"] = prompt
         body["subject_refs"] = refs
         body["lora_name"] = lora_elegida if (lora_elegida and usar_lora != "no") else ""
+        ancho, alto = _ASPECT_PX.get((body.get("aspect_ratio") or "2:3"), (832, 1216))
+        body["width"] = ancho
+        body["height"] = alto
         if canon_semilla:
             body["continuity_seed"] = canon_semilla
+        if int(body.get("output_count") or 1) > 1 and serie == "una":
+            body["series_id"] = uuid.uuid4().hex
+
+    if serie != "una":
+        cuantas = max(1, min(int(output_count or 1), 30))
+        sujeto = list(refs)
+        escenas = list(poses)
+        if serie == "pose_gallery" and not escenas:
+            escenas = list(refs)
+            sujeto = []
+        if serie == "pose_gallery" and not escenas:
+            bloqueos.append(
+                "El álbum necesita las fotos de las escenas. Súbelas y saco una imagen de cada una."
+            )
+        else:
+            if serie == "pose_gallery":
+                cuantas = min(30, len(escenas))
+        nombres = {
+            "variations": "Variaciones: la misma escena, otras poses",
+            "narrative": "Secuencia: las escenas avanzan la historia",
+            "shot_list": "Planos: del general al detalle",
+            "pose_gallery": "Álbum: una imagen por cada foto de escena",
+        }
+        perfil = "privado_local" if objetivo == "desnudo" else (body.get("visual_profile") or "auto")
+        endpoint = "/generate/photo-series"
+        body = {
+            "title": (prompt[:70] or "Serie"),
+            "master_brief": prompt,
+            "mode": serie,
+            "prompt_mode": "shared",
+            "output_count": cuantas,
+            "continuity_strength": 0.85,
+            "variation_strength": 0.45,
+            "subject_refs": sujeto,
+            "pose_refs": escenas if serie == "pose_gallery" else [],
+            "location_refs": [],
+            "style_refs": [],
+            "style_preset": body.get("style_preset") or "",
+            "color_mode": body.get("color_mode") or "color",
+            "aspect_ratio": aspect or "2:3",
+            "lora_name": lora_elegida if (lora_elegida and usar_lora != "no") else "",
+            "quality_mode": "quality",
+            "checkpoint": body.get("checkpoint") or "",
+            "visual_profile": perfil,
+            "allow_auto_privado_routing": bool(body.get("allow_auto_privado_routing", True)),
+        }
+        pasos.insert(0, f"{nombres[serie]}. {cuantas} imágenes.")
+
+    # Sin ComfyUI no se genera. La nube modera, pierde la cara y no avisa.
+    if not comfy_ok and not any("ComfyUI" in b for b in bloqueos):
+        bloqueos.append(
+            "ComfyUI no responde. No genero en la nube: ahí se pierde la cara y "
+            "se censura el contenido. Arráncalo desde el launcher de Génesis."
+        )
 
     # ── Dónde se genera: la frase que el usuario necesita leer ─────────────
-    solo_local = (
+    if not comfy_ok:
+        donde = "En ningún sitio hasta que ComfyUI responda. No uso la nube."
+    elif (
         objetivo == "desnudo"
         or body.get("visual_profile") == "privado_local"
         or endpoint == "/generate/klein-edit"
-    )
-    if solo_local:
+    ):
         donde = "Tu ordenador (ComfyUI). Nunca la nube."
-    elif comfy_ok:
-        donde = "Tu ordenador (ComfyUI)."
     else:
-        donde = "La nube de Hugging Face, porque ComfyUI no responde."
-        avisos.append(
-            "ComfyUI está apagado: iría a la nube, que modera el contenido y da "
-            "resultados genéricos. Arranca ComfyUI para usar tus modelos."
-        )
+        donde = "Tu ordenador (ComfyUI)."
 
     return {
         "objetivo": objetivo,

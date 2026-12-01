@@ -83,6 +83,19 @@ def test_local_engine_keeps_a_chosen_photo_profile():
     assert reason == ""
 
 
+def test_un_grabado_no_se_promueve_a_fotografia():
+    profile, promoted, reason = resolve_effective_visual_profile(
+        "realista",
+        narrative="mujer desnuda en el grabado",
+        has_refs=True,
+        allow_keyword_promotion=True,
+        keep_medium=True,
+    )
+    assert profile == "realista"
+    assert promoted is False
+    assert reason == ""
+
+
 def test_explicit_privado_unchanged():
     profile, promoted, reason = resolve_effective_visual_profile(
         "privado_local",

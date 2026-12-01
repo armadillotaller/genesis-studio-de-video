@@ -44,10 +44,20 @@ def main() -> None:
                         vals.append(float(np.std(patch)))
                 if vals:
                     eye = sum(vals) / len(vals)
-            key = (area / 10000.0) * (0.35 + det) * (0.4 + min(eye, 40.0) / 40.0)
+            pose = getattr(f, "pose", None)
+            frontal = 1.0
+            if pose is not None and len(pose) >= 2:
+                tilt = abs(float(pose[0])) + abs(float(pose[1]))
+                frontal = max(0.15, 1.0 - tilt / 80.0)
+            key = (area / 10000.0) * (0.35 + det) * (0.4 + min(eye, 40.0) / 40.0) * frontal
             if key > best_key:
                 best_key = key
-                best = {"score": round(key, 4), "eye_open": round(eye, 3), "det_score": round(det, 4)}
+                best = {
+                    "score": round(key, 4),
+                    "eye_open": round(eye, 3),
+                    "det_score": round(det, 4),
+                    "faces": len(faces),
+                }
         print(json.dumps(best or {"score": 0, "eye_open": 0, "det_score": 0}))
         return
     boxes = []

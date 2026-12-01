@@ -50,7 +50,7 @@ def test_prompt_keeps_user_text_and_identity():
 def test_written_prompt_beats_act_preset_order():
     p = klein_edit.build_prompt("Alex chupa una polla", "mamada")
     low = p.lower()
-    assert low.index("alex chupa") < low.index("performing oral")
+    assert low.index("alex chupa") < low.index("oral sex")
     assert "must not replace" in low
     assert "identity only" in low
 
@@ -100,6 +100,9 @@ def test_two_women_keep_real_faces_and_one_outfit():
     assert klein_edit.partner_face_locks("chica_chico", guide=True) == (True, True)
     assert klein_edit.partner_face_locks("chico_chico", guide=False) == (True, False)
     assert klein_edit.partner_face_locks("yo", guide=True) == (False, False)
+    assert klein_edit.edit_face_locks("chica_chico", "mamada", guide=False) == (False, False)
+    assert klein_edit.edit_face_locks("chica_chico", "misionero", guide=False) == (False, False)
+    assert klein_edit.edit_face_locks("chica_chico", "mamada", guide=True) == (False, False)
     both = klein_edit.build_prompt(
         "me follé a una chica muy guapa",
         "libre",
@@ -137,10 +140,10 @@ def test_guide_keeps_user_identity_and_copies_pose():
 def test_mamada_prompt_describes_mouth_contact():
     p = klein_edit.build_prompt("", "mamada")
     low = p.lower()
-    assert "inside her mouth" in low
+    assert "inside her mouth" in low or "in her mouth" in low
     assert "not just the tip" in low
     assert "past the glans" in low
-    assert "not a vegetable" in p
+    assert "swell the cheeks" in low
     assert "Only her mouth is open" in p
     assert "groin" in low
     assert "not plastic" in p
@@ -438,6 +441,25 @@ def test_anatomy_reference_is_chained_after_scene_guide():
         n for n in wf.values() if n.get("_meta", {}).get("title") == "Anatomy Reference"
     )
     assert anatomy["inputs"]["image"] == "anatomy.jpg"
+
+
+def test_realism_lora_is_loaded_for_every_act_without_a_skin_prompt():
+    wf = _workflow()
+    params = {"image_path": "", "act": "mamada"}
+    installed = [
+        r"klein\Klein_RealismEngine_V2.safetensors",
+        r"klein\Klein_Mamada_POV.safetensors",
+    ]
+    klein_edit.apply(wf, params, _models(loras=installed))
+    names = [n["inputs"]["lora_name"] for n in wf.values() if n.get("class_type") == "LoraLoaderModelOnly"]
+    assert any("RealismEngine" in name for name in names)
+    assert any("Mamada" in name for name in names)
+    prompt = klein_edit.build_prompt("tomando el sol en Faro Vilán, se la chupa", "mamada")
+    assert "pores" not in prompt.lower()
+    assert "en esta foto solo" not in prompt.lower()
+    assert "bulge" not in prompt.lower()
+    assert "jaw is wide" not in prompt.lower()
+    assert "swell the cheeks" in prompt.lower()
 
 
 def test_act_loras_are_inserted_before_sampler():
