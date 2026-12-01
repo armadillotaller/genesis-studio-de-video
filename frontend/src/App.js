@@ -702,9 +702,19 @@ export default function App() {
         try {
             const r = await api.post(endpoint, body);
             const job = r.data;
+            const meta = job?.params?._photo_meta || {};
+            const lectura = {
+                resumen: meta.director_resumen || "",
+                aviso: meta.director_aviso || "",
+                motor: meta.engine_stack || job?.params?.image_engine || job?.params?.checkpoint || "",
+                orden: job?.prompt || job?.params?.prompt || "",
+            };
             if (job?.id) {
                 setCurrentJob(job);
                 setJobs(prev => [job, ...prev]);
+            }
+            if (onResult && (lectura.resumen || lectura.aviso || lectura.orden || lectura.motor)) {
+                onResult([], lectura);
             }
 
             if (onResult && job?.series_id && !job?.id) {
@@ -769,7 +779,7 @@ export default function App() {
                                 const j = s.data;
                                 if (j.status === "completed" || j.status === "done") {
                                     const url = j.image_url || j.thumbnail_url || j.result?.image_url || j.result?.video_url;
-                                    if (url) onResult([url]);
+                                    if (url) onResult([url], lectura);
                                     setSubmitting(false);
                                     return;
                                 }

@@ -715,7 +715,8 @@ export default function CrearFotografiaPanel({
     // Modo single / batch
     const [genMode, setGenMode] = useState("single"); // "single" | "batch"
     // Resultado de generación
-    const [resultImages, setResultImages] = useState([]); // array de URLs
+        const [resultImages, setResultImages] = useState([]); // array de URLs
+        const [lecturaIa, setLecturaIa] = useState(null);
     const [upscaling, setUpscaling] = useState(false);
     const [upscaleResult, setUpscaleResult] = useState(null);
     const [continuityNegative, setContinuityNegative] = useState("");
@@ -937,6 +938,7 @@ export default function CrearFotografiaPanel({
         const profileToSend = validateVisualProfile();
         if (!profileToSend) return;
         setResultImages([]);
+        setLecturaIa(null);
         setUpscaleResult(null);
 
         const fooocusSuffix = fooocusStyle?.prompt
@@ -994,7 +996,8 @@ export default function CrearFotografiaPanel({
             subject_ref_index: activeSubjectIdx,
             pose_ref_index: activePoseIdx,
         };
-        onSubmit?.(payload, (urls) => {
+        onSubmit?.(payload, (urls, lectura) => {
+            if (lectura) setLecturaIa(lectura);
             if (urls && urls.length) setResultImages(urls);
         });
     }
@@ -2358,6 +2361,15 @@ export default function CrearFotografiaPanel({
                     </div>
                 )}
             </div>
+
+            {lecturaIa && (lecturaIa.aviso || lecturaIa.resumen || lecturaIa.orden) && (
+                <div className="text-xs space-y-1 pt-2" style={{ color: "var(--text)" }}>
+                    {lecturaIa.aviso ? <div>{lecturaIa.aviso}</div> : null}
+                    {lecturaIa.resumen ? <div><strong>La IA entendió: </strong>{lecturaIa.resumen}</div> : null}
+                    {lecturaIa.motor ? <div>Motor: {lecturaIa.motor}</div> : null}
+                    {lecturaIa.orden ? <div>Orden: {lecturaIa.orden}</div> : null}
+                </div>
+            )}
 
             {resultImages.length > 0 && (
                 <div className="space-y-3 pt-1">

@@ -23,6 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.cors import CORSMiddleware
 
 # load_dotenv MUST run before any local module import that reads os.environ at module level
@@ -948,6 +949,11 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                         "y espera «ComfyUI OK» en el launcher (ventana ComfyUI · Génesis)."
                     )
                 params["_force_comfyui"] = True
+                try:
+                    from ollama_bridge import release_loaded_models
+                    await release_loaded_models()
+                except Exception:
+                    logger.warning("No pude soltar la IA de texto antes de ComfyUI", exc_info=True)
                 result = await engines.generate(job_type, params, progress_cb)
                 await _finalize_flux_comfy_job(job_id, params, result)
                 return
@@ -1019,6 +1025,9 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             if result.get("meta"):
                 done["params"] = {**params, "flux_meta": result["meta"]}
             await _update_job(job_id, **done)
+            if (done.get("image_url") or "").strip():
+                from menu_director import anotar_resultado
+                anotar_resultado(job_id, done["image_url"])
             return
         result = await engines.generate(job_type, params, progress_cb)
         meta = result.get("meta") or {}
@@ -1235,6 +1244,8 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
     except Exception as e:
         logger.exception("Job %s failed", job_id)
         err_msg = cum.format_exception_message(e)
+        from menu_director import etiquetar_fallo_motor
+        err_msg = etiquetar_fallo_motor(err_msg)
         if job_type == "i2v":
             print("[I2V] result exception job=", job_id, "err=", err_msg[:300], flush=True)
         if job_type == "sculptor":
@@ -1449,12 +1460,13 @@ async def _orden_del_director(
     has_photo: bool = False,
     intent: str = "",
     bw: bool = False,
+    contexto: str = "",
 ) -> dict:
-    """La IA del menú escribe la orden. Si no contesta, el menú se para y lo dice."""
+    """La IA del menú escribe la orden. Si no contesta, la imagen sigue con la frase del usuario."""
     frase = (texto or "").strip()
     if not frase:
         return {}
-    from menu_director import pedir_ordenes
+    from menu_director import pedir_ordenes, respuesta_si_falla
     try:
         return await pedir_ordenes(
             menu=menu,
@@ -1463,9 +1475,10 @@ async def _orden_del_director(
             hay_foto=has_photo,
             intento=intent,
             blanco_y_negro=bw,
+            contexto=contexto,
         )
     except Exception as exc:
-        raise HTTPException(503, str(exc)) from exc
+        return respuesta_si_falla(exc)
 
 
 @api.get("/providers/registry")
@@ -3880,6 +3893,9 @@ async def _finalize_flux_comfy_job(
         out_params["flux_meta"] = result["meta"]
     done["params"] = out_params
     await _update_job(job_id, **done)
+    if final_url:
+        from menu_director import anotar_resultado
+        anotar_resultado(job_id, final_url)
 
 
 async def _require_comfyui(error_code: str, message: str) -> None:
@@ -4446,6 +4462,18 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
                 for _ in range(output_count)
             ]
 
+    from menu_director import cargar_contexto as _ctx_cargar
+    from menu_director import es_continuacion as _ctx_seguir
+    from menu_director import texto_de_contexto as _ctx_texto
+    ctx_serie = _ctx_cargar()
+    seguir_serie = _ctx_seguir(req.master_brief or "") and bool(ctx_serie.get("orden") or ctx_serie.get("frase"))
+    if (
+        seguir_serie
+        and not req.subject_refs
+        and (ctx_serie.get("image_url") or "")
+        and (req.image_intent or "").strip().lower() in {"", "normal", "persona"}
+    ):
+        req.subject_refs = [str(ctx_serie["image_url"])]
     menu_foto = {
         "persona": "Fotografía de personas",
         "entorno": "Fotografía de un entorno",
@@ -4458,10 +4486,13 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         has_photo=bool(req.subject_refs or req.character_id),
         intent=req.image_intent,
         bw=(req.color_mode or "") == "bw",
+        contexto=_ctx_texto(ctx_serie) if seguir_serie else "",
     )
-    if plan_dir.get("ordenes"):
+    if plan_dir.get("ordenes") and not plan_dir.get("fallback"):
         frame_prompts = list(plan_dir["ordenes"])
         req.image_intent = plan_dir.get("intento") or req.image_intent
+    elif plan_dir.get("fallback") and (req.master_brief or "").strip():
+        frame_prompts = [(req.master_brief or "").strip() for _ in range(output_count)]
 
     series_id = uuid.uuid4().hex
     series_meta = {
@@ -4505,6 +4536,7 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         "director_locked": bool(plan_dir.get("ordenes")),
         "director_resumen": plan_dir.get("resumen") or "",
         "director_modelo": plan_dir.get("modelo") or "",
+        "director_aviso": plan_dir.get("aviso") or "",
         "continuity_seed": canon_seed or None,
         "job_ids": [],
         "frame_results": _seed_frame_results(len(frame_prompts)),
@@ -4685,6 +4717,8 @@ async def get_photo_series_results(series_id: str):
         "master_prompt": s.get("master_prompt", ""),
         "director_resumen": s.get("director_resumen") or "",
         "director_modelo": s.get("director_modelo") or "",
+        "director_aviso": s.get("director_aviso") or "",
+        "director_orden": ((s.get("director_orders") or [""])[:1] or [""])[0],
     }
 
 
@@ -5339,6 +5373,17 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
             if url and url not in merged:
                 merged.append(url)
         req.subject_refs = merged[:5]
+    user_text_early = _clean_generation_prompt((req.narrative or "").strip() or (req.prompt or "").strip())
+    from menu_director import cargar_contexto, es_continuacion, texto_de_contexto
+    ctx_prev = cargar_contexto()
+    seguir_imagen = es_continuacion(user_text_early) and bool(ctx_prev.get("orden") or ctx_prev.get("frase"))
+    if (
+        seguir_imagen
+        and not req.subject_refs
+        and (ctx_prev.get("image_url") or "")
+        and (req.image_intent or "").strip().lower() in {"", "normal", "persona"}
+    ):
+        req.subject_refs = [str(ctx_prev["image_url"])]
     if (req.image_intent or "").strip().lower() == "persona" and not req.subject_refs:
         raise HTTPException(
             400,
@@ -5511,15 +5556,23 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         has_photo=bool(req.subject_refs or req.character_id),
         intent=req.image_intent,
         bw=(req.color_mode or "") == "bw",
+        contexto=texto_de_contexto(ctx_prev) if seguir_imagen else "",
     )
-    if plan_dir.get("ordenes"):
-        params["prompt"] = plan_dir["ordenes"][0]
-        params["director_locked"] = True
+    if plan_dir.get("ordenes") and not plan_dir.get("fallback"):
+        from menu_director import prompt_tras_director
+        orden, bloqueada = prompt_tras_director(plan_dir, user_text, params.get("prompt") or "")
+        params["prompt"] = orden
+        params["director_locked"] = bloqueada
         params.setdefault("_photo_meta", {})
         params["_photo_meta"]["director_resumen"] = plan_dir.get("resumen") or ""
         params["_photo_meta"]["director_modelo"] = plan_dir.get("modelo") or ""
         if (req.image_intent or "").strip().lower() not in {"persona", "entorno", "x"}:
             req.image_intent = plan_dir.get("intento") or req.image_intent
+    elif plan_dir.get("fallback"):
+        from menu_director import prompt_tras_director
+        orden, _bloqueada = prompt_tras_director(plan_dir, user_text, params.get("prompt") or "")
+        params["prompt"] = orden
+        params["director_locked"] = False
     params["flux_mode"] = req.flux_mode or "hf_api"
     params["width"] = req.width
     params["height"] = req.height
@@ -5536,8 +5589,10 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         "style_preset": req.style_preset,
         "painting_style_prompt_used": bool(req.painting_style_prompt),
         "adult_action_boost": boost_note or "",
-        "director_resumen": (plan_dir.get("resumen") or "") if plan_dir.get("ordenes") else "",
-        "director_modelo": (plan_dir.get("modelo") or "") if plan_dir.get("ordenes") else "",
+        "director_resumen": plan_dir.get("resumen") or "",
+        "director_modelo": plan_dir.get("modelo") or "",
+        "director_aviso": plan_dir.get("aviso") or "",
+        "director_fase": plan_dir.get("fase") or "",
     }
     adult_selfie_as_pose = (
         bool(req.subject_refs)
@@ -5619,7 +5674,7 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
                 p for p in [neg_now, NUDE_OUTPUT_NEGATIVE] if p
             )
         params.setdefault("_photo_meta", {})["clothes_not_copied"] = True
-    if lock:
+    if lock and not params.get("director_locked"):
         prompt_now = (params.get("prompt") or "").strip()
         if lock[:40].lower() not in prompt_now.lower():
             params["prompt"] = f"{prompt_now}, {lock}" if prompt_now else lock
@@ -5700,12 +5755,30 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
             prepare_illustration_plate(p, page_index=index, page_count=count)
         return p
 
+    from menu_director import guardar_contexto as _guardar_ctx
+
+    def _recordar(job_id: str) -> None:
+        _guardar_ctx({
+            "frase": user_text,
+            "orden": params.get("prompt") or "",
+            "motor": params.get("image_engine") or params.get("checkpoint") or "",
+            "intent": req.image_intent,
+            "image_url": "",
+            "job_id": job_id,
+        })
+
     # Batch: si output_count > 1 se crean N jobs de la misma serie
     if req.output_count > 1:
         jobs_created = []
         for i in range(req.output_count):
             p = _page_params(i, req.output_count)
             j = await _create_job("flux_image", p["prompt"], p)
+            if i == 0:
+                _recordar(j["id"])
+                aviso = (plan_dir.get("aviso") or "").strip()
+                if aviso:
+                    j["message"] = aviso
+                    await _update_job(j["id"], message=aviso)
             await _dispatch_generation(j["id"], "flux_image", p, background)
             jobs_created.append(j)
         return JobOut(**jobs_created[0])
@@ -5713,6 +5786,11 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
     if plate:
         params = _page_params(0, 1)
     job = await _create_job("flux_image", params["prompt"], params)
+    _recordar(job["id"])
+    aviso = (plan_dir.get("aviso") or "").strip()
+    if aviso:
+        job["message"] = aviso
+        await _update_job(job["id"], message=aviso)
     await _dispatch_generation(job["id"], "flux_image", params, background)
     return JobOut(**job)
 
@@ -7711,15 +7789,40 @@ register_jobs_routes(
 )
 
 
+def _origenes_cors() -> list[str]:
+    crudo = os.environ.get("CORS_ORIGINS", "").strip()
+    base = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:3001",
+        "http://127.0.0.1:3001",
+    ]
+    if not crudo or crudo == "*":
+        return base
+    extra = [o.strip() for o in crudo.split(",") if o.strip() and o.strip() != "*"]
+    return list(dict.fromkeys(base + extra))
+
+
+class _RedLocalMiddleware(BaseHTTPMiddleware):
+    """El navegador de Lovable puede llamar a este ordenador si el usuario lo permite."""
+
+    async def dispatch(self, request, call_next):
+        response = await call_next(request)
+        response.headers["Access-Control-Allow-Private-Network"] = "true"
+        return response
+
+
 app.include_router(api)
 
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
+    allow_origins=_origenes_cors(),
+    allow_origin_regex=r"https://([a-z0-9-]+\.)*lovable\.(app|dev)|https://([a-z0-9-]+\.)*lovableproject\.com",
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(_RedLocalMiddleware)
 
 
 @app.on_event("startup")

@@ -169,6 +169,35 @@ def static_urls_to_base64(urls: list[str], static_root: Path) -> list[str]:
     return out
 
 
+async def release_loaded_models(base: str = "") -> list[str]:
+    """Descarga de la gráfica los modelos de texto que sigan cargados."""
+    b = assert_safe_ollama_base(base)
+    soltados: list[str] = []
+    async with httpx.AsyncClient(timeout=20) as cli:
+        try:
+            listed = await cli.get(f"{b}/api/ps")
+        except httpx.HTTPError:
+            return []
+        if listed.status_code >= 400:
+            return []
+        rows = (listed.json() or {}).get("models") or []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            name = str(row.get("name") or row.get("model") or "").strip()
+            if not name:
+                continue
+            try:
+                await cli.post(
+                    f"{b}/api/generate",
+                    json={"model": name, "keep_alive": 0, "prompt": ""},
+                )
+            except httpx.HTTPError:
+                continue
+            soltados.append(name)
+    return soltados
+
+
 async def fetch_tags(base: str) -> dict[str, Any]:
     b = assert_safe_ollama_base(base)
     async with httpx.AsyncClient(timeout=TAGS_TIMEOUT) as cli:
@@ -186,6 +215,8 @@ async def chat_completion(
     target_image_urls: list[str],
     static_root: Path,
     timeout_sec: float | None = None,
+    keep_alive: int | None = None,
+    response_format: dict | None = None,
 ) -> dict[str, Any]:
     b = assert_safe_ollama_base(base)
     if not model.strip():
@@ -218,7 +249,11 @@ async def chat_completion(
             else:
                 msgs.append({"role": "user", "content": "(Referencias visuales adjuntas.)", "images": attached})
 
-    body = {"model": model.strip(), "messages": msgs, "stream": False}
+    body: dict[str, Any] = {"model": model.strip(), "messages": msgs, "stream": False}
+    if keep_alive is not None:
+        body["keep_alive"] = keep_alive
+    if response_format is not None:
+        body["format"] = response_format
     timeout = float(timeout_sec) if timeout_sec is not None else CHAT_TIMEOUT
     async with httpx.AsyncClient(timeout=timeout) as cli:
         r = await cli.post(f"{b}/api/chat", json=body)

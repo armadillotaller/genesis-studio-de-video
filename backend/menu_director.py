@@ -16,7 +16,21 @@ import httpx
 import ollama_bridge
 
 DATA = Path(__file__).resolve().parent / "data" / "director_ia.json"
+CTX = Path(__file__).resolve().parent / "data" / "director_contexto.json"
 GEMMA = ollama_bridge.HF_GEMMA_E4B_UNCENSORED
+_ORDEN_JSON = {
+    "type": "object",
+    "properties": {
+        "ordenes": {"type": "array", "items": {"type": "string"}},
+        "motor": {"type": "string"},
+        "resumen": {"type": "string"},
+    },
+    "required": ["ordenes", "motor", "resumen"],
+}
+_SEGUIR = re.compile(
+    r"\b(ahora|la misma|el mismo|la mismo|igual que antes|cambia|conviert\w*|ponlo|ponla|hazla|hazlo|sigue|solo el fondo|solamente el fondo)\b",
+    re.I,
+)
 
 MOTORES = {"kontext", "z_image", "lustify", "video"}
 INTENT_A_MOTOR = {"persona": "kontext", "entorno": "z_image", "x": "lustify"}
@@ -111,6 +125,7 @@ def _sistema(menu: str, cantidad: int, hay_foto: bool, intento: str, blanco_y_ne
         "Change the photograph y nombra un cambio visible distinto. "
         "Si es un entorno sin persona, describe el lugar y el motor es z_image. "
         "Si es intimidad, un solo acto por imagen y el motor es lustify. "
+        "Si hay una imagen anterior, conserva lo que no pide cambiar. "
         "Si es vídeo, describe el movimiento y el motor es video. "
         "Devuelve solo JSON con las claves ordenes (lista de textos), "
         "motor (kontext, z_image, lustify o video) y resumen (una frase en español "
@@ -142,22 +157,121 @@ def interpretar(texto: str, cantidad: int) -> dict[str, Any]:
     return {"ordenes": ordenes, "motor": motor, "resumen": resumen}
 
 
+def es_continuacion(texto: str) -> bool:
+    return bool(_SEGUIR.search(texto or ""))
+
+
+def cargar_contexto() -> dict[str, Any]:
+    if not CTX.is_file():
+        return {}
+    try:
+        raw = json.loads(CTX.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def guardar_contexto(doc: dict[str, Any]) -> None:
+    CTX.parent.mkdir(parents=True, exist_ok=True)
+    CTX.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def anotar_resultado(job_id: str, image_url: str) -> None:
+    url = (image_url or "").strip()
+    if not url or not job_id:
+        return
+    ctx = cargar_contexto()
+    if ctx.get("job_id") != job_id:
+        return
+    ctx["image_url"] = url
+    guardar_contexto(ctx)
+
+
+def texto_de_contexto(ctx: dict[str, Any]) -> str:
+    if not ctx:
+        return ""
+    partes = [
+        f"Frase anterior: {ctx.get('frase') or ''}".strip(),
+        f"Orden anterior: {ctx.get('orden') or ''}".strip(),
+        f"Motor anterior: {ctx.get('motor') or ''}".strip(),
+    ]
+    return "\n".join(p for p in partes if not p.endswith(": "))
+
+
+def respuesta_si_falla(exc: Exception) -> dict[str, Any]:
+    detalle = str(exc).strip() or "no contestó"
+    bajo = detalle.lower()
+    comunicacion = any(
+        s in bajo
+        for s in ("connect", "timeout", "timed out", "11434", "no contestó", "http", "falta ")
+    )
+    fase = "comunicacion" if comunicacion else "interpretacion"
+    titulo = "Comunicación" if fase == "comunicacion" else "Interpretación"
+    return {
+        "ordenes": [],
+        "motor": "",
+        "resumen": "",
+        "aviso": f"{titulo}: la IA de texto no pudo escribir la orden. La imagen sigue con tu frase. {detalle}",
+        "fase": fase,
+        "fallback": True,
+    }
+
+
+def prompt_tras_director(plan: dict[str, Any], frase_usuario: str, prompt_previo: str) -> tuple[str, bool]:
+    """Una sola orden. Si la IA no está, se queda la frase del usuario."""
+    ordenes = [str(x).strip() for x in (plan.get("ordenes") or []) if str(x).strip()]
+    if ordenes and not plan.get("fallback"):
+        return ordenes[0], True
+    if plan.get("fallback"):
+        return (frase_usuario or prompt_previo or "").strip(), False
+    return (prompt_previo or frase_usuario or "").strip(), False
+
+
+def etiquetar_fallo_motor(mensaje: str) -> str:
+    texto = (mensaje or "").strip() or "el motor no terminó la imagen"
+    if texto.startswith(("Comunicación:", "Configuración:", "Generación:", "Interpretación:")):
+        return texto
+    bajo = texto.lower()
+    if any(s in bajo for s in ("connect", "8188", "no está disponible", "no responde", "connection", "timed out", "timeout")):
+        return f"Comunicación: {texto}"
+    if any(s in bajo for s in ("not found", "no está en comfy", "checkpoint", "unknown model", "workflow")):
+        return f"Configuración: {texto}"
+    return f"Generación: {texto}"
+
+
 async def _preguntar(cfg: dict[str, str], sistema: str, frase: str) -> str:
     lugar = cfg["lugar"]
     modelo = cfg["modelo"]
     if lugar == "local":
-        raw = await ollama_bridge.chat_completion(
-            base="",
-            model=modelo,
-            messages=[
-                {"role": "system", "content": sistema},
-                {"role": "user", "content": frase},
-            ],
-            reference_image_urls=[],
-            target_image_urls=[],
-            static_root=Path(__file__).resolve().parent / "static",
-            timeout_sec=90,
-        )
+        mensajes = [
+            {"role": "system", "content": sistema},
+            {"role": "user", "content": frase},
+        ]
+        try:
+            raw = await ollama_bridge.chat_completion(
+                base="",
+                model=modelo,
+                messages=mensajes,
+                reference_image_urls=[],
+                target_image_urls=[],
+                static_root=Path(__file__).resolve().parent / "static",
+                timeout_sec=90,
+                keep_alive=0,
+                response_format=_ORDEN_JSON,
+            )
+        except RuntimeError as exc:
+            if "400" not in str(exc):
+                raise
+            raw = await ollama_bridge.chat_completion(
+                base="",
+                model=modelo,
+                messages=mensajes,
+                reference_image_urls=[],
+                target_image_urls=[],
+                static_root=Path(__file__).resolve().parent / "static",
+                timeout_sec=90,
+                keep_alive=0,
+            )
         text = ollama_bridge.extract_message_text(raw)
         if not text.strip():
             raise RuntimeError(f"{modelo} no contestó.")
@@ -214,11 +328,15 @@ async def pedir_ordenes(
     hay_foto: bool = False,
     intento: str = "",
     blanco_y_negro: bool = False,
+    contexto: str = "",
 ) -> dict[str, Any]:
     """Una orden por imagen. El motor recibe esto y no la frase cruda."""
     frase = (texto or "").strip()
     if not frase:
         return {}
+    previo = (contexto or "").strip()
+    if previo:
+        frase = f"{previo}\n\nNueva orden del usuario:\n{frase}"
     n = max(1, min(int(cantidad or 1), 30))
     cfg = cargar()
     sistema = _sistema(menu, n, hay_foto, intento, blanco_y_negro)

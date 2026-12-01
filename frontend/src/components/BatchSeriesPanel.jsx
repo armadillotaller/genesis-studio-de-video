@@ -295,10 +295,20 @@ export function SeriesResults({ seriesId, title, totalCount, onClose, onCancel, 
                     )}
                 </div>
             )}
+            {results?.director_aviso && (
+                <p className="text-[12px]" style={{ color: "var(--text)", lineHeight: 1.45 }}>
+                    {results.director_aviso}
+                </p>
+            )}
             {results?.director_resumen && (
                 <p className="text-[12px]" style={{ color: "var(--text)", lineHeight: 1.45 }}>
                     <strong>La IA entendió: </strong>{results.director_resumen}
                     {results.director_modelo ? ` · ${results.director_modelo}` : ""}
+                </p>
+            )}
+            {results?.director_orden && (
+                <p className="text-[12px]" style={{ color: "var(--text-muted)", lineHeight: 1.45 }}>
+                    Orden: {results.director_orden}
                 </p>
             )}
             {["done", "completed"].includes(seriesStatus) && (
