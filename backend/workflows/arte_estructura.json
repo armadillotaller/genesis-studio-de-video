@@ -1,0 +1,147 @@
+{
+  "_comment": "Foto de contenido + ControlNet Union (línea) y, si hay segunda imagen, IPAdapter de estilo. DreamShaper Lightning. La LoRA de técnica entra con fuerza 0 si no hay modelo.",
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "_meta": { "title": "Checkpoint" },
+    "inputs": { "ckpt_name": "dreamshaperXL_lightningDPMSDE.safetensors" }
+  },
+  "2": {
+    "class_type": "LoraLoader",
+    "_meta": { "title": "Technique LoRA" },
+    "inputs": {
+      "model": ["1", 0],
+      "clip": ["1", 1],
+      "lora_name": "genesis_ilustracion\\Illus_Carboncillo_SDXL.safetensors",
+      "strength_model": 0.0,
+      "strength_clip": 0.0
+    }
+  },
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Positive Prompt" },
+    "inputs": {
+      "text": "A charcoal drawing of the same scene.",
+      "clip": ["2", 1]
+    }
+  },
+  "4": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Negative Prompt" },
+    "inputs": {
+      "text": "photograph, photorealistic, dslr, color photo, 3d render, watermark, text",
+      "clip": ["2", 1]
+    }
+  },
+  "10": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Reference Subject Image" },
+    "inputs": { "image": "subject_ref.png" }
+  },
+  "11": {
+    "class_type": "CannyEdgePreprocessor",
+    "_meta": { "title": "Structure Line" },
+    "inputs": {
+      "image": ["10", 0],
+      "low_threshold": 100,
+      "high_threshold": 200,
+      "resolution": 1024
+    }
+  },
+  "12": {
+    "class_type": "ControlNetLoader",
+    "_meta": { "title": "Union ControlNet" },
+    "inputs": { "control_net_name": "controlnet_union_sdxl_promax.safetensors" }
+  },
+  "13": {
+    "class_type": "SetUnionControlNetType",
+    "_meta": { "title": "Lineart Type" },
+    "inputs": {
+      "control_net": ["12", 0],
+      "type": "canny/lineart/anime_lineart/mlsd"
+    }
+  },
+  "14": {
+    "class_type": "ControlNetApplyAdvanced",
+    "_meta": { "title": "Keep Structure" },
+    "inputs": {
+      "positive": ["3", 0],
+      "negative": ["4", 0],
+      "control_net": ["13", 0],
+      "image": ["11", 0],
+      "strength": 0.85,
+      "start_percent": 0.0,
+      "end_percent": 0.9
+    }
+  },
+  "20": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Reference Style" },
+    "inputs": { "image": "style_ref.png" }
+  },
+  "22": {
+    "class_type": "IPAdapterModelLoader",
+    "_meta": { "title": "IPAdapter Style Model" },
+    "inputs": { "ipadapter_file": "ip-adapter-plus_sdxl_vit-h.safetensors" }
+  },
+  "23": {
+    "class_type": "CLIPVisionLoader",
+    "_meta": { "title": "CLIP Vision" },
+    "inputs": { "clip_name": "CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors" }
+  },
+  "21": {
+    "class_type": "IPAdapterPreciseStyleTransfer",
+    "_meta": { "title": "IPAdapter Artistic Style" },
+    "inputs": {
+      "model": ["2", 0],
+      "ipadapter": ["22", 0],
+      "image": ["20", 0],
+      "weight": 0.0,
+      "style_boost": 1.0,
+      "combine_embeds": "average",
+      "start_at": 0.0,
+      "end_at": 0.8,
+      "embeds_scaling": "V only",
+      "clip_vision": ["23", 0]
+    }
+  },
+  "30": {
+    "class_type": "VAEEncode",
+    "_meta": { "title": "Content Latent" },
+    "inputs": {
+      "pixels": ["10", 0],
+      "vae": ["1", 2]
+    }
+  },
+  "31": {
+    "class_type": "KSampler",
+    "_meta": { "title": "KSampler" },
+    "inputs": {
+      "seed": 7,
+      "steps": 8,
+      "cfg": 2.0,
+      "sampler_name": "euler",
+      "scheduler": "sgm_uniform",
+      "denoise": 0.72,
+      "model": ["21", 0],
+      "positive": ["14", 0],
+      "negative": ["14", 1],
+      "latent_image": ["30", 0]
+    }
+  },
+  "32": {
+    "class_type": "VAEDecode",
+    "_meta": { "title": "VAE Decode" },
+    "inputs": {
+      "samples": ["31", 0],
+      "vae": ["1", 2]
+    }
+  },
+  "33": {
+    "class_type": "SaveImage",
+    "_meta": { "title": "Save" },
+    "inputs": {
+      "images": ["32", 0],
+      "filename_prefix": "genesis_arte"
+    }
+  }
+}

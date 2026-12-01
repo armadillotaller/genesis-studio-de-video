@@ -5799,7 +5799,44 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         adult=bool(adult_action),
         illustration=bool(plate) or _style in _MEDIOS_ILUSTRACION or _estilo_dibujo,
     )
-    if _quiere_tecnica and _dest_arte.get("motor") == "kontext":
+    _lora_tec = None
+    if _quiere_tecnica and req.subject_refs:
+        from illustration_catalog import ajuste_artistico as _ajuste_tec
+        _lora_tec = _ajuste_tec(plan_dir.get("lectura") or {}, f"{user_text} {_style}")
+    # Sin segunda imagen, Kontext ya cambia el medio. ControlNet con poco denoise
+    # deja la fotografía. La estructura y el IPAdapter entran cuando hay estilo.
+    _con_estructura = bool(_quiere_tecnica and req.subject_refs and req.style_refs)
+    if _con_estructura:
+        params["image_engine"] = "arte"
+        params["kontext_ref"] = "first"
+        params.pop("zimage_unet", None)
+        if not (req.checkpoint or "").strip():
+            params["checkpoint"] = (_lora_tec or {}).get("checkpoint") or "dreamshaperXL_lightningDPMSDE.safetensors"
+        if _lora_tec and _lora_tec.get("archivo") and not (req.lora_name or "").strip():
+            params["lora_name"] = _lora_tec["archivo"]
+            params["lora_strength"] = _lora_tec["fuerza"]
+        params.pop("denoise_strength", None)
+        params["steps"] = 8
+        params["cfg"] = 2.0
+        params["style_strength"] = 0.8 if req.style_refs else 0.0
+        orden = (params.get("prompt") or "").strip()
+        orden = re.sub(
+            r"[^.]*\b(same person|identical face|identical hair|identity reference)\b[^.]*\.?\s*",
+            " ",
+            orden,
+            flags=re.I,
+        )
+        arranque = _dest_arte.get("arranque") or ""
+        if arranque and arranque.lower() not in orden.lower() and "change the photograph" not in orden.lower():
+            params["prompt"] = f"{arranque} {orden}".strip()
+        else:
+            params["prompt"] = orden.strip()
+        meta_arte = params.setdefault("_photo_meta", {})
+        meta_arte["engine_stack"] = f"LOCAL · SDXL · ControlNet · {_dest_arte['etiqueta']}"
+        meta_arte["workflow_template"] = "arte_estructura.json"
+        if req.style_refs:
+            meta_arte["engine_stack"] += " · IPAdapter"
+    elif _quiere_tecnica and _dest_arte.get("motor") == "kontext":
         params["image_engine"] = "kontext"
         params["kontext_ref"] = "first"
         params.pop("zimage_unet", None)
@@ -5823,7 +5860,7 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         meta_arte = params.setdefault("_photo_meta", {})
         meta_arte["engine_stack"] = f"LOCAL · FLUX Kontext · {_dest_arte['etiqueta']}"
         meta_arte["workflow_template"] = _dest_arte["workflow"]
-    if (params.get("image_engine") or "") in {"z_image_turbo", "kontext"}:
+    if (params.get("image_engine") or "") in {"z_image_turbo", "kontext", "arte"}:
         params["_force_comfyui"] = True
         params["_local_only"] = True
 

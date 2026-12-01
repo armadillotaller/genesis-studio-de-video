@@ -85,6 +85,9 @@ DESIGN_HANDOFF_LOVABLE/
 # Scripts locales frontend (backups / QA; no productivos)
 frontend/scripts/
 
+# Imágenes de revisión local. No forman parte del programa.
+revisiones/
+
 # Uploads generados en runtime (servidos como /static/uploads/…)
 backend/static/uploads/*
 !backend/static/uploads/.gitkeep

@@ -807,6 +807,8 @@ def _select_flux_image_workflow_path(wf_dir: Path, params: dict) -> Path:
         if story.exists():
             return story
     engine = (params.get("image_engine") or "").strip()
+    if engine == "arte" and (wf_dir / "arte_estructura.json").exists():
+        return wf_dir / "arte_estructura.json"
     if engine == "kontext" and (wf_dir / "kontext_person.json").exists():
         return wf_dir / "kontext_person.json"
     if engine == "z_image_turbo" and (wf_dir / "z_image_turbo.json").exists():
@@ -1322,13 +1324,15 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                         if local and Path(local).is_file():
                             locals_id.append(str(local))
                     if locals_id:
-                        if (params.get("image_engine") or "") == "kontext" and params.get("kontext_ref") == "first":
+                        if (params.get("image_engine") or "") in {"kontext", "arte"} and params.get("kontext_ref") == "first":
                             best = locals_id[0]
                         elif (params.get("image_engine") or "") == "kontext":
                             best = identity_pack.pick_kontext_reference(locals_id) or locals_id[0]
+                        elif (params.get("image_engine") or "") == "arte":
+                            best = locals_id[0]
                         else:
                             best = identity_pack.pulid_face_path(locals_id) or locals_id[0]
-                        if (params.get("image_engine") or "") != "kontext":
+                        if (params.get("image_engine") or "") not in {"kontext", "arte"}:
                             try:
                                 from identity_face_auto import crop_primary_face
                                 cropped = crop_primary_face(best)
@@ -1403,12 +1407,29 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             leftover = slots.get("leftover_style") or []
             if leftover:
                 params.setdefault("_photo_meta", {})["style_ref_in_prompt_only"] = True
+            if (params.get("image_engine") or "") == "arte":
+                estilo_puesto = (params.get("_photo_meta") or {}).get("style_ref_used") or {}
+                if not estilo_puesto.get("comfy_name"):
+                    sujeto_puesto = (params.get("_photo_meta") or {}).get("subject_ref_used") or {}
+                    if sujeto_puesto.get("comfy_name"):
+                        _inject_node_image(workflow, sujeto_puesto["comfy_name"], title_keyword="style")
+                        params["style_strength"] = 0.0
+                        params.setdefault("_photo_meta", {})["style_ref_used"] = {
+                            "comfy_name": sujeto_puesto["comfy_name"],
+                            "same_as_subject": True,
+                        }
 
         # flux_image: subir imagen de entrada para upscale
         if job_type == "upscale" and params.get("image_path"):
             await progress_cb(stage="uploading", message="Subiendo imagen para upscale...", progress=8)
             uploaded = await _comfy_upload_image(cli, base, params["image_path"])
             _inject_source_image(workflow, uploaded)
+            pedido = (params.get("upscale_model") or params.get("_upscale_model") or "").strip()
+            if pedido:
+                for node in workflow.values():
+                    if isinstance(node, dict) and node.get("class_type") == "UpscaleModelLoader":
+                        node.setdefault("inputs", {})["model_name"] = pedido
+                        params.setdefault("_photo_meta", {})["upscale_model"] = pedido
 
         # 2a. Upload mask for sculptor / identity edit
         if job_type in {"sculptor", "identity_edit", "identity_face_auto", "identity_body_edit", "identity_body_zone_replace", "character_evolution"} and params.get("mask_path"):
@@ -1638,7 +1659,7 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                     raise RuntimeError("Cancelado por ti")
             await asyncio.sleep(2)
             try:
-                hist = await cli.get(f"{base}/history/{prompt_id}")
+                hist = await cli.get(f"{base}/history/{prompt_id}", timeout=8.0)
             except httpx.HTTPError as e:
                 poll_errors += 1
                 if poll_errors >= 8:
@@ -1723,7 +1744,7 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
 
             in_queue = False
             try:
-                q = await cli.get(f"{base}/queue")
+                q = await cli.get(f"{base}/queue", timeout=8.0)
                 if q.status_code == 200:
                     qd = q.json()
                     running = qd.get("queue_running", [])
@@ -3393,6 +3414,11 @@ def _inject_ipadapter_strengths(workflow: dict, params: dict) -> None:
                 w = max(0.1, min(1.5, float(pose)))
                 inp["weight"] = w
                 applied["composition"] = w
+        elif ct == "IPAdapterPreciseStyleTransfer" and "style" in title:
+            style_w = params.get("style_strength")
+            if style_w is not None:
+                inp["weight"] = max(0.0, min(1.2, float(style_w)))
+                applied["style"] = float(inp["weight"])
         elif is_style_apply:
             style_w = params.get("style_strength")
             if style_w is not None:

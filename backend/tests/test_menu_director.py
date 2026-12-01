@@ -231,6 +231,12 @@ def test_el_carboncillo_usa_su_lora_y_no_el_motor_de_fotografia():
     assert sin_modelo["motor"] == ""
     assert sin_modelo["falta"] == "acuarela"
 
+    from engines import _select_flux_image_workflow_path
+    from pathlib import Path
+    wf = Path(__file__).resolve().parents[1] / "workflows"
+    assert _select_flux_image_workflow_path(wf, {"image_engine": "arte"}).name == "arte_estructura.json"
+    assert _select_flux_image_workflow_path(wf, {"image_engine": "kontext"}).name == "kontext_person.json"
+
 
 def test_la_orden_de_la_ia_llega_entera_al_motor():
     orden = "Change the photograph. Not a copy. Wide daylight view of the fjord."
