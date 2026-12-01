@@ -276,6 +276,84 @@ async def opciones() -> dict[str, Any]:
     }
 
 
+_CLASES_DE_CONTENIDO = (
+    "persona",
+    "animal",
+    "objeto",
+    "vehiculo",
+    "edificio",
+    "paisaje",
+    "escena",
+    "ilustracion",
+    "no_identificado",
+)
+_DECLARAN_PERSONA = {"persona", "x"}
+_PISTAS_DE_CONTENIDO = (
+    ("persona", r"persona|personas|hombre|mujer|niñ[oa]|retrato|rostro|\bcara\b|gente|alguien|señor|señora|chico|chica|beb[eé]|\bperson\b|people|\bman\b|\bwoman\b|portrait|\bface\b|\bchild\b|\bgirl\b|\bboy\b"),
+    ("animal", r"animal|perro|gato|caballo|pájaro|pajaro|\bpez\b|\bdog\b|\bcat\b|\bhorse\b|\bbird\b|\bfish\b"),
+    ("vehiculo", r"barco|barca|pesquero|coche|cami[oó]n|tren|avi[oó]n|\bmoto\b|bicicleta|veh[ií]culo|\bboat\b|\bship\b|\bcar\b|\btruck\b"),
+    ("edificio", r"\bfaro\b|edificio|\bcasa\b|iglesia|castillo|\btorre\b|lighthouse|\bbuilding\b"),
+    ("objeto", r"\bobjeto\b|silla|\bmesa\b|vaso|reloj|bolso|bandolera|l[aá]mpara|\bobject\b"),
+    ("paisaje", r"paisaje|puerto|\bmar\b|monta[nñ]a|bosque|playa|\bcalle\b|landscape|harbor|\bforest\b"),
+    ("ilustracion", r"esta ilustraci[oó]n|este dibujo|ilustraci[oó]n de referencia"),
+)
+_TROZO_DE_PERSONA = re.compile(
+    r"(?:,?\s*)(?:rendering\s+|showing\s+|depicting\s+|of\s+)?"
+    r"(?:the same person(?: as the reference(?: photo| image)?)?"
+    r"|same person as the reference(?: photo| image)?"
+    r"|la misma persona"
+    r"|an? (?:young |old |adult )?(?:woman|man|person|girl|boy|child)"
+    r"|portrait of (?:a |the )?(?:woman|man|person|girl|boy))",
+    re.I,
+)
+
+
+def clasificar_contenido(frase: str, intento: str = "") -> str:
+    """Lo que la frase nombra. Una foto sin analizar no cuenta como persona."""
+    if (intento or "").strip().lower() in _DECLARAN_PERSONA:
+        return "persona"
+    texto = frase or ""
+    dichas = [
+        clase
+        for clase, pista in _PISTAS_DE_CONTENIDO
+        if re.search(pista, texto, re.I)
+    ]
+    if not dichas:
+        return "no_identificado"
+    if len(set(dichas)) > 1:
+        return "escena"
+    return dichas[0]
+
+
+def persona_declarada(frase: str, intento: str = "") -> bool:
+    if (intento or "").strip().lower() in _DECLARAN_PERSONA:
+        return True
+    pista = dict(_PISTAS_DE_CONTENIDO)["persona"]
+    return re.search(pista, frase or "", re.I) is not None
+
+
+def quitar_persona_inventada(
+    orden: str,
+    frase: str,
+    *,
+    hay_foto: bool,
+    intento: str = "",
+) -> str:
+    """Si la frase no nombra a nadie, la orden tampoco lo inventa."""
+    if persona_declarada(frase, intento):
+        return orden
+    limpia = _TROZO_DE_PERSONA.sub(" ", orden or "")
+    limpia = re.sub(r"\s{2,}", " ", limpia)
+    limpia = re.sub(r"\s+([,.;])", r"\1", limpia)
+    limpia = re.sub(r"(?:,\s*){2,}", ", ", limpia)
+    limpia = limpia.strip(" ,.;")
+    if not limpia:
+        return "The reference image, changed only as requested." if hay_foto else (orden or "").strip()
+    if hay_foto and not re.search(r"reference (?:photo|image)|the photograph", limpia, re.I):
+        limpia = f"The reference image. {limpia}"
+    return limpia
+
+
 def _sistema(
     menu: str,
     cantidad: int,
@@ -283,14 +361,28 @@ def _sistema(
     intento: str,
     blanco_y_negro: bool,
     estilo: str,
+    contenido: str = "no_identificado",
 ) -> str:
     motor = INTENT_A_MOTOR.get((intento or "").strip().lower(), "")
     fijo = f" El menú ya eligió el motor {motor}. No lo cambies." if motor else ""
-    foto = (
-        "Hay una foto de la persona. La primera es la que manda."
-        if hay_foto
-        else "No hay foto de una persona. Un retrato descrito se hace igual, sin fijar una cara."
-    )
+    clase = contenido if contenido in _CLASES_DE_CONTENIDO else "no_identificado"
+    if hay_foto:
+        foto = (
+            "Hay una imagen de referencia y nadie la ha analizado. "
+            "No supongas que hay una persona dentro. "
+            f"Contenido declarado por la frase, sin ver la imagen: {clase}. "
+            "Clases: persona, animal, objeto, vehiculo, edificio, paisaje, escena, ilustracion, no_identificado. "
+            "Si el contenido no es persona, la orden no dice person, woman, man, face, portrait ni people. "
+            "Habla de la imagen de referencia y del cambio pedido. "
+            "Solo si el contenido es persona puedes escribir keep the same person as the reference image."
+        )
+    else:
+        foto = (
+            "No hay imagen de referencia y no hay análisis visual. "
+            f"Contenido declarado por la frase: {clase}. "
+            "El sujeto es únicamente el que nombra la frase. "
+            "No inventes una persona, un animal ni un objeto que la frase no nombre."
+        )
     bw = (
         " El usuario eligió blanco y negro. color es bn y la orden lo muestra."
         if blanco_y_negro
@@ -323,14 +415,13 @@ def _sistema(
         "En ese caso no menciones objetivo, diafragma, profundidad de campo ni photograph. "
         "Una misma frase puede traer sujeto, época, técnica, luz, composición, "
         "óptica y formato. Consérvalos todos. No reduzcas la frase a una etiqueta. "
-        "Si hay foto de una persona y esa persona debe seguir siendo ella, la orden dice "
-        "keep the same person as the reference photo y describe la escena nueva. "
-        "Si la foto es un lugar o un objeto, no inventes una persona. "
         "Si hay foto y pide carboncillo, grafito, lápiz, tinta, acuarela, óleo, acrílico o grabado, "
         "la orden empieza por Change the photograph into that technique y el motor es kontext. "
+        "Esa orden describe la técnica y la imagen de referencia, no una persona que la frase no nombra. "
         "Si pide imágenes diferentes, cada orden empieza por Change the photograph. "
         "Motor: lugar o paisaje sin técnica de dibujo → z_image. "
-        "Persona con foto, o foto que cambia de técnica → kontext. "
+        "Contenido persona con foto → kontext. "
+        "Foto que cambia de técnica, haya persona o no, → kontext. "
         "Intimidad, un solo acto → lustify. Vídeo → video. "
         "No elijas z_image para imitar un carboncillo, un grabado o una acuarela. "
         "Si hay una imagen anterior, conserva lo que no pide cambiar. "
@@ -572,13 +663,25 @@ def prompt_tras_director(plan: dict[str, Any], frase_usuario: str, prompt_previo
 
 
 def cerrar_plan(plan: dict[str, Any], *, intento: str, hay_foto: bool, frase: str) -> dict[str, Any]:
-    """El menú manda. Sin foto, Kontext no tiene una cara que conservar."""
+    """El menú manda. Una foto sin analizar no se trata como una persona."""
     intento_menu = (intento or "").strip().lower()
     if intento_menu in INTENT_A_MOTOR:
         plan["motor"] = INTENT_A_MOTOR[intento_menu]
     elif plan.get("motor") == "kontext" and not hay_foto:
         plan["motor"] = "z_image"
-    aviso = _separar_medios(plan.setdefault("lectura", {}), frase)
+    contenido = clasificar_contenido(frase, intento_menu)
+    plan["contenido"] = contenido
+    lectura = plan.setdefault("lectura", {})
+    if isinstance(lectura, dict):
+        lectura["contenido"] = contenido
+    ordenes = plan.get("ordenes")
+    if isinstance(ordenes, list):
+        plan["ordenes"] = [
+            quitar_persona_inventada(str(orden), frase, hay_foto=hay_foto, intento=intento_menu)
+            for orden in ordenes
+            if str(orden).strip()
+        ]
+    aviso = _separar_medios(lectura if isinstance(lectura, dict) else {}, frase)
     if aviso:
         plan["lectura_aviso"] = aviso
     plan["intento"] = MOTOR_A_INTENT.get(plan.get("motor"), "entorno")
@@ -870,7 +973,8 @@ async def pedir_ordenes(
         frase = f"{previo}\n\nNueva orden del usuario:\n{frase}"
     n = max(1, min(int(cantidad or 1), 30))
     cfg = cargar()
-    sistema = _sistema(menu, n, hay_foto, intento, blanco_y_negro, estilo)
+    contenido = clasificar_contenido(texto, intento)
+    sistema = _sistema(menu, n, hay_foto, intento, blanco_y_negro, estilo, contenido)
     t0 = time.perf_counter()
     try:
         crudo, cuenta = await _preguntar(cfg, sistema, frase)

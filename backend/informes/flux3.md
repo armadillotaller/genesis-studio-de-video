@@ -78,7 +78,9 @@ Las frases y las ampliaciones están junto a cada imagen. Esto es una descripci�
 9. Biblioteca y mercado. El mismo gesto, el mismo pelo y el mismo colgante en dos lugares distintos. La identidad se sostiene en esos rasgos y en la pose, y cambia en la boca y en el ángulo de la cara.
 10. Regiones. El barco queda a la izquierda y el faro de franjas a la derecha, como marcaban las cajas. Las cajas orientan; no recortan como una máscara.
 
-El director, al ver cualquier foto, escribe como si fuera una persona. En el carboncillo llegó a pedir «la misma persona». La imagen siguió mostrando el barco porque la foto de referencia iba conectada. La orden escrita sí se desvió de lo que se había pedido. Encadenar director y ampliador alarga el texto y, en el retrato, cambia a la mujer. Para estas pruebas, la frase original con el ampliador de FLUX se mantiene más cerca del encargo que la frase reescrita por las dos inteligencias.
+El director, al ver cualquier foto, escribía como si fuera una persona. En el carboncillo llegó a pedir «la misma persona». La imagen siguió mostrando el barco porque la foto de referencia iba conectada. La orden escrita sí se desvió de lo que se había pedido. Encadenar director y ampliador alarga el texto y, en el retrato, cambia a la mujer. Para estas pruebas, la frase original con el ampliador de FLUX se mantiene más cerca del encargo que la frase reescrita por las dos inteligencias.
+
+Esa lectura ya está corregida en la capa de interpretación, para todos los menús que pasan por el director. Una foto no analizada no se declara persona. La clase sale de la frase: persona, animal, objeto, vehículo, edificio, paisaje, escena, ilustración o no identificado. Si la frase no nombra a nadie, la orden pierde el «same person» antes de llegar al motor. El menú de persona, o una frase que sí dice rostro, mujer o retrato, conserva a la persona. Las imágenes de esta carpeta se generaron antes de esa corrección. El menú de cámara local sigue con su propio texto de encuadre; no pasa por el director.
 
 ## Qué no hace este modelo en estas pruebas
 

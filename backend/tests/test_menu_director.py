@@ -260,3 +260,58 @@ def test_la_orden_de_la_ia_llega_entera_al_motor():
     assert params["director_locked"] is True
     assert params["image_engine"] == "kontext"
     assert "denoise_strength" not in params
+
+
+def test_una_foto_sin_persona_nombrada_no_inventa_gente():
+    from menu_director import (
+        _sistema,
+        clasificar_contenido,
+        cerrar_plan,
+        persona_declarada,
+        quitar_persona_inventada,
+    )
+
+    carbon = "Transforma esta fotografía en un dibujo al carboncillo, con el trazo visible y el grano del papel."
+    assert clasificar_contenido(carbon) == "no_identificado"
+    assert clasificar_contenido("Retrato de una mujer junto a la ventana") == "persona"
+    assert clasificar_contenido("un perro dormido") == "animal"
+    assert clasificar_contenido("el faro del puerto y el barco azul") == "escena"
+    assert clasificar_contenido("cambia el fondo", "persona") == "persona"
+    assert persona_declarada(carbon) is False
+    assert persona_declarada("conserva el rostro y el colgante") is True
+
+    orden = (
+        "The visible charcoal strokes on textured paper rendering the same person "
+        "as the reference photo, capturing the scene."
+    )
+    limpia = quitar_persona_inventada(orden, carbon, hay_foto=True)
+    assert "person" not in limpia.lower()
+    assert "reference image" in limpia.lower()
+    assert "charcoal" in limpia.lower()
+
+    conservada = quitar_persona_inventada(
+        "Keep the same person as the reference image in the old library.",
+        "Cambia el fondo y conserva el rostro.",
+        hay_foto=True,
+    )
+    assert "same person" in conservada.lower()
+
+    sistema = _sistema("crear", 1, True, "", False, "", "no_identificado")
+    assert "Hay una foto de la persona" not in sistema
+    assert "no_identificado" in sistema
+    assert "No supongas que hay una persona" in sistema
+
+    plan = cerrar_plan(
+        {
+            "ordenes": [orden],
+            "motor": "kontext",
+            "lectura": {"medio": "ilustracion", "tecnica": "carboncillo"},
+        },
+        intento="",
+        hay_foto=True,
+        frase=carbon,
+    )
+    assert plan["contenido"] == "no_identificado"
+    assert plan["lectura"]["contenido"] == "no_identificado"
+    assert "person" not in plan["ordenes"][0].lower()
+    assert plan["motor"] == "kontext"
