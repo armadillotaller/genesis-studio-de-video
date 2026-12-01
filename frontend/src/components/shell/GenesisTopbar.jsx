@@ -39,11 +39,19 @@ export default function GenesisTopbar({
     const [notices, setNotices] = useState([]);
     const [seenIds, setSeenIds] = useState(readSeenUpdates);
     const [noticesOpen, setNoticesOpen] = useState(false);
+    const [carril, setCarril] = useState("local");
+    const [carrilAviso, setCarrilAviso] = useState("");
     const noticesRef = useRef(null);
     const unseen = notices.filter((item) => !seenIds.includes(item.id));
 
     useEffect(() => {
         let alive = true;
+        api.get("/director-ia")
+            .then((r) => {
+                if (!alive) return;
+                setCarril(r.data?.elegida?.lugar === "local" ? "local" : "online");
+            })
+            .catch(() => {});
         api.get("/model-updates")
             .then((r) => {
                 if (alive) setNotices(Array.isArray(r.data?.items) ? r.data.items : []);
@@ -64,6 +72,37 @@ export default function GenesisTopbar({
         document.addEventListener("pointerdown", onPointer);
         return () => document.removeEventListener("pointerdown", onPointer);
     }, [noticesOpen]);
+
+    async function elegirCarril(siguiente) {
+        try {
+            const r = await api.get("/director-ia");
+            const elegida = r.data?.elegida || {};
+            const online = r.data?.online || [];
+            if (siguiente === "local") {
+                await api.put("/director-ia", {
+                    lugar: "local",
+                    modelo: elegida.modelo_local || elegida.modelo,
+                });
+                setCarril("local");
+                setCarrilAviso("");
+                return;
+            }
+            const nube = elegida.nube || "gemini";
+            await api.put("/director-ia", {
+                lugar: nube,
+                modelo: elegida.modelo_nube || "gemini-3.8-flash",
+            });
+            setCarril("online");
+            const fila = online.find((o) => o.lugar === nube);
+            setCarrilAviso(
+                fila?.lista
+                    ? "La frase va a la nube. La imagen se hace en este ordenador."
+                    : "Falta la clave. La imagen sigue con tu frase y no se cambia de modo.",
+            );
+        } catch {
+            setCarrilAviso("No pude cambiar el modo.");
+        }
+    }
 
     function markNoticesRead() {
         const ids = notices.map((item) => item.id);
@@ -98,6 +137,14 @@ export default function GenesisTopbar({
             </div>
 
             <div className="lov-topbar__actions">
+                <div className="lov-topbar__carril" data-testid="carril-ia" title={carrilAviso || "Dónde se lee la frase. La imagen sigue en este ordenador."}>
+                    <button type="button" data-active={carril === "local" || undefined} onClick={() => elegirCarril("local")}>
+                        <Cpu size={12} /> Local
+                    </button>
+                    <button type="button" data-active={carril === "online" || undefined} onClick={() => elegirCarril("online")}>
+                        <Cloud size={12} /> Online
+                    </button>
+                </div>
                 {engineStatus && (
                     <button
                         type="button"

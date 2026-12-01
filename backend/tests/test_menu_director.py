@@ -202,6 +202,25 @@ def test_el_director_acepta_varios_proveedores_con_el_mismo_contrato(tmp_path):
     assert falta["aviso"].startswith("Configuración:")
 
 
+def test_el_carboncillo_usa_su_lora_y_no_el_motor_de_fotografia():
+    from illustration_catalog import ajuste_artistico
+
+    arte = ajuste_artistico(
+        {"medio": "ilustracion", "tecnica": "carboncillo"},
+        "una ilustración a carboncillo",
+    )
+    assert arte is not None
+    assert arte.get("falta") != "Carboncillo"
+    assert "Carboncillo" in arte["archivo"]
+    assert arte["checkpoint"].startswith("dreamshaper")
+
+    foto = ajuste_artistico(
+        {"medio": "fotografia", "tecnica": "analógica", "optica": "50 mm"},
+        "un retrato ambiental en blanco y negro",
+    )
+    assert foto is None
+
+
 def test_la_orden_de_la_ia_llega_entera_al_motor():
     orden = "Change the photograph. Not a copy. Wide daylight view of the fjord."
     params = make_frame_job_params(

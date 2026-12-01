@@ -255,3 +255,37 @@ def build_illustration_catalog() -> dict:
         "checkpoint": "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors",
         "download": pack_job("illustration"),
     }
+
+
+# Técnicas que ya tienen un modelo propio. El resto no se finge con Z-Image.
+_TECNICAS_INSTALADAS = (
+    (("carboncillo", "charcoal"), "Illus_Carboncillo_SDXL.safetensors", 0.8, "Carboncillo"),
+    (("grabado", "engraving", "aguafuerte", "buril"), "Illus_Grabado_SDXL.safetensors", 0.75, "Grabado"),
+    (("ukiyo", "ukiyo-e"), "Illus_UkiyoE_SDXL.safetensors", 0.7, "Ukiyo-e"),
+    (("libro antiguo", "old book"), "Illus_Libro_Antiguo_SDXL.safetensors", 0.85, "Libro antiguo"),
+)
+_CHECKPOINT_DIBUJO = "dreamshaperXL_lightningDPMSDE.safetensors"
+
+
+def ajuste_artistico(lectura: dict | None, frase: str = "") -> dict | None:
+    """Si la frase pide una técnica que ya está instalada, devuelve su LoRA."""
+    dato = lectura or {}
+    blob = " ".join(
+        str(x or "")
+        for x in (frase, dato.get("tecnica"), dato.get("medio"), dato.get("estetica"))
+    ).lower()
+    if not blob.strip():
+        return None
+    for claves, archivo, fuerza, etiqueta in _TECNICAS_INSTALADAS:
+        if not any(clave in blob for clave in claves):
+            continue
+        comfy = comfy_models_dir() / "loras" / "genesis_ilustracion" / archivo
+        if not comfy.is_file():
+            return {"falta": etiqueta, "archivo": archivo}
+        return {
+            "archivo": archivo,
+            "fuerza": fuerza,
+            "etiqueta": etiqueta,
+            "checkpoint": _CHECKPOINT_DIBUJO,
+        }
+    return None

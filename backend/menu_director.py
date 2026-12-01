@@ -101,6 +101,16 @@ def cargar() -> dict[str, str]:
             modelo = str(raw.get("modelo") or "").strip()
             if modelo:
                 cfg["modelo"] = modelo
+            local = str(raw.get("modelo_local") or "").strip()
+            cfg["modelo_local"] = local or (modelo if cfg["lugar"] == "local" else GEMMA)
+            nube = str(raw.get("nube") or "gemini").strip().lower()
+            cfg["nube"] = nube if nube in {"gemini", "grok", "qwen"} else "gemini"
+            nube_modelo = str(raw.get("modelo_nube") or "").strip()
+            cfg["modelo_nube"] = nube_modelo or {
+                "gemini": "gemini-3.8-flash",
+                "grok": "grok-4.3",
+                "qwen": "qwen-plus",
+            }[cfg["nube"]]
     return cfg
 
 
@@ -117,10 +127,25 @@ def guardar(lugar: str, modelo: str) -> dict[str, str]:
         modelo = "grok-4.3"
     if lugar == "qwen" and not modelo:
         modelo = "qwen-plus"
-    cfg = {"lugar": lugar, "modelo": modelo}
+    previo: dict[str, Any] = {}
+    if DATA.is_file():
+        try:
+            loaded = json.loads(DATA.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                previo = loaded
+        except (OSError, json.JSONDecodeError):
+            previo = {}
+    if lugar == "local":
+        previo["modelo_local"] = modelo
+    else:
+        previo["nube"] = lugar
+        previo["modelo_nube"] = modelo
+        previo.setdefault("modelo_local", GEMMA)
+    previo["lugar"] = lugar
+    previo["modelo"] = modelo
     DATA.parent.mkdir(parents=True, exist_ok=True)
-    DATA.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
-    return cfg
+    DATA.write_text(json.dumps(previo, ensure_ascii=False, indent=2), encoding="utf-8")
+    return cargar()
 
 
 # Dólares por millón de tokens. Estimación de tarifa publicada, no la factura.
