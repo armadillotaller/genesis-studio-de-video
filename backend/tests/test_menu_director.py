@@ -48,6 +48,125 @@ def test_si_la_ia_no_contesta_la_foto_sigue():
     assert plan["ordenes"][1] != plan["ordenes"][0]
     assert plan["resumen"].startswith("Dos fotos")
     assert plan["motor"] == "kontext"
+    assert plan["lectura"]["medio"] == ""
+
+
+def test_la_lectura_no_inventa_mandos_del_workflow():
+    from menu_director import aplicar_parametros, cerrar_plan
+
+    foto = cerrar_plan(
+        {
+            "ordenes": ["A fisherman on a dock."],
+            "motor": "kontext",
+            "lectura": {
+                "medio": "fotografia",
+                "tecnica": "analógica",
+                "color": "bn",
+                "formato": "vertical",
+                "optica": "50 mm",
+            },
+        },
+        intento="",
+        hay_foto=False,
+        frase="un retrato ambiental analógico en blanco y negro",
+    )
+    assert foto["motor"] == "z_image"
+    assert foto["intento"] == "entorno"
+
+    con_cara = cerrar_plan(
+        {"motor": "z_image", "lectura": {"medio": "fotografia"}},
+        intento="persona",
+        hay_foto=True,
+        frase="el mismo hombre en el muelle",
+    )
+    assert con_cara["motor"] == "kontext"
+
+    dibujo = cerrar_plan(
+        {
+            "motor": "z_image",
+            "lectura": {"medio": "fotografia", "tecnica": "carboncillo"},
+        },
+        intento="",
+        hay_foto=False,
+        frase="una ilustración a carboncillo",
+    )
+    assert dibujo["lectura"]["medio"] == "ilustracion"
+    assert "dibujo" in dibujo["lectura_aviso"].lower()
+
+    params = {
+        "prompt": "A fisherman on a dock, 50mm, shallow depth.",
+        "negative_prompt": "blurry",
+        "steps": 8,
+        "cfg": 1.0,
+        "denoise_strength": 1.0,
+        "width": 1024,
+        "height": 1024,
+        "_photo_meta": {},
+    }
+    aplicar_parametros(params, foto, color_mode="color", ancho=1024, alto=1024)
+    assert params["prompt"].startswith("Black and white photograph.")
+    assert "50mm" in params["prompt"]
+    assert params["width"] == 768 and params["height"] == 1024
+    assert params["steps"] == 8 and params["cfg"] == 1.0
+    assert params["denoise_strength"] == 1.0
+    assert "color photograph" in params["negative_prompt"]
+
+    fijo = {
+        "prompt": "A wide fjord.",
+        "negative_prompt": "",
+        "steps": 20,
+        "width": 1216,
+        "height": 832,
+        "_photo_meta": {},
+    }
+    aplicar_parametros(
+        fijo,
+        {"lectura": {"color": "color", "formato": "vertical", "medio": "fotografia"}},
+        color_mode="color",
+        ancho=1216,
+        alto=832,
+    )
+    assert (fijo["width"], fijo["height"]) == (1216, 832)
+    assert fijo["steps"] == 20
+    assert fijo["prompt"] == "A wide fjord."
+
+    carbon = {
+        "prompt": "Charcoal drawing of a lighthouse on textured paper.",
+        "negative_prompt": "",
+        "steps": 8,
+        "_photo_meta": {},
+    }
+    aplicar_parametros(
+        carbon,
+        {"lectura": {"medio": "ilustracion", "tecnica": "carboncillo", "color": "bn"}},
+        color_mode="color",
+        ancho=1024,
+        alto=1024,
+    )
+    assert carbon["prompt"].startswith("Charcoal drawing")
+    assert carbon["negative_prompt"] == ""
+    assert carbon["steps"] == 8
+
+    mezclado = {
+        "prompt": (
+            "A solitary tree in a misty field at dawn, captured in a medium shot, "
+            "exhibiting shallow depth of field, utilizing a medium telephoto lens, charcoal illustration."
+        ),
+        "negative_prompt": "",
+        "steps": 8,
+        "_photo_meta": {},
+    }
+    aplicar_parametros(
+        mezclado,
+        {"lectura": {"medio": "ilustracion", "tecnica": "carboncillo"}},
+        color_mode="color",
+        ancho=1024,
+        alto=1024,
+    )
+    assert mezclado["prompt"].startswith("Charcoal drawing on textured paper")
+    assert "depth of field" not in mezclado["prompt"].lower()
+    assert "lens" not in mezclado["prompt"].lower()
+    assert "solitary tree" in mezclado["prompt"]
 
 
 def test_la_orden_de_la_ia_llega_entera_al_motor():

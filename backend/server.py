@@ -1461,6 +1461,7 @@ async def _orden_del_director(
     intent: str = "",
     bw: bool = False,
     contexto: str = "",
+    estilo: str = "",
 ) -> dict:
     """La IA del menú escribe la orden. Si no contesta, la imagen sigue con la frase del usuario."""
     frase = (texto or "").strip()
@@ -1476,6 +1477,7 @@ async def _orden_del_director(
             intento=intent,
             blanco_y_negro=bw,
             contexto=contexto,
+            estilo=estilo,
         )
     except Exception as exc:
         return respuesta_si_falla(exc)
@@ -4487,10 +4489,17 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         intent=req.image_intent,
         bw=(req.color_mode or "") == "bw",
         contexto=_ctx_texto(ctx_serie) if seguir_serie else "",
+        estilo=req.style_preset or "",
     )
     if plan_dir.get("ordenes") and not plan_dir.get("fallback"):
-        frame_prompts = list(plan_dir["ordenes"])
-        req.image_intent = plan_dir.get("intento") or req.image_intent
+        from menu_director import aplicar_parametros as _aplicar_lectura
+        frame_prompts = []
+        for orden in plan_dir["ordenes"]:
+            borrador = {"prompt": orden, "negative_prompt": "", "_photo_meta": {}}
+            _aplicar_lectura(borrador, plan_dir, color_mode=req.color_mode, ancho=0, alto=0)
+            frame_prompts.append(borrador["prompt"])
+        if (req.image_intent or "").strip().lower() not in {"persona", "entorno", "x"}:
+            req.image_intent = plan_dir.get("intento") or req.image_intent
     elif plan_dir.get("fallback") and (req.master_brief or "").strip():
         frame_prompts = [(req.master_brief or "").strip() for _ in range(output_count)]
 
@@ -4532,7 +4541,8 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         "ref_hints": ref_hints,
         "character_id": req.character_id,
         "image_intent": req.image_intent,
-        "director_orders": list(plan_dir.get("ordenes") or []),
+        "director_orders": list(frame_prompts if plan_dir.get("ordenes") and not plan_dir.get("fallback") else []),
+        "director_lectura": plan_dir.get("lectura") or {},
         "director_locked": bool(plan_dir.get("ordenes")),
         "director_resumen": plan_dir.get("resumen") or "",
         "director_modelo": plan_dir.get("modelo") or "",
@@ -5557,6 +5567,7 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         intent=req.image_intent,
         bw=(req.color_mode or "") == "bw",
         contexto=texto_de_contexto(ctx_prev) if seguir_imagen else "",
+        estilo=req.style_preset or "",
     )
     if plan_dir.get("ordenes") and not plan_dir.get("fallback"):
         from menu_director import prompt_tras_director
@@ -5594,6 +5605,20 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         "director_aviso": plan_dir.get("aviso") or "",
         "director_fase": plan_dir.get("fase") or "",
     }
+    if plan_dir.get("ordenes") and not plan_dir.get("fallback"):
+        from menu_director import aplicar_parametros as _aplicar_lectura
+        _aplicar_lectura(
+            params,
+            plan_dir,
+            color_mode=req.color_mode,
+            ancho=req.width,
+            alto=req.height,
+        )
+        if style_suffix:
+            orden = (params.get("prompt") or "").strip()
+            marca = style_suffix.split(",")[0].strip().lower()
+            if marca and marca not in orden.lower():
+                params["prompt"] = f"{orden}. {style_suffix}" if orden else style_suffix
     adult_selfie_as_pose = (
         bool(req.subject_refs)
         and not req.pose_refs

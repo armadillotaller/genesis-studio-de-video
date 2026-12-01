@@ -18,14 +18,60 @@ import ollama_bridge
 DATA = Path(__file__).resolve().parent / "data" / "director_ia.json"
 CTX = Path(__file__).resolve().parent / "data" / "director_contexto.json"
 GEMMA = ollama_bridge.HF_GEMMA_E4B_UNCENSORED
+_LECTURA_CAMPOS = (
+    "sujeto",
+    "medio",
+    "tecnica",
+    "epoca",
+    "composicion",
+    "encuadre",
+    "optica",
+    "profundidad",
+    "iluminacion",
+    "color",
+    "estetica",
+    "formato",
+)
+_MEDIOS = {"fotografia", "ilustracion", "grabado", "escultura"}
+_COLORES = {"color", "bn", "sepia"}
+_FORMATOS = {"cuadrado", "horizontal", "vertical"}
+_DIBUJO = (
+    "carboncillo",
+    "acuarela",
+    "óleo",
+    "oleo",
+    "acrílico",
+    "acrilico",
+    "lápiz",
+    "lapiz",
+    "tinta",
+    "grabado",
+)
 _ORDEN_JSON = {
     "type": "object",
     "properties": {
         "ordenes": {"type": "array", "items": {"type": "string"}},
         "motor": {"type": "string"},
         "resumen": {"type": "string"},
+        "lectura": {
+            "type": "object",
+            "properties": {
+                "sujeto": {"type": "string"},
+                "medio": {"type": "string", "enum": ["", "fotografia", "ilustracion", "grabado", "escultura"]},
+                "tecnica": {"type": "string"},
+                "epoca": {"type": "string"},
+                "composicion": {"type": "string"},
+                "encuadre": {"type": "string"},
+                "optica": {"type": "string"},
+                "profundidad": {"type": "string"},
+                "iluminacion": {"type": "string"},
+                "color": {"type": "string", "enum": ["", "color", "bn", "sepia"]},
+                "estetica": {"type": "string"},
+                "formato": {"type": "string", "enum": ["", "cuadrado", "horizontal", "vertical"]},
+            },
+        },
     },
-    "required": ["ordenes", "motor", "resumen"],
+    "required": ["ordenes", "motor", "resumen", "lectura"],
 }
 _SEGUIR = re.compile(
     r"\b(ahora|la misma|el mismo|la mismo|igual que antes|cambia|conviert\w*|ponlo|ponla|hazla|hazlo|sigue|solo el fondo|solamente el fondo)\b",
@@ -109,28 +155,194 @@ async def opciones() -> dict[str, Any]:
     }
 
 
-def _sistema(menu: str, cantidad: int, hay_foto: bool, intento: str, blanco_y_negro: bool) -> str:
+def _sistema(
+    menu: str,
+    cantidad: int,
+    hay_foto: bool,
+    intento: str,
+    blanco_y_negro: bool,
+    estilo: str,
+) -> str:
     motor = INTENT_A_MOTOR.get((intento or "").strip().lower(), "")
     fijo = f" El menú ya eligió el motor {motor}. No lo cambies." if motor else ""
-    foto = "Hay una foto de ejemplo. La primera es la que manda." if hay_foto else "No hay foto."
-    bw = " Cada orden empieza por black and white photograph." if blanco_y_negro else ""
-    return (
-        "Eres la IA que manda en los menús de Génesis. "
-        f"El usuario está en el menú «{menu}». {foto}{fijo}{bw} "
-        f"Escribe {cantidad} órdenes, una por imagen o plano. "
-        "Cada orden dice lo que se VE, en inglés, concreto y distinto de las otras. "
-        "Si pide personas, la orden dice: keep the same person as the reference photo, "
-        "y describe la escena nueva. No copies la foto. "
-        "Si pide imágenes diferentes o usa la foto de ejemplo, cada orden empieza por "
-        "Change the photograph y nombra un cambio visible distinto. "
-        "Si es un entorno sin persona, describe el lugar y el motor es z_image. "
-        "Si es intimidad, un solo acto por imagen y el motor es lustify. "
-        "Si hay una imagen anterior, conserva lo que no pide cambiar. "
-        "Si es vídeo, describe el movimiento y el motor es video. "
-        "Devuelve solo JSON con las claves ordenes (lista de textos), "
-        "motor (kontext, z_image, lustify o video) y resumen (una frase en español "
-        "de lo que vas a hacer, dicha al usuario)."
+    foto = (
+        "Hay una foto de la persona. La primera es la que manda."
+        if hay_foto
+        else "No hay foto de una persona. Un retrato descrito se hace igual, sin fijar una cara."
     )
+    bw = (
+        " El usuario eligió blanco y negro. color es bn y la orden lo muestra."
+        if blanco_y_negro
+        else ""
+    )
+    acabado = (
+        f" El usuario ya eligió el acabado «{estilo}». Respétalo y no lo sustituyas."
+        if (estilo or "").strip()
+        else ""
+    )
+    return (
+        "Eres el director fotográfico y artístico de Génesis. No pintas. "
+        "Lees la frase y comprendes la imagen que el usuario quiere conseguir. "
+        f"Menú «{menu}». {foto}{fijo}{bw}{acabado} "
+        f"Escribe {cantidad} órdenes, una por imagen, en inglés, distintas entre sí. "
+        "La orden describe solo lo que se VE: sujeto, lugar, época, luz, encuadre, "
+        "óptica, profundidad y medio. No es una traducción literal. "
+        "Puedes decidir lo que la frase deja abierto, de forma coherente con esa frase. "
+        "No conviertas cada imagen en cine. No añadas claroscuro, grano, anamórfico "
+        "ni «de concurso» si el usuario no lo pide y la escena no lo necesita. "
+        "No repitas el mismo recurso en todas las órdenes. "
+        "Composición, tercios, puntos de fuga, perspectiva, distancia, focal, "
+        "profundidad de campo y apertura son decisiones visuales: van en la orden. "
+        "El programa no tiene mandos de ISO, diafragma, focal ni película. "
+        "Medios: fotografía, lápiz, carboncillo, tinta, grabado, acuarela, óleo, "
+        "acrílico, ilustración científica o editorial, arte conceptual, escultura "
+        "y escena fantástica. No mezcles técnicas incompatibles salvo que lo pida. "
+        "Una fotografía no es un carboncillo. Un carboncillo no es una fotografía. "
+        "Si el medio es un dibujo, la orden empieza por el trazo, el soporte y la herramienta. "
+        "En ese caso no menciones objetivo, diafragma, profundidad de campo ni photograph. "
+        "Una misma frase puede traer sujeto, época, técnica, luz, composición, "
+        "óptica y formato. Consérvalos todos. No reduzcas la frase a una etiqueta. "
+        "Si hay foto y la persona debe mantenerse, la orden dice "
+        "keep the same person as the reference photo y describe la escena nueva. "
+        "Si pide imágenes diferentes, cada orden empieza por Change the photograph. "
+        "Motor: lugar, paisaje o persona sin foto → z_image. "
+        "Persona con foto → kontext. Intimidad, un solo acto → lustify. "
+        "Vídeo → video. "
+        "Si hay una imagen anterior, conserva lo que no pide cambiar. "
+        "lectura usa estas claves. Cada una es una frase corta, no un párrafo. "
+        "Vacía si no aporta. medio solo: fotografia, ilustracion, grabado, escultura o vacío. "
+        "color solo: color, bn, sepia o vacío. formato solo: cuadrado, horizontal, vertical o vacío. "
+        "El resto: sujeto, tecnica, epoca, composicion, encuadre, optica, profundidad, "
+        "iluminacion, estetica. "
+        "formato y color vacíos si el usuario no los sugiere y un cuadrado a color basta. "
+        "resumen es una frase en español con lo que entendiste, no la traducción de la orden. "
+        "Devuelve solo JSON: ordenes, motor, resumen, lectura."
+    )
+
+
+def _recorte(valor: Any, limite: int = 240) -> str:
+    return re.sub(r"\s+", " ", str(valor or "")).strip()[:limite]
+
+
+def _alias(valor: Any, tabla: dict[str, str], limite: int) -> str:
+    texto = _recorte(valor, limite).lower()
+    return tabla.get(texto, "")
+
+
+def _lectura(raw: Any) -> dict[str, str]:
+    dato = raw if isinstance(raw, dict) else {}
+    medio = _alias(
+        dato.get("medio"),
+        {
+            "": "",
+            "fotografia": "fotografia",
+            "fotografía": "fotografia",
+            "foto": "fotografia",
+            "ilustracion": "ilustracion",
+            "ilustración": "ilustracion",
+            "dibujo": "ilustracion",
+            "grabado": "grabado",
+            "escultura": "escultura",
+        },
+        40,
+    )
+    color = _alias(
+        dato.get("color"),
+        {
+            "": "",
+            "color": "color",
+            "bn": "bn",
+            "byn": "bn",
+            "blanco y negro": "bn",
+            "monocromo": "bn",
+            "sepia": "sepia",
+        },
+        20,
+    )
+    formato = _alias(
+        dato.get("formato"),
+        {
+            "": "",
+            "cuadrado": "cuadrado",
+            "horizontal": "horizontal",
+            "apaisado": "horizontal",
+            "vertical": "vertical",
+        },
+        20,
+    )
+    return {
+        "sujeto": _recorte(dato.get("sujeto")),
+        "medio": medio if medio in _MEDIOS else "",
+        "tecnica": _recorte(dato.get("tecnica"), 80),
+        "epoca": _recorte(dato.get("epoca"), 80),
+        "composicion": _recorte(dato.get("composicion")),
+        "encuadre": _recorte(dato.get("encuadre")),
+        "optica": _recorte(dato.get("optica"), 80),
+        "profundidad": _recorte(dato.get("profundidad"), 80),
+        "iluminacion": _recorte(dato.get("iluminacion")),
+        "color": color if color in _COLORES else "",
+        "estetica": _recorte(dato.get("estetica")),
+        "formato": formato if formato in _FORMATOS else "",
+    }
+
+
+_LENGUAJE_DE_CAMARA = re.compile(
+    r",?\s*(?:captured in a [^,.;]+|exhibiting shallow depth of field|"
+    r"rendered with (?:a |an )[^,.;]*lens|with (?:a |an )[^,.;]*lens|"
+    r"shallow depth of field|(?:standard|medium|wide|macro) lens|"
+    r"(?:medium|wide|close-up) shot|photograph(?:y| of)?)",
+    re.I,
+)
+_ARRANQUE_DIBUJO = (
+    ("carboncillo", "Charcoal drawing on textured paper, visible strokes and smudges, not a photograph"),
+    ("charcoal", "Charcoal drawing on textured paper, visible strokes and smudges, not a photograph"),
+    ("acuarela", "Watercolor on paper, transparent washes, not a photograph"),
+    ("óleo", "Oil paint on canvas, visible brushstrokes, not a photograph"),
+    ("oleo", "Oil paint on canvas, visible brushstrokes, not a photograph"),
+    ("acril", "Acrylic paint on canvas, not a photograph"),
+    ("tinta", "Ink drawing on paper, visible line, not a photograph"),
+    ("lápiz", "Pencil drawing on paper, visible graphite, not a photograph"),
+    ("lapiz", "Pencil drawing on paper, visible graphite, not a photograph"),
+    ("grabado", "Engraving, cut lines on paper, not a photograph"),
+)
+
+
+def _medio_delante(orden: str, lectura: dict[str, str]) -> str:
+    """El dibujo se dice primero. El lenguaje de cámara no se mezcla con el trazo."""
+    if not _es_dibujo(lectura):
+        return orden
+    pista = f"{lectura.get('tecnica') or ''} {orden or ''}".lower()
+    lead = "Drawing on paper, visible marks, not a photograph"
+    for clave, frase in _ARRANQUE_DIBUJO:
+        if clave in pista:
+            lead = frase
+            break
+    cuerpo = _LENGUAJE_DE_CAMARA.sub("", orden or "")
+    cuerpo = re.sub(r",?\s*[^,.;]*\blens\b[^,.;]*", "", cuerpo, flags=re.I)
+    cuerpo = re.sub(r",?\s*[^,.;]*\bdepth of field\b[^,.;]*", "", cuerpo, flags=re.I)
+    cuerpo = re.sub(r",?\s*[^,.;]*\bphotograph\w*\b[^,.;]*", "", cuerpo, flags=re.I)
+    cuerpo = re.sub(r"\s{2,}", " ", cuerpo)
+    cuerpo = re.sub(r"\s+,", ",", cuerpo).strip(" ,.")
+    if cuerpo.lower().startswith(lead.split(",")[0].lower()):
+        return cuerpo
+    return f"{lead}. {cuerpo}".strip()
+
+
+def _es_dibujo(lectura: dict[str, str]) -> bool:
+    tecnica = (lectura.get("tecnica") or "").lower()
+    return lectura.get("medio") in {"ilustracion", "grabado"} or any(t in tecnica for t in _DIBUJO)
+
+
+def _separar_medios(lectura: dict[str, str], frase: str) -> str:
+    """Una fotografía y un carboncillo no se funden si el usuario no lo pide."""
+    if lectura.get("medio") != "fotografia":
+        return ""
+    if not any(t in (lectura.get("tecnica") or "").lower() for t in _DIBUJO):
+        return ""
+    if any(t in (frase or "").lower() for t in _DIBUJO):
+        lectura["medio"] = "ilustracion"
+        return "La petición es un dibujo. No se trata como fotografía."
+    return "La técnica de dibujo no se mezcla con la fotografía."
 
 
 def interpretar(texto: str, cantidad: int) -> dict[str, Any]:
@@ -154,7 +366,8 @@ def interpretar(texto: str, cantidad: int) -> dict[str, Any]:
     if motor not in MOTORES:
         motor = "kontext"
     resumen = str(data.get("resumen") or "").strip() or "La IA escribió la orden del motor."
-    return {"ordenes": ordenes, "motor": motor, "resumen": resumen}
+    lectura = _lectura(data.get("lectura"))
+    return {"ordenes": ordenes, "motor": motor, "resumen": resumen, "lectura": lectura}
 
 
 def es_continuacion(texto: str) -> bool:
@@ -225,6 +438,66 @@ def prompt_tras_director(plan: dict[str, Any], frase_usuario: str, prompt_previo
     if plan.get("fallback"):
         return (frase_usuario or prompt_previo or "").strip(), False
     return (prompt_previo or frase_usuario or "").strip(), False
+
+
+def cerrar_plan(plan: dict[str, Any], *, intento: str, hay_foto: bool, frase: str) -> dict[str, Any]:
+    """El menú manda. Sin foto, Kontext no tiene una cara que conservar."""
+    intento_menu = (intento or "").strip().lower()
+    if intento_menu in INTENT_A_MOTOR:
+        plan["motor"] = INTENT_A_MOTOR[intento_menu]
+    elif plan.get("motor") == "kontext" and not hay_foto:
+        plan["motor"] = "z_image"
+    aviso = _separar_medios(plan.setdefault("lectura", {}), frase)
+    if aviso:
+        plan["lectura_aviso"] = aviso
+    plan["intento"] = MOTOR_A_INTENT.get(plan.get("motor"), "entorno")
+    return plan
+
+
+def aplicar_parametros(
+    params: dict[str, Any],
+    plan: dict[str, Any],
+    *,
+    color_mode: str = "color",
+    ancho: int = 1024,
+    alto: int = 1024,
+) -> dict[str, str]:
+    """Solo el color y el formato. La óptica y la luz se quedan en la orden."""
+    lectura = dict(plan.get("lectura") or {})
+    meta = params.setdefault("_photo_meta", {})
+    meta["director_lectura"] = lectura
+    if plan.get("lectura_aviso"):
+        meta["director_lectura_aviso"] = plan["lectura_aviso"]
+    aplicados: dict[str, str] = {}
+    orden = (params.get("prompt") or "").strip()
+    if orden:
+        ajustada = _medio_delante(orden, lectura)
+        if ajustada != orden:
+            params["prompt"] = ajustada
+            aplicados["medio"] = "dibujo"
+    if (color_mode or "") == "bw":
+        lectura["color"] = "bn"
+    color = lectura.get("color") or ""
+    if color == "bn" and not _es_dibujo(lectura):
+        neg = (params.get("negative_prompt") or "").strip()
+        extra = "color photograph, vibrant colors"
+        if extra not in neg.lower():
+            params["negative_prompt"] = ", ".join(p for p in [neg, extra] if p)
+            aplicados["negativo"] = extra
+        orden = (params.get("prompt") or "").strip()
+        if orden and "black and white" not in orden.lower() and "monochrome" not in orden.lower():
+            params["prompt"] = f"Black and white photograph. {orden}"
+            aplicados["color"] = "bn"
+    if int(ancho) == 1024 and int(alto) == 1024:
+        formato = lectura.get("formato") or ""
+        if formato == "horizontal":
+            params["width"], params["height"] = 1024, 768
+            aplicados["formato"] = "1024x768"
+        elif formato == "vertical":
+            params["width"], params["height"] = 768, 1024
+            aplicados["formato"] = "768x1024"
+    meta["director_parametros"] = aplicados
+    return aplicados
 
 
 def etiquetar_fallo_motor(mensaje: str) -> str:
@@ -329,6 +602,7 @@ async def pedir_ordenes(
     intento: str = "",
     blanco_y_negro: bool = False,
     contexto: str = "",
+    estilo: str = "",
 ) -> dict[str, Any]:
     """Una orden por imagen. El motor recibe esto y no la frase cruda."""
     frase = (texto or "").strip()
@@ -339,7 +613,7 @@ async def pedir_ordenes(
         frase = f"{previo}\n\nNueva orden del usuario:\n{frase}"
     n = max(1, min(int(cantidad or 1), 30))
     cfg = cargar()
-    sistema = _sistema(menu, n, hay_foto, intento, blanco_y_negro)
+    sistema = _sistema(menu, n, hay_foto, intento, blanco_y_negro, estilo)
     try:
         crudo = await _preguntar(cfg, sistema, frase)
         plan = interpretar(crudo, n)
@@ -349,10 +623,7 @@ async def pedir_ordenes(
         raise RuntimeError(
             f"La IA que manda en los menús ({nombre}) no pudo escribir la orden. {detalle}"
         ) from exc
-    intento_menu = (intento or "").strip().lower()
-    if intento_menu in INTENT_A_MOTOR:
-        plan["motor"] = INTENT_A_MOTOR[intento_menu]
+    plan = cerrar_plan(plan, intento=intento, hay_foto=hay_foto, frase=texto)
     plan["lugar"] = cfg["lugar"]
     plan["modelo"] = cfg["modelo"]
-    plan["intento"] = MOTOR_A_INTENT.get(plan["motor"], "entorno")
     return plan
