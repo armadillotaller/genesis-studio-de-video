@@ -1438,6 +1438,11 @@ class DirectorIaBody(BaseModel):
     modelo: str = ""
 
 
+class DirectorClaveBody(BaseModel):
+    lugar: str = ""
+    clave: str = ""
+
+
 @api.get("/director-ia")
 async def director_ia_estado():
     """Qué IA escribe la orden de los menús, y cuáles se pueden elegir."""
@@ -1449,6 +1454,17 @@ async def director_ia_estado():
 async def director_ia_guardar(body: DirectorIaBody):
     from menu_director import guardar, opciones
     guardar(body.lugar, body.modelo)
+    return await opciones()
+
+
+@api.put("/director-ia/clave")
+async def director_ia_clave(body: DirectorClaveBody):
+    """Guarda la clave en el backend. La respuesta no la incluye."""
+    from menu_director import guardar_clave, opciones
+    try:
+        guardar_clave(body.lugar, body.clave)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
     return await opciones()
 
 
@@ -4547,6 +4563,7 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         "director_resumen": plan_dir.get("resumen") or "",
         "director_modelo": plan_dir.get("modelo") or "",
         "director_aviso": plan_dir.get("aviso") or "",
+        "director_uso": plan_dir.get("uso") or {},
         "continuity_seed": canon_seed or None,
         "job_ids": [],
         "frame_results": _seed_frame_results(len(frame_prompts)),
@@ -5604,6 +5621,7 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         "director_modelo": plan_dir.get("modelo") or "",
         "director_aviso": plan_dir.get("aviso") or "",
         "director_fase": plan_dir.get("fase") or "",
+        "director_uso": plan_dir.get("uso") or {},
     }
     if plan_dir.get("ordenes") and not plan_dir.get("fallback"):
         from menu_director import aplicar_parametros as _aplicar_lectura

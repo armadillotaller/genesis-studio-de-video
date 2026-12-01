@@ -14,6 +14,7 @@ export default function DirectorIaPanel() {
     const [modelo, setModelo] = useState("");
     const [aviso, setAviso] = useState("");
     const [guardando, setGuardando] = useState(false);
+    const [clave, setClave] = useState("");
 
     useEffect(() => {
         api.get("/director-ia")
@@ -40,6 +41,23 @@ export default function DirectorIaPanel() {
         }
     }
 
+    async function guardarClave() {
+        const valor = clave.trim();
+        if (!valor) return;
+        setGuardando(true);
+        setAviso("");
+        try {
+            const r = await api.put("/director-ia/clave", { lugar, clave: valor });
+            setOpciones(r.data);
+            setClave("");
+            setAviso("Clave guardada en este ordenador. No vuelve al navegador.");
+        } catch (e) {
+            setAviso(e?.response?.data?.detail || "No se pudo guardar la clave.");
+        } finally {
+            setGuardando(false);
+        }
+    }
+
     const locales = opciones?.locales || [];
     const online = opciones?.online || [];
 
@@ -51,7 +69,8 @@ export default function DirectorIaPanel() {
             </h3>
             <p className="cf-projects-hero__sub">
                 Cuando escribes en un menú, esta IA lee tu frase y le dice al motor qué tiene que hacer.
-                El motor no cambia tu frase por su cuenta. Puedes usar un modelo de este ordenador o uno de internet.
+                La imagen y el vídeo se generan en este ordenador. En la nube solo viaja la frase, si tú eliges esa IA.
+                Si el proveedor la rechaza, no se cambia de IA: la foto sigue con tu frase.
             </p>
             <label className="cf-projects-hero__sub" style={{ display: "block", marginTop: 8 }}>
                 Dónde está
@@ -101,10 +120,50 @@ export default function DirectorIaPanel() {
                 </label>
             )}
             {lugar !== "local" && (
+                <div style={{ marginTop: 8 }}>
+                    <label className="cf-projects-hero__sub" style={{ display: "block" }}>
+                        Modelo
+                        <select
+                            value={modelo}
+                            disabled={guardando}
+                            onChange={(e) => {
+                                setModelo(e.target.value);
+                                guardar(lugar, e.target.value);
+                            }}
+                            style={{ display: "block", marginTop: 4, minWidth: 280 }}
+                        >
+                            {(online.find((o) => o.lugar === lugar)?.modelos || [{ id: modelo, nombre: modelo }]).map((m) => (
+                                <option key={m.id} value={m.id}>{m.nombre}</option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className="cf-projects-hero__sub" style={{ display: "block", marginTop: 8 }}>
+                        Clave de {online.find((o) => o.lugar === lugar)?.nombre || "la IA"}
+                        <input
+                            type="password"
+                            value={clave}
+                            autoComplete="off"
+                            disabled={guardando}
+                            onChange={(e) => setClave(e.target.value)}
+                            style={{ display: "block", marginTop: 4, minWidth: 280 }}
+                        />
+                    </label>
+                    <button type="button" disabled={guardando || !clave.trim()} onClick={guardarClave} style={{ marginTop: 6 }}>
+                        Guardar clave en este ordenador
+                    </button>
+                    <p className="cf-projects-hero__sub" style={{ marginTop: 8 }}>
+                        {online.find((o) => o.lugar === lugar)?.lista
+                            ? "La clave ya está en el servidor. La gráfica no carga un modelo de texto."
+                            : `Falta la clave ${online.find((o) => o.lugar === lugar)?.clave || ""}. Sin ella, la foto sigue con tu frase.`}
+                    </p>
+                </div>
+            )}
+            {opciones?.ultimo_uso?.modelo && (
                 <p className="cf-projects-hero__sub" style={{ marginTop: 8 }}>
-                    Modelo: <strong>{modelo}</strong>. La clave va en el sistema
-                    ({online.find((o) => o.lugar === lugar)?.clave || "API key"}).
-                    Si no está, el menú te lo dirá al generar y no inventará otra orden.
+                    Última lectura: {opciones.ultimo_uso.modelo}
+                    {" · "}{opciones.ultimo_uso.tokens_entrada || 0}+{opciones.ultimo_uso.tokens_salida || 0} tokens
+                    {" · "}{opciones.ultimo_uso.coste_usd == null ? "sin tarifa de API" : `${opciones.ultimo_uso.coste_usd} USD estimados`}
+                    {" · "}{opciones.ultimo_uso.segundos || 0} s
                 </p>
             )}
             {aviso && <p className="cf-projects-hero__sub" style={{ marginTop: 8 }}>{aviso}</p>}

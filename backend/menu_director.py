@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +19,8 @@ import ollama_bridge
 
 DATA = Path(__file__).resolve().parent / "data" / "director_ia.json"
 CTX = Path(__file__).resolve().parent / "data" / "director_contexto.json"
+CLAVES = Path(__file__).resolve().parent / "data" / "director_claves.json"
+USO = Path(__file__).resolve().parent / "data" / "director_uso.jsonl"
 GEMMA = ollama_bridge.HF_GEMMA_E4B_UNCENSORED
 _LECTURA_CAMPOS = (
     "sujeto",
@@ -92,7 +96,7 @@ def cargar() -> dict[str, str]:
             raw = {}
         if isinstance(raw, dict):
             lugar = str(raw.get("lugar") or "local").strip().lower()
-            if lugar in {"local", "gemini", "qwen"}:
+            if lugar in {"local", "gemini", "grok", "qwen"}:
                 cfg["lugar"] = lugar
             modelo = str(raw.get("modelo") or "").strip()
             if modelo:
@@ -102,13 +106,15 @@ def cargar() -> dict[str, str]:
 
 def guardar(lugar: str, modelo: str) -> dict[str, str]:
     lugar = (lugar or "local").strip().lower()
-    if lugar not in {"local", "gemini", "qwen"}:
+    if lugar not in {"local", "gemini", "grok", "qwen"}:
         lugar = "local"
     modelo = (modelo or "").strip()
     if lugar == "local" and not modelo:
         modelo = GEMMA
     if lugar == "gemini" and not modelo:
-        modelo = "gemini-2.0-flash"
+        modelo = "gemini-3.8-flash"
+    if lugar == "grok" and not modelo:
+        modelo = "grok-4.3"
     if lugar == "qwen" and not modelo:
         modelo = "qwen-plus"
     cfg = {"lugar": lugar, "modelo": modelo}
@@ -117,8 +123,109 @@ def guardar(lugar: str, modelo: str) -> dict[str, str]:
     return cfg
 
 
-def _clave(nombre: str) -> str:
-    return (os.environ.get(nombre) or "").strip()
+# Dólares por millón de tokens. Estimación de tarifa publicada, no la factura.
+# Gemini 3.8: 0,75 / 3,75 hasta el 31 dic 2026; 1,50 / 7,50 desde el 1 ene 2027.
+_TARIFAS: dict[str, tuple[float, float]] = {
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+    "grok-4.3": (1.25, 2.50),
+    "grok-4.7": (2.00, 6.00),
+}
+_PROVEEDORES = (
+    {
+        "lugar": "gemini",
+        "nombre": "Google Gemini",
+        "modelo": "gemini-3.8-flash",
+        "clave": "GEMINI_API_KEY",
+        "modelos": [
+            {"id": "gemini-3.8-flash", "nombre": "Gemini 3.8 Flash"},
+            {"id": "gemini-3.5-flash-lite", "nombre": "Gemini 3.5 Flash-Lite"},
+        ],
+    },
+    {
+        "lugar": "grok",
+        "nombre": "Grok",
+        "modelo": "grok-4.3",
+        "clave": "XAI_API_KEY",
+        "modelos": [
+            {"id": "grok-4.3", "nombre": "Grok 4.3"},
+            {"id": "grok-4.7", "nombre": "Grok 4.7"},
+        ],
+    },
+    {
+        "lugar": "qwen",
+        "nombre": "Qwen",
+        "modelo": "qwen-plus",
+        "clave": "DASHSCOPE_API_KEY",
+        "modelos": [
+            {"id": "qwen-plus", "nombre": "Qwen Plus"},
+        ],
+    },
+)
+
+
+def _tarifas(modelo: str, cuando: date | None = None) -> tuple[float, float] | None:
+    nombre = (modelo or "").strip()
+    if nombre == "gemini-3.8-flash":
+        dia = cuando or date.today()
+        if dia >= date(2027, 1, 1):
+            return (1.50, 7.50)
+        return (0.75, 3.75)
+    return _TARIFAS.get(nombre)
+
+
+def estimar_coste(modelo: str, entrada: int, salida: int, cuando: date | None = None) -> float | None:
+    tarifa = _tarifas(modelo, cuando)
+    if tarifa is None:
+        return None
+    pin, pout = tarifa
+    return round((max(0, entrada) * pin + max(0, salida) * pout) / 1_000_000, 6)
+
+
+def _leer_claves(ruta: Path | None = None) -> dict[str, str]:
+    path = ruta or CLAVES
+    if not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): str(v) for k, v in raw.items() if str(v or "").strip()}
+
+
+def guardar_clave(lugar: str, clave: str, ruta: Path | None = None) -> None:
+    """La clave queda en el backend. No se devuelve al navegador."""
+    sitio = (lugar or "").strip().lower()
+    fila = next((p for p in _PROVEEDORES if p["lugar"] == sitio), None)
+    if fila is None:
+        raise ValueError("Ese proveedor no guarda clave.")
+    valor = (clave or "").strip()
+    if not valor:
+        raise ValueError("La clave está vacía.")
+    path = ruta or CLAVES
+    doc = _leer_claves(path)
+    doc[str(fila["clave"])] = valor
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _clave(nombre: str, ruta: Path | None = None) -> str:
+    de_entorno = (os.environ.get(nombre) or "").strip()
+    if de_entorno:
+        return de_entorno
+    return _leer_claves(ruta).get(nombre, "").strip()
+
+
+def _fase_de_fallo(detalle: str) -> str:
+    bajo = (detalle or "").lower()
+    if any(s in bajo for s in ("restric", "safety", "blocked", "content policy", "prohibited", "usage guidelines", "recitation", "content_filter")):
+        return "restriccion"
+    if any(s in bajo for s in ("falta ", "api_key", "api key", "401", "clave")):
+        return "configuracion"
+    if any(s in bajo for s in ("connect", "timeout", "timed out", "11434", "no contestó", "502", "503", "504", "429")):
+        return "comunicacion"
+    return "interpretacion"
 
 
 async def opciones() -> dict[str, Any]:
@@ -137,21 +244,10 @@ async def opciones() -> dict[str, Any]:
         "elegida": cfg,
         "locales": nombres,
         "online": [
-            {
-                "lugar": "gemini",
-                "nombre": "Google Gemini",
-                "modelo": "gemini-2.0-flash",
-                "clave": "GEMINI_API_KEY",
-                "lista": bool(_clave("GEMINI_API_KEY")),
-            },
-            {
-                "lugar": "qwen",
-                "nombre": "Qwen",
-                "modelo": "qwen-plus",
-                "clave": "DASHSCOPE_API_KEY",
-                "lista": bool(_clave("DASHSCOPE_API_KEY")),
-            },
+            {**p, "lista": bool(_clave(str(p["clave"])))}
+            for p in _PROVEEDORES
         ],
+        "ultimo_uso": _ultimo_uso(),
     }
 
 
@@ -413,18 +509,24 @@ def texto_de_contexto(ctx: dict[str, Any]) -> str:
 
 def respuesta_si_falla(exc: Exception) -> dict[str, Any]:
     detalle = str(exc).strip() or "no contestó"
-    bajo = detalle.lower()
-    comunicacion = any(
-        s in bajo
-        for s in ("connect", "timeout", "timed out", "11434", "no contestó", "http", "falta ")
-    )
-    fase = "comunicacion" if comunicacion else "interpretacion"
-    titulo = "Comunicación" if fase == "comunicacion" else "Interpretación"
+    fase = _fase_de_fallo(detalle)
+    titulo = {
+        "comunicacion": "Comunicación",
+        "configuracion": "Configuración",
+        "restriccion": "Restricción",
+    }.get(fase, "Interpretación")
+    if fase == "restriccion":
+        aviso = (
+            "Restricción: el proveedor rechazó la frase. No se cambia de IA. "
+            f"La imagen sigue con tu frase. {detalle}"
+        )
+    else:
+        aviso = f"{titulo}: la IA de texto no pudo escribir la orden. La imagen sigue con tu frase. {detalle}"
     return {
         "ordenes": [],
         "motor": "",
         "resumen": "",
-        "aviso": f"{titulo}: la IA de texto no pudo escribir la orden. La imagen sigue con tu frase. {detalle}",
+        "aviso": aviso,
         "fase": fase,
         "fallback": True,
     }
@@ -502,7 +604,7 @@ def aplicar_parametros(
 
 def etiquetar_fallo_motor(mensaje: str) -> str:
     texto = (mensaje or "").strip() or "el motor no terminó la imagen"
-    if texto.startswith(("Comunicación:", "Configuración:", "Generación:", "Interpretación:")):
+    if texto.startswith(("Comunicación:", "Configuración:", "Generación:", "Interpretación:", "Restricción:")):
         return texto
     bajo = texto.lower()
     if any(s in bajo for s in ("connect", "8188", "no está disponible", "no responde", "connection", "timed out", "timeout")):
@@ -512,7 +614,154 @@ def etiquetar_fallo_motor(mensaje: str) -> str:
     return f"Generación: {texto}"
 
 
-async def _preguntar(cfg: dict[str, str], sistema: str, frase: str) -> str:
+def _cuenta(entrada: int, salida: int) -> tuple[int, int]:
+    return max(0, int(entrada or 0)), max(0, int(salida or 0))
+
+
+def _uso_de(cfg: dict[str, str], entrada: int, salida: int, segundos: float, ok: bool, fase: str = "") -> dict[str, Any]:
+    modelo = cfg.get("modelo") or ""
+    return {
+        "lugar": cfg.get("lugar") or "",
+        "modelo": modelo,
+        "tokens_entrada": int(entrada),
+        "tokens_salida": int(salida),
+        "coste_usd": estimar_coste(modelo, entrada, salida),
+        "segundos": round(segundos, 2),
+        "ok": ok,
+        "fase": fase,
+    }
+
+
+def _anotar_uso(fila: dict[str, Any], ruta: Path | None = None) -> None:
+    path = ruta or USO
+    path.parent.mkdir(parents=True, exist_ok=True)
+    limpia = {k: fila.get(k) for k in ("lugar", "modelo", "tokens_entrada", "tokens_salida", "coste_usd", "segundos", "ok", "fase")}
+    limpia["cuando"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(limpia, ensure_ascii=False) + "\n")
+
+
+def _ultimo_uso(ruta: Path | None = None) -> dict[str, Any]:
+    path = ruta or USO
+    if not path.is_file():
+        return {}
+    ultima = ""
+    try:
+        for linea in path.read_text(encoding="utf-8").splitlines():
+            if linea.strip():
+                ultima = linea
+    except OSError:
+        return {}
+    if not ultima:
+        return {}
+    try:
+        doc = json.loads(ultima)
+    except json.JSONDecodeError:
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def _error_http(nombre: str, status: int, cuerpo: str) -> RuntimeError:
+    bajo = (cuerpo or "").lower()
+    if status == 401 or "api key" in bajo or "unauthorized" in bajo:
+        return RuntimeError(f"falta o no vale la clave de {nombre} (401).")
+    if any(s in bajo for s in ("safety", "blocked", "content policy", "prohibited", "usage guidelines", "recitation", "content_filter")):
+        return RuntimeError(f"restricción: {nombre} rechazó la frase.")
+    if status in {429, 500, 502, 503, 504}:
+        return RuntimeError(f"{nombre} no contestó ({status}).")
+    return RuntimeError(f"{nombre} no devolvió una orden ({status}).")
+
+
+async def _soltar_si_es_nube(lugar: str) -> None:
+    """En la nube no hace falta un modelo de texto en la gráfica."""
+    if lugar == "local":
+        return
+    try:
+        await ollama_bridge.release_loaded_models()
+    except Exception:
+        return
+
+
+async def _preguntar_gemini(modelo: str, sistema: str, frase: str) -> tuple[str, tuple[int, int]]:
+    key = _clave("GEMINI_API_KEY")
+    if not key:
+        raise RuntimeError("Gemini está elegido y falta GEMINI_API_KEY. Elige un modelo local o pon la clave.")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
+    cuerpo = {
+        "systemInstruction": {"parts": [{"text": sistema}]},
+        "contents": [{"role": "user", "parts": [{"text": frase}]}],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "responseSchema": _ORDEN_JSON,
+        },
+    }
+    async with httpx.AsyncClient(timeout=90) as cli:
+        r = await cli.post(url, headers={"x-goog-api-key": key}, json=cuerpo)
+        if r.status_code == 400:
+            cuerpo.pop("generationConfig", None)
+            r = await cli.post(url, headers={"x-goog-api-key": key}, json=cuerpo)
+    if r.status_code >= 400:
+        raise _error_http("Gemini", r.status_code, r.text or "")
+    data = r.json()
+    feedback = data.get("promptFeedback") or {}
+    if feedback.get("blockReason"):
+        raise RuntimeError(f"restricción: Gemini bloqueó la frase ({feedback.get('blockReason')}).")
+    cand = (data.get("candidates") or [{}])[0]
+    if str(cand.get("finishReason") or "").upper() in {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION"}:
+        raise RuntimeError(f"restricción: Gemini rechazó la frase ({cand.get('finishReason')}).")
+    parts = ((cand.get("content") or {}).get("parts") or [])
+    text = " ".join(str(p.get("text") or "") for p in parts if isinstance(p, dict))
+    if not text.strip():
+        raise RuntimeError("Gemini no contestó.")
+    uso = data.get("usageMetadata") or {}
+    salida = int(uso.get("candidatesTokenCount") or 0) + int(uso.get("thoughtsTokenCount") or 0)
+    return text, _cuenta(uso.get("promptTokenCount") or 0, salida)
+
+
+async def _preguntar_openai(
+    nombre: str,
+    clave_env: str,
+    url: str,
+    modelo: str,
+    sistema: str,
+    frase: str,
+    extra: dict[str, Any] | None = None,
+) -> tuple[str, tuple[int, int]]:
+    key = _clave(clave_env)
+    if not key:
+        raise RuntimeError(f"{nombre} está elegido y falta {clave_env}. Elige un modelo local o pon la clave.")
+    cuerpo: dict[str, Any] = {
+        "model": modelo,
+        "messages": [
+            {"role": "system", "content": sistema},
+            {"role": "user", "content": frase},
+        ],
+        "response_format": {"type": "json_object"},
+    }
+    if extra:
+        cuerpo.update(extra)
+    async with httpx.AsyncClient(timeout=90) as cli:
+        r = await cli.post(url, headers={"Authorization": f"Bearer {key}"}, json=cuerpo)
+        if r.status_code == 400 and (extra or "response_format" in cuerpo):
+            cuerpo.pop("response_format", None)
+            if extra:
+                for k in extra:
+                    cuerpo.pop(k, None)
+            r = await cli.post(url, headers={"Authorization": f"Bearer {key}"}, json=cuerpo)
+    if r.status_code >= 400:
+        raise _error_http(nombre, r.status_code, r.text or "")
+    data = r.json()
+    choices = data.get("choices") or []
+    text = ""
+    if choices and isinstance(choices[0], dict):
+        text = str(((choices[0].get("message") or {}).get("content")) or "")
+    if not text.strip():
+        raise RuntimeError(f"{nombre} no contestó.")
+    uso = data.get("usage") or {}
+    return text, _cuenta(uso.get("prompt_tokens") or 0, uso.get("completion_tokens") or 0)
+
+
+async def _preguntar(cfg: dict[str, str], sistema: str, frase: str) -> tuple[str, tuple[int, int]]:
     lugar = cfg["lugar"]
     modelo = cfg["modelo"]
     if lugar == "local":
@@ -548,49 +797,28 @@ async def _preguntar(cfg: dict[str, str], sistema: str, frase: str) -> str:
         text = ollama_bridge.extract_message_text(raw)
         if not text.strip():
             raise RuntimeError(f"{modelo} no contestó.")
-        return text
+        return text, _cuenta(raw.get("prompt_eval_count") or 0, raw.get("eval_count") or 0)
+    await _soltar_si_es_nube(lugar)
     if lugar == "gemini":
-        key = _clave("GEMINI_API_KEY")
-        if not key:
-            raise RuntimeError("Gemini está elegido y falta GEMINI_API_KEY. Elige un modelo local o pon la clave.")
-        url = (
-            "https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{modelo}:generateContent?key={key}"
+        return await _preguntar_gemini(modelo, sistema, frase)
+    if lugar == "grok":
+        return await _preguntar_openai(
+            "Grok",
+            "XAI_API_KEY",
+            "https://api.x.ai/v1/chat/completions",
+            modelo,
+            sistema,
+            frase,
+            extra={"reasoning_effort": "low"},
         )
-        body = {"contents": [{"parts": [{"text": sistema + "\n\n" + frase}]}]}
-        async with httpx.AsyncClient(timeout=90) as cli:
-            r = await cli.post(url, json=body)
-        if r.status_code >= 400:
-            raise RuntimeError(f"Gemini no contestó ({r.status_code}).")
-        parts = (((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
-        text = " ".join(str(p.get("text") or "") for p in parts if isinstance(p, dict))
-        if not text.strip():
-            raise RuntimeError("Gemini no contestó.")
-        return text
-    key = _clave("DASHSCOPE_API_KEY")
-    if not key:
-        raise RuntimeError("Qwen está elegido y falta DASHSCOPE_API_KEY. Elige un modelo local o pon la clave.")
-    async with httpx.AsyncClient(timeout=90) as cli:
-        r = await cli.post(
-            "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
-            headers={"Authorization": f"Bearer {key}"},
-            json={
-                "model": modelo,
-                "messages": [
-                    {"role": "system", "content": sistema},
-                    {"role": "user", "content": frase},
-                ],
-            },
-        )
-    if r.status_code >= 400:
-        raise RuntimeError(f"Qwen no contestó ({r.status_code}).")
-    choices = r.json().get("choices") or []
-    text = ""
-    if choices and isinstance(choices[0], dict):
-        text = str(((choices[0].get("message") or {}).get("content")) or "")
-    if not text.strip():
-        raise RuntimeError("Qwen no contestó.")
-    return text
+    return await _preguntar_openai(
+        "Qwen",
+        "DASHSCOPE_API_KEY",
+        "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+        modelo,
+        sistema,
+        frase,
+    )
 
 
 async def pedir_ordenes(
@@ -614,16 +842,21 @@ async def pedir_ordenes(
     n = max(1, min(int(cantidad or 1), 30))
     cfg = cargar()
     sistema = _sistema(menu, n, hay_foto, intento, blanco_y_negro, estilo)
+    t0 = time.perf_counter()
     try:
-        crudo = await _preguntar(cfg, sistema, frase)
+        crudo, cuenta = await _preguntar(cfg, sistema, frase)
         plan = interpretar(crudo, n)
     except Exception as exc:
-        nombre = cfg["modelo"] if cfg["lugar"] == "local" else cfg["lugar"]
+        segundos = time.perf_counter() - t0
         detalle = str(exc).strip() or "no contestó"
+        _anotar_uso(_uso_de(cfg, 0, 0, segundos, False, _fase_de_fallo(detalle)))
+        nombre = cfg["modelo"] if cfg["lugar"] == "local" else cfg["lugar"]
         raise RuntimeError(
             f"La IA que manda en los menús ({nombre}) no pudo escribir la orden. {detalle}"
         ) from exc
     plan = cerrar_plan(plan, intento=intento, hay_foto=hay_foto, frase=texto)
     plan["lugar"] = cfg["lugar"]
     plan["modelo"] = cfg["modelo"]
+    plan["uso"] = _uso_de(cfg, cuenta[0], cuenta[1], time.perf_counter() - t0, True)
+    _anotar_uso(plan["uso"])
     return plan

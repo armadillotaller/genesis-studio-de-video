@@ -169,6 +169,39 @@ def test_la_lectura_no_inventa_mandos_del_workflow():
     assert "solitary tree" in mezclado["prompt"]
 
 
+def test_el_director_acepta_varios_proveedores_con_el_mismo_contrato(tmp_path):
+    from datetime import date
+    import json
+    from menu_director import (
+        _leer_claves,
+        estimar_coste,
+        guardar_clave,
+        respuesta_si_falla,
+    )
+
+    ruta = tmp_path / "claves.json"
+    guardar_clave("grok", "secreto-de-prueba", ruta)
+    publico = {"clave": "XAI_API_KEY", "lista": bool(_leer_claves(ruta).get("XAI_API_KEY"))}
+    assert publico["lista"] is True
+    assert "secreto-de-prueba" not in json.dumps(publico)
+
+    assert estimar_coste("gemini-3.5-flash-lite", 2000, 500) == 0.00185
+    assert estimar_coste("gemini-3.8-flash", 0, 0, cuando=date(2026, 12, 1)) == 0.0
+    assert estimar_coste("gemini-3.8-flash", 1_000_000, 0, cuando=date(2026, 12, 1)) == 0.75
+    assert estimar_coste("gemini-3.8-flash", 1_000_000, 0, cuando=date(2027, 1, 1)) == 1.5
+    assert estimar_coste("grok-4.7", 1_000_000, 1_000_000) == 8.0
+    assert estimar_coste("hf.co/Gemma", 100, 100) is None
+
+    bloqueo = respuesta_si_falla(RuntimeError("restricción: Gemini bloqueó la frase (SAFETY)."))
+    assert bloqueo["fase"] == "restriccion"
+    assert bloqueo["fallback"] is True
+    assert "No se cambia de IA" in bloqueo["aviso"]
+
+    falta = respuesta_si_falla(RuntimeError("falta GEMINI_API_KEY"))
+    assert falta["fase"] == "configuracion"
+    assert falta["aviso"].startswith("Configuración:")
+
+
 def test_la_orden_de_la_ia_llega_entera_al_motor():
     orden = "Change the photograph. Not a copy. Wide daylight view of the fjord."
     params = make_frame_job_params(
