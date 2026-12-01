@@ -220,6 +220,17 @@ def test_el_carboncillo_usa_su_lora_y_no_el_motor_de_fotografia():
     )
     assert foto is None
 
+    from illustration_catalog import destino_artistico
+    con_foto = destino_artistico({}, "convierte esta fotografía en acuarela", hay_foto=True)
+    assert con_foto["motor"] == "kontext"
+    assert con_foto["workflow"] == "kontext_person.json"
+    sin_foto = destino_artistico({}, "una ilustración a carboncillo", hay_foto=False)
+    assert sin_foto["motor"] == "sdxl"
+    assert "Carboncillo" in sin_foto["archivo"]
+    sin_modelo = destino_artistico({}, "una acuarela de un faro", hay_foto=False)
+    assert sin_modelo["motor"] == ""
+    assert sin_modelo["falta"] == "acuarela"
+
 
 def test_la_orden_de_la_ia_llega_entera_al_motor():
     orden = "Change the photograph. Not a copy. Wide daylight view of the fjord."

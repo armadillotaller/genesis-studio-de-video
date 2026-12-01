@@ -7,6 +7,7 @@ import io
 import logging
 import os
 import random
+import re
 import shutil
 import time
 import uuid
@@ -5717,6 +5718,14 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
                 p for p in [neg_now, NUDE_OUTPUT_NEGATIVE] if p
             )
         params.setdefault("_photo_meta", {})["clothes_not_copied"] = True
+    from illustration_catalog import destino_artistico as _destino_artistico
+    _dest_arte = _destino_artistico(
+        plan_dir.get("lectura") or {},
+        f"{user_text} {(req.style_preset or '')}",
+        hay_foto=bool(req.subject_refs),
+    )
+    if _dest_arte and (req.image_intent or "").strip().lower() != "x":
+        lock = ""
     if lock and not params.get("director_locked"):
         prompt_now = (params.get("prompt") or "").strip()
         if lock[:40].lower() not in prompt_now.lower():
@@ -5762,32 +5771,27 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         params["visual_profile"] = "privado_local"
 
     from adult_local_detection import MEDIOS_ILUSTRACION as _MEDIOS_ILUSTRACION
-    from illustration_catalog import ajuste_artistico as _ajuste_artistico
     _style = (req.style_preset or "").strip().lower()
-    _arte = _ajuste_artistico(
-        plan_dir.get("lectura") or {},
-        f"{user_text} {_style}",
-    )
     _estilo_dibujo = False
-    if _arte and not (req.lora_name or "").strip() and (req.image_intent or "").strip().lower() != "x":
-        if _arte.get("falta"):
-            params.setdefault("_photo_meta", {})["director_lectura_aviso"] = (
-                f"No hay un modelo de {_arte['falta']} instalado. "
-                "No se imita esa técnica con el motor de fotografía."
-            )
-        else:
-            params["lora_name"] = _arte["archivo"]
-            params["lora_strength"] = _arte["fuerza"]
-            if not (req.checkpoint or "").strip():
-                params["checkpoint"] = _arte["checkpoint"]
-            params["image_engine"] = ""
-            params.pop("zimage_unet", None)
-            params["steps"] = 8
-            params["cfg"] = 2.0
-            _estilo_dibujo = True
-            meta_arte = params.setdefault("_photo_meta", {})
-            meta_arte["engine_stack"] = f"LOCAL · SDXL · {_arte['etiqueta']}"
-            meta_arte["workflow_template"] = "flux_image_lora.json"
+    _quiere_tecnica = bool(_dest_arte) and (req.image_intent or "").strip().lower() != "x"
+    if _quiere_tecnica and _dest_arte.get("motor") == "sdxl" and not (req.lora_name or "").strip():
+        params["lora_name"] = _dest_arte["archivo"]
+        params["lora_strength"] = _dest_arte["fuerza"]
+        if not (req.checkpoint or "").strip():
+            params["checkpoint"] = _dest_arte["checkpoint"]
+        params["image_engine"] = ""
+        params.pop("zimage_unet", None)
+        params["steps"] = 8
+        params["cfg"] = 2.0
+        _estilo_dibujo = True
+        meta_arte = params.setdefault("_photo_meta", {})
+        meta_arte["engine_stack"] = f"LOCAL · SDXL · {_dest_arte['etiqueta']}"
+        meta_arte["workflow_template"] = _dest_arte["workflow"]
+    elif _quiere_tecnica and _dest_arte.get("falta") and not req.subject_refs:
+        params.setdefault("_photo_meta", {})["director_lectura_aviso"] = (
+            f"No hay un modelo de {_dest_arte['falta']} para crear la lámina desde cero. "
+            "Con una fotografía, Kontext sí puede transformarla."
+        )
     _apply_photo_engine(
         params,
         intent=req.image_intent,
@@ -5795,6 +5799,30 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         adult=bool(adult_action),
         illustration=bool(plate) or _style in _MEDIOS_ILUSTRACION or _estilo_dibujo,
     )
+    if _quiere_tecnica and _dest_arte.get("motor") == "kontext":
+        params["image_engine"] = "kontext"
+        params["kontext_ref"] = "first"
+        params.pop("zimage_unet", None)
+        params["checkpoint"] = ""
+        params.pop("lora_name", None)
+        params.pop("denoise_strength", None)
+        params["steps"] = 20
+        params["cfg"] = 1.0
+        orden = (params.get("prompt") or "").strip()
+        orden = re.sub(
+            r"[^.]*\b(same person|identical face|identical hair|identity reference)\b[^.]*\.?\s*",
+            " ",
+            orden,
+            flags=re.I,
+        )
+        arranque = _dest_arte["arranque"]
+        if arranque.lower() not in orden.lower() and "change the photograph" not in orden.lower():
+            params["prompt"] = f"{arranque} {orden}".strip()
+        else:
+            params["prompt"] = orden.strip()
+        meta_arte = params.setdefault("_photo_meta", {})
+        meta_arte["engine_stack"] = f"LOCAL · FLUX Kontext · {_dest_arte['etiqueta']}"
+        meta_arte["workflow_template"] = _dest_arte["workflow"]
     if (params.get("image_engine") or "") in {"z_image_turbo", "kontext"}:
         params["_force_comfyui"] = True
         params["_local_only"] = True

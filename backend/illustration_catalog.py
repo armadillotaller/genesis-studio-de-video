@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
 import threading
 from pathlib import Path
@@ -267,6 +268,52 @@ _TECNICAS_INSTALADAS = (
 _CHECKPOINT_DIBUJO = "dreamshaperXL_lightningDPMSDE.safetensors"
 
 
+_TECNICAS_DE_FOTO = (
+    (("carboncillo", "charcoal"), "Change the photograph into a charcoal drawing on textured paper, with visible strokes."),
+    (("grafito", "graphite", "lápiz", "lapiz", "pencil"), "Change the photograph into a graphite pencil drawing on cream paper."),
+    (("acuarela", "watercolor"), "Change the photograph into a watercolor on cold-press paper, with transparent washes."),
+    (("óleo", "oleo", "oil paint"), "Change the photograph into an oil painting on canvas, with visible brushstrokes."),
+    (("acrílico", "acrilico", "acrylic"), "Change the photograph into an acrylic painting on canvas."),
+    (("grabado", "engraving", "aguafuerte", "buril"), "Change the photograph into a copperplate engraving with fine crosshatching."),
+    (("tinta", "ink drawing"), "Change the photograph into an ink drawing on paper."),
+)
+
+
+def _tiene(blob: str, clave: str) -> bool:
+    return re.search(rf"(?<![\wáéíóúü]){re.escape(clave)}(?![\wáéíóúü])", blob) is not None
+
+
+def _blob_artistico(lectura: dict | None, frase: str) -> str:
+    dato = lectura or {}
+    return " ".join(
+        str(x or "")
+        for x in (frase, dato.get("tecnica"), dato.get("medio"), dato.get("estetica"))
+    ).lower()
+
+
+def destino_artistico(lectura: dict | None, frase: str = "", *, hay_foto: bool = False) -> dict | None:
+    """Con foto, Kontext transforma. Sin foto, la LoRA instalada. Si no hay modelo, no se finge."""
+    blob = _blob_artistico(lectura, frase)
+    if not blob.strip():
+        return None
+    for claves, arranque in _TECNICAS_DE_FOTO:
+        if not any(_tiene(blob, clave) for clave in claves):
+            continue
+        etiqueta = claves[0]
+        if hay_foto:
+            return {
+                "motor": "kontext",
+                "etiqueta": etiqueta,
+                "arranque": arranque,
+                "workflow": "kontext_person.json",
+            }
+        instalada = ajuste_artistico(lectura, frase)
+        if instalada and instalada.get("archivo"):
+            return {"motor": "sdxl", "arranque": arranque, **instalada, "workflow": "flux_image_lora.json"}
+        return {"motor": "", "falta": etiqueta, "arranque": arranque}
+    return None
+
+
 def ajuste_artistico(lectura: dict | None, frase: str = "") -> dict | None:
     """Si la frase pide una técnica que ya está instalada, devuelve su LoRA."""
     dato = lectura or {}
@@ -277,7 +324,7 @@ def ajuste_artistico(lectura: dict | None, frase: str = "") -> dict | None:
     if not blob.strip():
         return None
     for claves, archivo, fuerza, etiqueta in _TECNICAS_INSTALADAS:
-        if not any(clave in blob for clave in claves):
+        if not any(_tiene(blob, clave) for clave in claves):
             continue
         comfy = comfy_models_dir() / "loras" / "genesis_ilustracion" / archivo
         if not comfy.is_file():
