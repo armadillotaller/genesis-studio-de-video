@@ -142,6 +142,8 @@ def build_plan(
     personaje: dict[str, Any] | None = None,
     installed_checkpoints: list[str] | None = None,
     installed_loras: list[str] | None = None,
+    frame_notes: list[str] | None = None,
+    modo_pasos: str = "comun",
 ) -> dict[str, Any]:
     """Devuelve el plan legible + el body exacto para /api/generate/photo."""
     objetivo = (objetivo or "").strip().lower()
@@ -169,6 +171,7 @@ def build_plan(
     bloqueos: list[str] = []
     endpoint = "/generate/photo"
     accion_sugerida = ""
+    plan_serie: list[str] = []
 
     body: dict[str, Any] = {
         "prompt": prompt,
@@ -183,7 +186,9 @@ def build_plan(
     }
 
     # ── Lo que el usuario escribe es obligatorio salvo con foto + LoRA ──────
-    if not prompt and not refs and not lora_name:
+    notas_pasos = [str(n or "").strip() for n in (frame_notes or [])]
+    hay_notas = any(notas_pasos)
+    if not prompt and not refs and not lora_name and not hay_notas:
         bloqueos.append("Escribe qué quieres ver. Sin texto y sin foto no hay nada que generar.")
 
     # ── ¿De quién? ─────────────────────────────────────────────────────────
@@ -418,6 +423,20 @@ def build_plan(
         }
         pasos.insert(0, f"{nombres[serie]}. {cuantas} imágenes.")
 
+        propio = (modo_pasos or "").strip().lower() == "propio"
+        notas = (notas_pasos + [""] * cuantas)[:cuantas]
+        if hay_notas or propio:
+            body["frames"] = [{"note": n} for n in notas]
+        if propio:
+            body["prompt_mode"] = "per_frame"
+            vacios = sum(1 for n in notas if not n)
+            if vacios and not prompt:
+                avisos.append(
+                    f"Hay {vacios} paso(s) sin descripción y sin escena común: "
+                    "saldrán como «misma persona, misma cara». Escribe algo en cada paso."
+                )
+        plan_serie = _prompts_de_serie(prompt, body["prompt_mode"], notas, cuantas)
+
     # Sin ComfyUI no se genera. La nube modera, pierde la cara y no avisa.
     if not comfy_ok and not any("ComfyUI" in b for b in bloqueos):
         bloqueos.append(
@@ -449,7 +468,18 @@ def build_plan(
         "accion_sugerida": accion_sugerida,
         "endpoint": endpoint,
         "body": body,
+        "pasos_serie": plan_serie,
     }
+
+
+def _prompts_de_serie(master: str, prompt_mode: str, notas: list[str], cuantas: int) -> list[str]:
+    """Lo que verá cada paso de la serie, para enseñarlo antes de generar."""
+    try:
+        from series_batch_engine import session_frame_user_prompts
+
+        return [str(p) for p in session_frame_user_prompts(master, prompt_mode, notas, cuantas)]
+    except Exception:
+        return []
 
 
 def _plan_adulto(

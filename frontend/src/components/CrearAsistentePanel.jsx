@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { absUrl, api } from "../lib/api";
 import { photoDropProps } from "../lib/photoDrop";
+import LoraVisualPicker from "./LoraVisualPicker";
+import CrearSecuencia from "./CrearSecuencia";
 import "./crear-asistente.css";
 
 const ASPECTS = ["2:3", "3:2", "1:1", "16:9", "9:16"];
-const CUANTAS = [1, 4, 8, 12, 20, 30];
 const USAR_LORA = [
     { id: "auto", label: "Que decida el programa" },
     { id: "si", label: "Sí, usar LoRA" },
@@ -20,13 +21,6 @@ const ORIGENES = [
     { id: "nada", label: "Nada: solo mi texto", hint: "El modelo inventa a la persona." },
     { id: "foto", label: "Una foto que subo", hint: "Se mantiene esa cara." },
     { id: "personaje", label: "Un personaje de mi biblioteca", hint: "Usa su canónigo o su LoRA." },
-];
-const SERIES = [
-    { id: "una", label: "Una sola", hint: "Una imagen." },
-    { id: "variations", label: "Variaciones", hint: "La misma escena, otras poses." },
-    { id: "narrative", label: "Secuencia", hint: "Escenas que avanzan la historia." },
-    { id: "shot_list", label: "Planos", hint: "Del plano general al detalle." },
-    { id: "pose_gallery", label: "Álbum", hint: "Una imagen por cada foto de escena." },
 ];
 
 /**
@@ -44,6 +38,8 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
     const [usarLora, setUsarLora] = useState("auto");
     const [count, setCount] = useState(1);
     const [serie, setSerie] = useState("una");
+    const [notas, setNotas] = useState([]);
+    const [modoPasos, setModoPasos] = useState("comun");
     const [escenas, setEscenas] = useState([]);
     const [aspect, setAspect] = useState("2:3");
     const [color, setColor] = useState("color");
@@ -76,6 +72,8 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
                 subject_refs: refs,
                 pose_refs: escenas,
                 serie,
+                frame_notes: serie === "una" ? [] : notas.slice(0, Number(count) || 1),
+                modo_pasos: serie === "una" ? "comun" : modoPasos,
                 lora_name: loraName,
                 usar_lora: usarLora,
                 output_count: Number(count) || 1,
@@ -91,7 +89,7 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
         } finally {
             setPlaneando(false);
         }
-    }, [objetivo, origen, prompt, estilo, refs, escenas, serie, loraName, usarLora, count, aspect, color, fotoTipo, personajeId, onError]);
+    }, [objetivo, origen, prompt, estilo, refs, escenas, serie, notas, modoPasos, loraName, usarLora, count, aspect, color, fotoTipo, personajeId, onError]);
 
     useEffect(() => {
         const t = setTimeout(pedirPlan, 350);
@@ -116,6 +114,16 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
         } finally {
             setSubiendo(false);
         }
+    }
+
+    function quitarEscena(i) {
+        setEscenas((prev) => prev.filter((_, k) => k !== i));
+    }
+
+    function elegirSerie(id) {
+        setSerie(id);
+        if (id === "una") setCount(1);
+        else if (Number(count) < 2) setCount(4);
     }
 
     async function subirFotos(files) {
@@ -147,13 +155,17 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
 
     const estado = opciones?.estado || {};
     const avisosMotor = estado.avisos_motor || [];
-    const loras = estado.loras || [];
     const personajes = opciones?.personajes || [];
     const personajeElegido = personajes.find((p) => p.id === personajeId) || null;
     const esIlustracion = objetivo === "ilustracion";
     const menu = opciones?.objetivos?.length ? opciones.objetivos : MENU;
     const origenes = opciones?.origenes?.length ? opciones.origenes : ORIGENES;
     const estilos = opciones?.estilos_ilustracion || [];
+    const nImagenes = Math.max(1, Number(plan?.body?.output_count) || Number(count) || 1);
+    const nombreSerie = {
+        variations: "Variaciones", narrative: "Secuencia", shot_list: "Planos", pose_gallery: "Álbum",
+    }[serie];
+    const resumenBarra = nombreSerie ? `${nombreSerie} de ${nImagenes}` : "Una imagen";
 
     return (
         <div className="ca-wrap">
@@ -178,6 +190,14 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
                         </button>
                     ))}
                 </div>
+                {(objetivo === "desnudo" || objetivo === "escena") && onNavigate && (
+                    <div className="ca-jump" data-testid="crear-klein-jump">
+                        <span>¿Quieres partir de tu foto y elegir el acto (mamada, trío, doble penetración…)?</span>
+                        <button type="button" className="ca-chip" data-testid="goto-klein-edit" onClick={() => onNavigate("klein_edit")}>
+                            Tu foto + actos
+                        </button>
+                    </div>
+                )}
             </div>
 
             {objetivo && (
@@ -285,22 +305,20 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
                                 ))}
                             </div>
                         </div>
-                        {usarLora === "si" && (
-                            <div className="ca-field">
-                                <span className="ca-field__label">Cuál</span>
-                                <select
-                                    className="ca-chip"
-                                    value={loraName}
-                                    onChange={(e) => setLoraName(e.target.value)}
-                                >
-                                    <option value="">La que mejor encaje</option>
-                                    {loras.map((l) => (
-                                        <option key={l} value={l}>{l.replace(".safetensors", "")}</option>
-                                    ))}
-                                </select>
-                            </div>
-                        )}
                     </div>
+                    {usarLora === "si" && (
+                        <div className="ca-field">
+                            <span className="ca-field__label">Cuál (solo las que sirven para esta tarea)</span>
+                            <LoraVisualPicker
+                                objetivo={objetivo}
+                                fotoTipo={objetivo === "foto" ? fotoTipo : ""}
+                                serie={serie}
+                                value={loraName}
+                                onChange={setLoraName}
+                                onError={onError}
+                            />
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -312,138 +330,100 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
                     </h3>
 
                     <div className="ca-field">
-                        <span className="ca-field__label">Cuántas y de qué tipo</span>
-                        <div className="ca-cards">
-                            {SERIES.map((s) => (
-                                <button
-                                    key={s.id}
-                                    type="button"
-                                    className="ca-card"
-                                    aria-pressed={serie === s.id}
-                                    onClick={() => {
-                                        setSerie(s.id);
-                                        if (s.id !== "una" && Number(count) < 4) setCount(4);
-                                    }}
-                                >
-                                    <span className="ca-card__label">{s.label}</span>
-                                    <span className="ca-card__hint">{s.hint}</span>
-                                </button>
-                            ))}
-                        </div>
-                        <div className="ca-chips">
-                            {CUANTAS.map((n) => (
-                                <button
-                                    key={n}
-                                    type="button"
-                                    className="ca-chip"
-                                    aria-pressed={Number(count) === n}
-                                    onClick={() => setCount(n)}
-                                >
-                                    {n === 1 ? "1 imagen" : `${n} imágenes`}
-                                </button>
-                            ))}
-                        </div>
+                        <span className="ca-field__label">La escena (lo que se ve en todas las imágenes)</span>
+                        <textarea
+                            className="ca-text"
+                            value={prompt}
+                            onChange={(e) => setPrompt(e.target.value)}
+                            placeholder={
+                                esIlustracion
+                                    ? "Puedes pegar el párrafo de la novela: «el bisonte herido junto a la pared de la cueva, a la luz de una lámpara de grasa…»"
+                                    : "Descríbelo con tus palabras. Lo que escribas manda sobre todo lo demás."
+                            }
+                        />
                     </div>
 
-                    {serie === "pose_gallery" && (
-                        <div className="ca-field">
-                            <span className="ca-field__label">Fotos de las escenas del álbum</span>
-                            <div
-                                className="ca-ups"
-                                {...photoDropProps({ disabled: subiendo || escenas.length >= 30, onFiles: subirEscenas })}
-                            >
-                                {escenas.map((u) => <img key={u} src={absUrl(u)} alt="" />)}
-                                <button type="button" className="ca-chip" onClick={() => sceneRef.current?.click()}>
-                                    {subiendo ? "Subiendo…" : escenas.length ? "Añadir otra escena" : "Subir las escenas"}
-                                </button>
-                                <input
-                                    ref={sceneRef}
-                                    type="file"
-                                    accept="image/*"
-                                    multiple
-                                    hidden
-                                    onChange={(e) => {
-                                        subirEscenas(e.target.files || []);
-                                        e.target.value = "";
-                                    }}
-                                />
-                            </div>
-                        </div>
-                    )}
-
-                    {objetivo === "foto" && (
-                        <div className="ca-field">
-                            <span className="ca-field__label">Qué fotografía</span>
-                            <div className="ca-chips">
-                                {[
-                                    ["persona", "Personas"],
-                                    ["entorno", "Entorno"],
-                                    ["x", "Intimidad"],
-                                ].map(([id, label]) => (
-                                    <button
-                                        key={id}
-                                        type="button"
-                                        className="ca-chip"
-                                        aria-pressed={fotoTipo === id}
-                                        onClick={() => setFotoTipo(id)}
-                                    >
-                                        {label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-
-                    {(objetivo === "foto" || objetivo === "escena" || objetivo === "desnudo") && (
-                        <div className="ca-field">
-                            <span className="ca-field__label">La foto</span>
-                            <div className="ca-chips">
-                                {[
-                                    { id: "color", label: "Color" },
-                                    { id: "bw", label: "Blanco y negro" },
-                                ].map((c) => (
-                                    <button
-                                        key={c.id}
-                                        type="button"
-                                        className="ca-chip"
-                                        aria-pressed={color === c.id}
-                                        onClick={() => setColor(c.id)}
-                                    >
-                                        {c.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-
-                    {esIlustracion && (
-                        <div className="ca-chips">
-                            {estilos.map((e) => (
-                                <button
-                                    key={e.id}
-                                    type="button"
-                                    className="ca-chip"
-                                    aria-pressed={estilo === e.id}
-                                    onClick={() => setEstilo(e.id)}
-                                >
-                                    {e.label}
-                                </button>
-                            ))}
-                        </div>
-                    )}
-
-                    <textarea
-                        className="ca-text"
-                        value={prompt}
-                        onChange={(e) => setPrompt(e.target.value)}
-                        placeholder={
-                            esIlustracion
-                                ? "Puedes pegar el párrafo de la novela: «el bisonte herido junto a la pared de la cueva, a la luz de una lámpara de grasa…»"
-                                : "Descríbelo con tus palabras. Lo que escribas manda sobre todo lo demás."
-                        }
+                    <CrearSecuencia
+                        serie={serie}
+                        onSerie={elegirSerie}
+                        count={Number(count) || 1}
+                        onCount={setCount}
+                        notas={notas}
+                        onNotas={setNotas}
+                        modoPasos={modoPasos}
+                        onModoPasos={setModoPasos}
+                        escenas={escenas}
+                        onSubirEscenas={subirEscenas}
+                        onQuitarEscena={quitarEscena}
+                        subiendo={subiendo}
+                        pasosSerie={plan?.pasos_serie || []}
                     />
 
-                    <div className="ca-row">
+                    <div className="ca-opts">
+                        {objetivo === "foto" && (
+                            <div className="ca-field">
+                                <span className="ca-field__label">Qué fotografía</span>
+                                <div className="ca-chips">
+                                    {[
+                                        ["persona", "Personas"],
+                                        ["entorno", "Entorno"],
+                                        ["x", "Intimidad"],
+                                    ].map(([id, label]) => (
+                                        <button
+                                            key={id}
+                                            type="button"
+                                            className="ca-chip"
+                                            aria-pressed={fotoTipo === id}
+                                            onClick={() => setFotoTipo(id)}
+                                        >
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {(objetivo === "foto" || objetivo === "escena" || objetivo === "desnudo") && (
+                            <div className="ca-field">
+                                <span className="ca-field__label">La foto</span>
+                                <div className="ca-chips">
+                                    {[
+                                        { id: "color", label: "Color" },
+                                        { id: "bw", label: "Blanco y negro" },
+                                    ].map((c) => (
+                                        <button
+                                            key={c.id}
+                                            type="button"
+                                            className="ca-chip"
+                                            aria-pressed={color === c.id}
+                                            onClick={() => setColor(c.id)}
+                                        >
+                                            {c.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {esIlustracion && (
+                            <div className="ca-field">
+                                <span className="ca-field__label">Estilo de la ilustración</span>
+                                <div className="ca-chips">
+                                    {estilos.map((e) => (
+                                        <button
+                                            key={e.id}
+                                            type="button"
+                                            className="ca-chip"
+                                            aria-pressed={estilo === e.id}
+                                            onClick={() => setEstilo(e.id)}
+                                        >
+                                            {e.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
                         <div className="ca-field">
                             <span className="ca-field__label">Formato</span>
                             <div className="ca-chips">
@@ -491,21 +471,32 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
             )}
 
             {objetivo && (
-                <div className="ca-bar">
+                <div className="ca-bar" data-testid="crear-bar">
                     <div className="ca-bar__why">
-                        {plan?.bloqueos?.[0]
-                            || (planeando ? "Preparando…" : null)
-                            || (plan?.puede_generar
-                                ? `${plan.donde_se_genera}${Number(count) > 1 ? ` · ${count} imágenes` : ""}`
-                                : "Escribe qué quieres ver.")}
+                        {plan?.bloqueos?.[0] ? (
+                            <span className="ca-bar__title ca-bar__title--stop">{plan.bloqueos[0]}</span>
+                        ) : planeando && !plan ? (
+                            <span className="ca-bar__title">Preparando…</span>
+                        ) : (
+                            <>
+                                <span className="ca-bar__title">
+                                    {submitting ? "Generando. Puedes seguir mirando mientras tanto." : "Todo listo para generar"}
+                                </span>
+                                <span className="ca-bar__sub">
+                                    {[plan?.donde_se_genera, resumenBarra].filter(Boolean).join(" · ")}
+                                </span>
+                            </>
+                        )}
                     </div>
                     <button
                         type="button"
                         className="ca-go"
+                        data-testid="crear-generar"
                         disabled={!plan?.puede_generar || submitting}
                         onClick={generar}
                     >
-                        {submitting ? "Generando…" : "Generar"}
+                        {submitting ? `Generando ${nImagenes === 1 ? "1 imagen" : `${nImagenes} imágenes`}…`
+                            : `Generar ${nImagenes === 1 ? "1 imagen" : `${nImagenes} imágenes`}`}
                     </button>
                 </div>
             )}
