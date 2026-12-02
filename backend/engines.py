@@ -5,6 +5,9 @@ Supports:
   - hf_space      → HuggingFace Space (gradio_client, dynamic endpoint discovery)
   - local_comfyui → user's ComfyUI server (real selfitcamera/ComfyUIVideo workflows
                     with image upload, prompt + LoRA injection)
+
+Además, por trabajo (no es un modo global): ``_remote_engine == "magi2_api"``
+envía el clip a MAGI-2 (Sand AI, API de pago) sin tocar los caminos locales.
 """
 from __future__ import annotations
 
@@ -85,6 +88,9 @@ class EngineConfig:
             os.environ.get("GENESIS_HF_API_NAME") or os.environ.get("HF_API_NAME") or ""
         ).strip() or None
         self.comfyui_url: Optional[str] = os.environ.get("COMFYUI_URL") or None
+        self.magi2_api_key: Optional[str] = (
+            os.environ.get("MAGI2_API_KEY") or os.environ.get("SAND_API_KEY") or ""
+        ).strip() or None
 
     def to_dict(self) -> dict:
         return {
@@ -94,6 +100,7 @@ class EngineConfig:
             "hf_api_name": self.hf_api_name or "",
             "comfyui_url": self.comfyui_url or "",
             "available_modes": ["mock", "hf_space", "local_comfyui"],
+            "has_magi2_api_key": bool(self.magi2_api_key),
         }
 
     def load_from(self, doc: dict) -> None:
@@ -108,6 +115,12 @@ class EngineConfig:
         else:
             self.hf_token = self.hf_token or (os.environ.get("HF_TOKEN") or "").strip() or None
         self.comfyui_url = doc.get("comfyui_url") or self.comfyui_url
+        if "magi2_api_key" in doc:
+            raw = doc.get("magi2_api_key")
+            s = str(raw).strip() if raw else ""
+            self.magi2_api_key = s or (
+                os.environ.get("MAGI2_API_KEY") or os.environ.get("SAND_API_KEY") or ""
+            ).strip() or None
         if "hf_api_name" in doc:
             raw = doc.get("hf_api_name")
             s = str(raw).strip() if raw is not None else ""
@@ -116,7 +129,15 @@ class EngineConfig:
                 os.environ.get("GENESIS_HF_API_NAME") or os.environ.get("HF_API_NAME") or ""
             ).strip() or None
 
-    def update(self, mode=None, hf_token=None, comfyui_url=None, hf_space_id=None, hf_api_name=None) -> None:
+    def update(
+        self,
+        mode=None,
+        hf_token=None,
+        comfyui_url=None,
+        hf_space_id=None,
+        hf_api_name=None,
+        magi2_api_key=None,
+    ) -> None:
         if mode and mode in {"mock", "hf_space", "local_comfyui"}:
             self.mode = mode
         if hf_token is not None:
@@ -127,6 +148,8 @@ class EngineConfig:
             self.hf_space_id = hf_space_id
         if hf_api_name is not None:
             self.hf_api_name = hf_api_name.strip() or None
+        if magi2_api_key is not None:
+            self.magi2_api_key = magi2_api_key.strip() or None
 
 
 config = EngineConfig()
@@ -254,6 +277,18 @@ async def generate(job_type: str, params: dict, progress_cb) -> dict:
         import qwen21_hf_space
 
         return await qwen21_hf_space.generate(params, progress_cb)
+
+    if remote_engine == "magi2_api":
+        import comfyui_worker as cw
+        import magi2_api
+
+        return await magi2_api.generate(
+            job_type,
+            params,
+            progress_cb,
+            api_key=config.magi2_api_key,
+            is_cancelled=cw.is_cancelled,
+        )
 
     if force_comfy or mode == "local_comfyui":
         if not (config.comfyui_url or "").strip():
