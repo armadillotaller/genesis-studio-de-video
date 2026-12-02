@@ -57,7 +57,8 @@ _ACTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 _PENIS_RE = re.compile(
-    r"polla|penes?|penis|cocks?|verga|pija|shaft|glans|fellatio|blow\s*job|mamada",
+    r"polla|penes?|penis|cocks?|dicks?|verga|pija|shaft|glans|fellatio|blow\s*job|mamada|"
+    r"test[ií]culos|erecci[oó]n",
     re.I,
 )
 

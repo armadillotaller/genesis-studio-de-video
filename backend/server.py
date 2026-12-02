@@ -3694,6 +3694,11 @@ async def list_upscale_models():
 # Batch Photo Series
 # ──────────────────────────────────────────────────────────────────────────────
 
+from crear_photo_guard import (
+    explicit_needs_sdxl as _explicit_needs_sdxl,
+    finalize_photo_params as _finalize_photo_params,
+    parse_body_edits as _parse_body_edits,
+)
 from series_batch_engine import (
     brief_wants_bw_photograph as _brief_wants_bw_photograph,
     build_master_prompt as _build_master_prompt,
@@ -3892,6 +3897,15 @@ async def _require_comfyui(error_code: str, message: str) -> None:
                 "comfyui_url": (engines.config.comfyui_url or "").strip() or None,
             },
         )
+
+
+def _lora_trigger_prefix(lora_name: str) -> str:
+    if not (lora_name or "").strip():
+        return ""
+    try:
+        return lora_inspector.augment_prompt_with_lora_triggers("", [{"name": lora_name}])
+    except Exception:
+        return ""
 
 
 def _clean_generation_prompt(text: str) -> str:
@@ -4451,6 +4465,9 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         "entorno": "Fotografía de un entorno",
         "x": "Fotografía de intimidad",
     }.get((req.image_intent or "").strip().lower(), "Fotografía")
+    if _explicit_needs_sdxl(_parse_body_edits(req.master_brief), False, req.image_intent):
+        req.image_intent = "x"
+        menu_foto = "Fotografía de intimidad"
     plan_dir = await _orden_del_director(
         menu_foto,
         req.master_brief,
@@ -5504,6 +5521,13 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         "entorno": "Fotografía de un entorno",
         "x": "Fotografía de intimidad",
     }.get((req.image_intent or "").strip().lower(), "Fotografía")
+    body_edits = _parse_body_edits(f"{user_text} {req.narrative or ''}")
+    if _explicit_needs_sdxl(body_edits, adult_action, req.image_intent):
+        # Kontext no dibuja anatomía ni LoRAs: edita la foto y deja el bikini «bajado».
+        req.image_intent = "x"
+        params["image_intent"] = "x"
+        params.setdefault("_photo_meta", {})["intent_forced_x"] = "cambio de cuerpo explícito"
+        menu_foto = "Fotografía de intimidad"
     plan_dir = await _orden_del_director(
         menu_foto,
         user_text,
@@ -5513,7 +5537,14 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         bw=(req.color_mode or "") == "bw",
     )
     if plan_dir.get("ordenes"):
-        params["prompt"] = plan_dir["ordenes"][0]
+        # La IA del menú escribe la escena, pero no puede borrar el acto de la LoRA
+        # ni la frase corta que el modelo sí lee.
+        keep_bits = []
+        if adult_action:
+            keep_bits.append(params["prompt"])
+        elif act:
+            keep_bits.append(act)
+        params["prompt"] = ", ".join(keep_bits + [plan_dir["ordenes"][0]])
         params["director_locked"] = True
         params.setdefault("_photo_meta", {})
         params["_photo_meta"]["director_resumen"] = plan_dir.get("resumen") or ""
@@ -5549,6 +5580,7 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
                 tok in f"{req.lora_name or ''} {req.checkpoint or ''}".lower()
                 for tok in ("nsfw", "nude", "nudif", "lustify", "explicito", "naked", "xxx")
             )
+            or (body_edits.changes_body and (req.image_intent or "").strip().lower() == "x")
         )
     )
     params["_photo_refs"] = {
@@ -5599,7 +5631,7 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
     if follow:
         params.setdefault("_photo_meta", {})["identity_follow_weights"] = follow
     keep_clothes = keep_reference_clothes(
-        prompt_boosted=bool(boost_note),
+        prompt_boosted=bool(boost_note) or body_edits.changes_body,
         checkpoint=(params.get("checkpoint") or req.checkpoint or ""),
         lora_name=req.lora_name or "",
         image_engine_note=req.zimage_unet or "",
@@ -5675,6 +5707,13 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
     if (params.get("image_engine") or "") in {"z_image_turbo", "kontext"}:
         params["_force_comfyui"] = True
         params["_local_only"] = True
+
+    if not plate:
+        _finalize_photo_params(
+            params,
+            user_text=f"{user_text} {req.narrative or ''}",
+            lora_triggers=_lora_trigger_prefix(req.lora_name or ""),
+        )
 
     attach_continuity_from_dict(params)
     apply_continuity_reference_to_photo_params(params)

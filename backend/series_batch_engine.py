@@ -682,6 +682,8 @@ def make_frame_job_params(
         "lora_name": series.get("lora_name", ""),
         "lora_strength": series.get("lora_strength", 1.0),
         "visual_profile": series.get("visual_profile", "auto"),
+        "style_preset": series.get("style_preset", ""),
+        "color_mode": series.get("color_mode", "color"),
         "_photo_refs": {
             "subject": series.get("subject_refs", []),
             "pose": pose_for_frame,
@@ -728,6 +730,13 @@ def make_frame_job_params(
         user_scene=note or str(series.get("master_brief") or "").strip(),
         frame_index=frame_index,
     )
+    if not str(series.get("guided_intent") or "").strip().startswith("illustration_"):
+        from crear_photo_guard import finalize_photo_params
+
+        finalize_photo_params(
+            params,
+            user_text=" ".join(x for x in (series.get("master_brief") or "", note) if x),
+        )
     return params
 
 

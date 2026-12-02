@@ -238,6 +238,18 @@ def build_plan(
         if not any("LoRA" in p for p in pasos):
             pasos.append(f"Uso la LoRA que has elegido: {_nombre_corto(lora_name)}.")
 
+    from crear_photo_guard import is_style_lora, parse_body_edits
+
+    ediciones = parse_body_edits(prompt)
+    if objetivo != "ilustracion" and lora_elegida and is_style_lora(lora_elegida):
+        avisos.append(
+            f"«{_nombre_corto(lora_elegida)}» es una LoRA de dibujo o grabado. "
+            "En fotografía no la uso, para que salga en color y realista. "
+            "Si quieres ese estilo, elige Ilustración."
+        )
+        lora_elegida = ""
+        lora_name = ""
+
     # ── Rutas por objetivo ─────────────────────────────────────────────────
     if objetivo == "ilustracion":
         body["style_preset"] = (estilo or "engraving").strip()
@@ -276,6 +288,7 @@ def build_plan(
     elif objetivo == "desnudo":
         body["visual_profile"] = "privado_local"
         body["flux_mode"] = "local"
+        body["image_intent"] = "x"
         pasos.insert(0, "Todo en tu ordenador. Esta imagen no sale a internet.")
         if not comfy_ok:
             bloqueos.append(
@@ -342,6 +355,10 @@ def build_plan(
             detect_adult_local_intent(prompt)
             and objetivo in {"foto", "escena"}
             and (foto_tipo or "").strip().lower() not in {"persona", "entorno"}
+        ) or (
+            objetivo in {"foto", "escena"}
+            and ediciones.explicit
+            and (foto_tipo or "").strip().lower() != "entorno"
         ):
             body["visual_profile"] = "privado_local"
             body["flux_mode"] = "local"
@@ -352,6 +369,16 @@ def build_plan(
             body.pop("image_engine", None)
             body.pop("zimage_unet", None)
             pasos.append("El modelo es Lustify: fotografía explícita. El de 6 GB no entra.")
+
+    if ediciones.changes_body and objetivo != "ilustracion":
+        pasos.append(
+            "Tus cambios de cuerpo y ropa van escritos tal cual en la orden"
+            + ("" if lora_elegida else " (no hace falta LoRA)")
+            + ": el programa los pone delante del texto, refuerza el negativo "
+            "y deja que la foto cambie lo bastante para que se vean."
+        )
+    if objetivo != "ilustracion" and (color or "").strip().lower() != "bw":
+        pasos.append("Fotografía en color y realista: bloqueo grabado, dibujo y blanco y negro.")
 
     if usar_lora == "si" and not lora_elegida:
         bloqueos.append(
@@ -365,6 +392,8 @@ def build_plan(
         body["prompt"] = prompt
         body["subject_refs"] = refs
         body["lora_name"] = lora_elegida if (lora_elegida and usar_lora != "no") else ""
+        if body["lora_name"] and objetivo != "ilustracion":
+            body["lora_strength"] = 0.85
         ancho, alto = _ASPECT_PX.get((body.get("aspect_ratio") or "2:3"), (832, 1216))
         body["width"] = ancho
         body["height"] = alto
@@ -411,6 +440,8 @@ def build_plan(
             "color_mode": body.get("color_mode") or "color",
             "aspect_ratio": aspect or "2:3",
             "lora_name": lora_elegida if (lora_elegida and usar_lora != "no") else "",
+            "image_intent": body.get("image_intent") or "",
+            **({"lora_strength": 0.85} if (lora_elegida and usar_lora != "no" and objetivo != "ilustracion") else {}),
             "quality_mode": "quality",
             "checkpoint": body.get("checkpoint") or "",
             "visual_profile": perfil,
