@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Camera, Image as ImageIcon, Loader2, PenLine, Sparkles, WifiOff } from "lucide-react";
 import { absUrl, api } from "../lib/api";
 import { photoDropProps } from "../lib/photoDrop";
+import ResultThumbs from "./ResultThumbs";
 import { ILLUSTRATION_PROMPTS } from "../stylePresetCatalog";
 import "./foto-lovable.css";
 
@@ -449,9 +450,7 @@ export default function CrearGuiadoPanel({
                         {seriesSeed != null ? ` · semilla ${seriesSeed}` : ""}
                     </div>
                     <div className="cf-guia-results">
-                        {resultUrls.map((url) => (
-                            <img key={url} className="cf-guia-result" src={absUrl(url)} alt="Página de la serie" />
-                        ))}
+                        <ResultThumbs urls={resultUrls} imgClassName="cf-guia-result" alt="Página de la serie" />
                     </div>
                 </div>
             )}

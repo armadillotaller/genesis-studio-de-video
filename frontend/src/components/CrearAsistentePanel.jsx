@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { absUrl, api } from "../lib/api";
 import { photoDropProps } from "../lib/photoDrop";
+import ResultThumbs from "./ResultThumbs";
 import "./crear-asistente.css";
 
 const ASPECTS = ["2:3", "3:2", "1:1", "16:9", "9:16"];
@@ -72,7 +73,7 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
                 objetivo,
                 origen,
                 prompt,
-                estilo,
+                estilo: objetivo === "ilustracion" ? estilo : "",
                 subject_refs: refs,
                 pose_refs: escenas,
                 serie,
@@ -514,7 +515,7 @@ export default function CrearAsistentePanel({ onSubmit, submitting = false, onEr
                 <div className="ca-step">
                     <h3 className="ca-step__q">Resultado</h3>
                     <div className="ca-out">
-                        {salida.map((u) => <img key={u} src={absUrl(u)} alt="" />)}
+                        <ResultThumbs urls={salida} />
                     </div>
                 </div>
             )}

@@ -2384,12 +2384,12 @@ export default function CrearFotografiaPanel({
                                         style={{ display: "block", maxHeight: resultImages.length === 1 ? "640px" : "280px" }}
                                     />
                                 </button>
-                                <div className="absolute inset-0 flex items-end justify-center gap-2 p-2 opacity-0 group-hover:opacity-100 transition-opacity"
+                                <div className="absolute inset-0 flex items-end justify-center gap-2 p-2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
                                     style={{ background: "linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 50%)" }}>
                                     <a
                                         href={absUrl(url)}
                                         download
-                                        className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium"
+                                        className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium pointer-events-auto"
                                         style={{ background: "rgba(255,255,255,0.15)", color: "#fff", backdropFilter: "blur(4px)" }}
                                     >
                                         <Download size={11} /> Guardar
@@ -2398,7 +2398,7 @@ export default function CrearFotografiaPanel({
                                         href={absUrl(url)}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium"
+                                        className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium pointer-events-auto"
                                         style={{ background: "rgba(255,255,255,0.15)", color: "#fff", backdropFilter: "blur(4px)" }}
                                     >
                                         <ExternalLink size={11} /> Abrir
@@ -2407,7 +2407,7 @@ export default function CrearFotografiaPanel({
                                         type="button"
                                         disabled={upscaling}
                                         onClick={() => handleUpscale(url)}
-                                        className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium"
+                                        className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium pointer-events-auto"
                                         style={{ background: upscaling ? "rgba(255,255,255,0.08)" : "rgba(139,92,246,0.8)", color: "#fff", backdropFilter: "blur(4px)" }}
                                     >
                                         {upscaling ? <Loader2 size={11} className="animate-spin" /> : <ArrowUpToLine size={11} />}
