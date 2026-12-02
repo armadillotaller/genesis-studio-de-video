@@ -187,3 +187,31 @@ def test_pedir_lora_sin_elegirla_no_disimula():
     )
     assert plan["puede_generar"] is False
     assert any("LoRA" in b for b in plan["bloqueos"])
+
+
+def test_serie_con_notas_por_paso_manda_los_frames():
+    plan = build_plan(
+        objetivo="foto", prompt="una mujer en un café", serie="narrative", output_count=3,
+        frame_notes=["entra", "se sienta", ""], comfy_ok=True,
+    )
+    assert plan["endpoint"] == "/generate/photo-series"
+    assert plan["body"]["frames"] == [{"note": "entra"}, {"note": "se sienta"}, {"note": ""}]
+    assert plan["body"]["prompt_mode"] == "shared"
+    assert len(plan["pasos_serie"]) == 3
+    assert "entra" in plan["pasos_serie"][0] and "una mujer en un café" in plan["pasos_serie"][0]
+
+
+def test_serie_con_descripcion_propia_por_paso():
+    plan = build_plan(
+        objetivo="foto", serie="variations", output_count=2, modo_pasos="propio",
+        frame_notes=["de pie junto a la ventana", "sentada en el suelo"], comfy_ok=True,
+    )
+    assert plan["body"]["prompt_mode"] == "per_frame"
+    assert plan["pasos_serie"] == ["de pie junto a la ventana", "sentada en el suelo"]
+    assert plan["puede_generar"] or all("ComfyUI" in b for b in plan["bloqueos"])
+
+
+def test_notas_por_paso_bastan_sin_escena_comun():
+    plan = build_plan(objetivo="foto", serie="variations", output_count=2, modo_pasos="propio",
+                      frame_notes=["a", "b"], comfy_ok=True)
+    assert not any("Escribe qué quieres ver" in b for b in plan["bloqueos"])

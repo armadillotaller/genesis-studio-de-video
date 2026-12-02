@@ -1269,6 +1269,18 @@ export default function CrearFotografiaPanel({
                         {label}
                     </button>
                 ))}
+                {onNavigate && (
+                    <button
+                        type="button"
+                        className="cf-foto-mode-toggle__jump"
+                        data-testid="goto-klein-edit"
+                        title="Mamada, trío, doble penetración, desnudo… partiendo de tu foto"
+                        onClick={() => onNavigate("klein_edit")}
+                    >
+                        <Wand2 size={14} />
+                        Tu foto + actos
+                    </button>
+                )}
             </div>
             {creationMode === "referencias" && (
                 <div className="cf-foto-refs-hero" id="cf-foto-refs-hero" data-testid="foto-refs-hero">

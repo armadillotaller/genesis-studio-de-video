@@ -74,6 +74,7 @@ from routes.assistant import register_assistant_routes
 from routes.age_mirror import AgeMirrorDeps, register_age_mirror_routes, resume_interrupted_age_mirror_batches
 from routes.queue import register_queue_routes
 from routes.visual_profiles import register_visual_profile_routes
+from routes.lora_gallery import register_lora_gallery_routes
 
 STATIC_DIR = ROOT_DIR / "static"
 UPLOAD_DIR = STATIC_DIR / "uploads"
@@ -4460,8 +4461,14 @@ async def generate_photo_series(req: PhotoSeriesRequest, background: BackgroundT
         bw=(req.color_mode or "") == "bw",
     )
     if plan_dir.get("ordenes"):
-        frame_prompts = list(plan_dir["ordenes"])
+        ordenes = [str(o) for o in plan_dir["ordenes"]]
         req.image_intent = plan_dir.get("intento") or req.image_intent
+        # Con descripción propia por paso, la del usuario manda sobre la de la IA.
+        if not (req.prompt_mode == "per_frame" and any((n or "").strip() for n in frame_notes)):
+            frame_prompts = [
+                (f"{o}, {frame_notes[i].strip()}" if i < len(frame_notes) and (frame_notes[i] or "").strip() else o)
+                for i, o in enumerate(ordenes)
+            ] + list(frame_prompts[len(ordenes):])
 
     series_id = uuid.uuid4().hex
     series_meta = {
@@ -5192,6 +5199,8 @@ class CrearPlanRequest(BaseModel):
     serie: str = "una"
     pose_refs: list[str] = Field(default_factory=list)
     character_id: str = ""
+    frame_notes: list[str] = Field(default_factory=list)
+    modo_pasos: str = "comun"    # comun | propio
 
 
 async def _crear_estado_motor() -> dict:
@@ -5312,7 +5321,21 @@ async def crear_plan(req: CrearPlanRequest):
         personaje=personaje,
         installed_checkpoints=estado["checkpoints"],
         installed_loras=estado["loras"],
+        frame_notes=req.frame_notes,
+        modo_pasos=req.modo_pasos,
     )
+    if (req.lora_name or "").strip() and req.usar_lora != "no":
+        import lora_gallery as _lg
+
+        ficha = await asyncio.to_thread(_lg.describe_lora, req.lora_name.strip(), extra_roots=_lora_gallery_roots())
+        ok, motivo = _lg.is_compatible(
+            ficha["kinds"], objetivo=req.objetivo, foto_tipo=req.foto_tipo, serie=req.serie
+        )
+        if not ok:
+            plan["bloqueos"] = list(plan.get("bloqueos") or []) + [
+                f"La LoRA «{ficha['label']}» no sirve para esto. {motivo} Elige otra o quítala."
+            ]
+            plan["puede_generar"] = False
     plan["avisos"] = list(estado["avisos_motor"]) + list(plan.get("avisos") or [])
     plan["estado"] = {k: v for k, v in estado.items() if k != "avisos_motor"}
     return plan
@@ -7690,6 +7713,34 @@ async def _find_job_doc(job_id: str) -> dict | None:
 
 
 register_visual_profile_routes(api)
+
+
+async def _lora_gallery_names() -> list[str]:
+    _checkpoints, loras = await _fetch_comfyui_model_names()
+    if loras:
+        return loras
+    try:
+        models = await engines.list_models()
+        return list(models.get("loras") or [])
+    except Exception:
+        return []
+
+
+def _lora_gallery_roots() -> list[Path]:
+    try:
+        import nude_catalog
+
+        return [nude_catalog.comfy_models_dir() / "loras"]
+    except Exception:
+        return []
+
+
+register_lora_gallery_routes(
+    api,
+    list_lora_names=_lora_gallery_names,
+    comfy_base_url=_comfyui_base_url,
+    extra_roots=_lora_gallery_roots,
+)
 
 register_queue_routes(
     api,

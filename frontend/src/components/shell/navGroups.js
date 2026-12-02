@@ -31,6 +31,8 @@ export const NAV_EQUIVALENCE = [
         requirement: "Menú completo. Se queda hasta probar el camino nuevo." },
     { block: "Crear",      viewId: "foto_refs",          label: "Tú en otra escena",     icon: ImageIcon,         status: "real",
         requirement: "Tú + escenas a imitar · ComfyUI" },
+    { block: "Crear",      viewId: "klein_edit",         label: "Tu foto + texto",       icon: Wand2,             status: "real",
+        requirement: "Tu foto + botones de acto · mamada, trío, DP · ComfyUI" },
     { block: "Crear",      viewId: "i2v",                label: "Imagen → Vídeo",        icon: Video,             status: "real",     requirement: "Requiere ComfyUI / WAN" },
     { block: "Crear",      viewId: "t2v",                label: "Texto → Vídeo",         icon: Sparkles,          status: "real",     requirement: "Requiere ComfyUI / WAN" },
     { block: "Crear",      viewId: "extend",             label: "Extender clip",         icon: Film,              status: "real",     requirement: "Requiere ComfyUI / WAN" },
