@@ -807,6 +807,8 @@ def _select_flux_image_workflow_path(wf_dir: Path, params: dict) -> Path:
         if story.exists():
             return story
     engine = (params.get("image_engine") or "").strip()
+    if engine == "ngn" and (wf_dir / "ngn_carboncillo.json").exists():
+        return wf_dir / "ngn_carboncillo.json"
     if engine == "kontext" and (wf_dir / "kontext_person.json").exists():
         return wf_dir / "kontext_person.json"
     if engine == "z_image_turbo" and (wf_dir / "z_image_turbo.json").exists():
@@ -1403,6 +1405,22 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             leftover = slots.get("leftover_style") or []
             if leftover:
                 params.setdefault("_photo_meta", {})["style_ref_in_prompt_only"] = True
+            if (params.get("image_engine") or "") == "ngn":
+                injected = 1 if (params.get("_photo_meta") or {}).get("style_ref_used", {}).get("comfy_name") else 0
+                style_a = ((params.get("_photo_meta") or {}).get("style_ref_used") or {}).get("comfy_name")
+                if injected and len(style_refs) > 1:
+                    up_b = await _upload_ref_at_index(style_refs, "estilo-b", 1 if _ref_index(params, "style_ref_index") == 0 else 0)
+                    if up_b:
+                        _inject_node_image(workflow, up_b, title_keyword="style b")
+                        injected = 2
+                params["_ngn_style_injected"] = injected
+                sujeto_ngn = ((params.get("_photo_meta") or {}).get("subject_ref_used") or {}).get("comfy_name")
+                filler = style_a or sujeto_ngn
+                if filler:
+                    for _node in workflow.values():
+                        if isinstance(_node, dict) and _node.get("class_type") == "LoadImage":
+                            if "style" in ((_node.get("_meta") or {}).get("title") or "").lower() and _node.get("inputs", {}).get("image") == "style_ref.png":
+                                _node["inputs"]["image"] = filler
 
         # flux_image: subir imagen de entrada para upscale
         if job_type == "upscale" and params.get("image_path"):
@@ -1605,6 +1623,10 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
             _apply_age_mirror_workflow(workflow, params)
         _inject_continuity_seed(workflow, params)
         _randomize_seeds(workflow, respect_fixed=True)
+        if (params.get("image_engine") or "") == "ngn":
+            import ngn_carboncillo
+
+            ngn_carboncillo.apply_workflow(workflow, params)
 
         # 3. Submit
         client_id = uuid.uuid4().hex

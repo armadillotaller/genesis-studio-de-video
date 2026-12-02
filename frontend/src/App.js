@@ -25,6 +25,7 @@ import ImageLightbox from "./components/ImageLightbox";
 import JobPreviewModal from "./components/JobPreviewModal";
 import CharactersWorkshop from "./components/CharacterPanel";
 import ArtistStylePanel from "./components/ArtistStylePanel";
+import NgnCarboncilloPanel from "./components/NgnCarboncilloPanel";
 import LoraMarketplace from "./components/LoraMarketplace";
 import ExportStudioPanel from "./components/ExportStudioPanel";
 import AcademiaHubPanel from "./components/AcademiaHubPanel";
@@ -66,7 +67,7 @@ import {
     BookOpen, Bot, Brush, Camera, ChevronLeft, ChevronRight, Cloud, Cpu, Download, Film, FolderOpen,
     GraduationCap, History, Home, Image as ImageIcon, Landmark, Layers, Loader2, Maximize2, Moon, Palette,
     PenLine, Play, Scroll, Settings2, SlidersHorizontal, Sparkles, Sun, Trash2, Users, Video, Wand2, X, Zap,
-    Aperture,
+    Aperture, Pencil,
 } from "lucide-react";
 import {
     EFFECT_THUMBS,
@@ -140,6 +141,7 @@ const TOP_MENU = [
     { id: "effects",    label: "Efectos",    icon: Palette,       view: "effects" },
     { id: "upscale",    label: "Upscale",    icon: Maximize2,     view: "upscale" },
     { id: "artists",    label: "Artistas",   icon: Palette,       view: "artist_styles", highlight: true },
+    { id: "ngn",        label: "Carboncillo", icon: Pencil,       view: "ngn_carboncillo" },
     { id: "history",    label: "Historial",  icon: History,       view: "gallery" },
 ];
 
@@ -158,13 +160,14 @@ const NAV_ITEMS = [
     { id: "effects",          label: "Efectos",          icon: Palette },
     { id: "upscale",          label: "Upscale 4K",       icon: Maximize2 },
     { id: "artist_styles",    label: "Colecciones Artista", icon: Palette },
+    { id: "ngn_carboncillo",  label: "Carboncillo NGN-01", icon: Pencil },
     { id: "gallery",          label: "Historial",        icon: History },
 ];
 
 const MODE_TABS = [
     { id: "foto",  label: "Fotografía", icon: Camera,    match: ["foto", "crear", "crear_guiado"],                                                               target: "crear", highlight: true },
     { id: "video", label: "Vídeo",      icon: Video,     match: ["i2v", "t2v", "extend", "motion"],                                                               target: "i2v" },
-    { id: "image", label: "Imagen",     icon: ImageIcon, match: ["img_gen", "effects", "upscale", "gallery", "artist_styles"],                               target: "img_gen" },
+    { id: "image", label: "Imagen",     icon: ImageIcon, match: ["img_gen", "effects", "upscale", "gallery", "artist_styles", "ngn_carboncillo"],                               target: "img_gen" },
     { id: "agent", label: "Agente",     icon: Bot,       match: ["characters", "personalizador", "sculptor", "camera_ia", "narrative_prompt", "training"],        target: "narrative_prompt" },
 ];
 
@@ -183,6 +186,7 @@ const QUICK_ACTIONS = [
     { id: "effects",     label: "Efectos",         icon: Palette,   view: "effects" },
     { id: "gallery",     label: "Historial",       icon: History,   view: "gallery" },
     { id: "artist_styles", label: "Artistas",      icon: Landmark,  view: "artist_styles" },
+    { id: "ngn_carboncillo", label: "Carboncillo",  icon: Pencil,    view: "ngn_carboncillo" },
     { id: "projects",    label: "Proyectos",       icon: FolderOpen, view: "projects" },
     { id: "continuity",  label: "Continuidad",     icon: Film,      view: "continuity" },
     { id: "assets",      label: "Activos",         icon: FolderOpen, view: "assets" },
@@ -254,6 +258,7 @@ const HERO_COPY = {
     sculptor:      { title: "Escultor de Cuerpo",                  sub: "Pinta la zona, ajusta los sliders y genera: inpaint + LoRA sliders aplicados solo a la máscara." },
     training:      { title: "Entrenamiento LoRA (Kohya)",          sub: "Prepara el dataset, lanza Kohya sd-scripts y ajusta los sliders de LoRA de identidad y edad." },
     char_evolution: { title: "Evolución de personaje", sub: "Cambia la edad en una foto: sube imagen, elige edad objetivo y genera. Solo local · ComfyUI." },
+    ngn_carboncillo: { title: "Carboncillo NGN-01", sub: "Convierte tus fotografías en dibujo a grafito y plumilla con el perfil Naturalismo gráfico nórdico." },
     artist_styles: { title: "Colecciones de Artista",              sub: "Genera imágenes en el estilo de artistas seleccionados, convierte fotos a ese estilo o crea series completas." },
 };
 
@@ -1398,6 +1403,15 @@ export default function App() {
                                     <PageNav onHome={goHome} onBack={goBack} />
                                 </div>
                                 <ArtistStylePanel onError={setApiError} engineStatus={engineStatus} />
+                            </section>
+                        )}
+
+                        {view === "ngn_carboncillo" && (
+                            <section className="g2-page g2-page--flush page page--lov-panel" data-testid="page-ngn-carboncillo">
+                                <div className="page--lov-panel__nav">
+                                    <PageNav onHome={goHome} onBack={goBack} />
+                                </div>
+                                <NgnCarboncilloPanel onError={setApiError} />
                             </section>
                         )}
 

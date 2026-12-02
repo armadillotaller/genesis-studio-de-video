@@ -6,6 +6,7 @@ const NO_ASIDE = new Set([
     "effects",
     "characters",
     "artist_styles",
+    "ngn_carboncillo",
     "training",
     "stub_soul_portrait",
     "oneiric",

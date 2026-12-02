@@ -1,0 +1,157 @@
+{
+  "_comment": "NGN-01 · foto de contenido + ControlNet Union (línea) + dos IPAdapter de estilo (las dos referencias maestras). DreamShaper Lightning, sin LoRA. Pesos y denoise los pone ngn_carboncillo.apply_workflow.",
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "_meta": { "title": "Checkpoint" },
+    "inputs": { "ckpt_name": "dreamshaperXL_lightningDPMSDE.safetensors" }
+  },
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Positive Prompt" },
+    "inputs": {
+      "text": "Graphite pencil drawing of the same scene, neutral black and white.",
+      "clip": ["1", 1]
+    }
+  },
+  "4": {
+    "class_type": "CLIPTextEncode",
+    "_meta": { "title": "Negative Prompt" },
+    "inputs": {
+      "text": "photograph, color, sepia, text, watermark",
+      "clip": ["1", 1]
+    }
+  },
+  "10": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Reference Subject Image" },
+    "inputs": { "image": "subject_ref.png" }
+  },
+  "11": {
+    "class_type": "CannyEdgePreprocessor",
+    "_meta": { "title": "Structure Line" },
+    "inputs": {
+      "image": ["10", 0],
+      "low_threshold": 100,
+      "high_threshold": 200,
+      "resolution": 1024
+    }
+  },
+  "12": {
+    "class_type": "ControlNetLoader",
+    "_meta": { "title": "Union ControlNet" },
+    "inputs": { "control_net_name": "controlnet_union_sdxl_promax.safetensors" }
+  },
+  "13": {
+    "class_type": "SetUnionControlNetType",
+    "_meta": { "title": "Lineart Type" },
+    "inputs": {
+      "control_net": ["12", 0],
+      "type": "canny/lineart/anime_lineart/mlsd"
+    }
+  },
+  "14": {
+    "class_type": "ControlNetApplyAdvanced",
+    "_meta": { "title": "Keep Structure" },
+    "inputs": {
+      "positive": ["3", 0],
+      "negative": ["4", 0],
+      "control_net": ["13", 0],
+      "image": ["11", 0],
+      "strength": 0.95,
+      "start_percent": 0.0,
+      "end_percent": 0.9
+    }
+  },
+  "20": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Reference Style A" },
+    "inputs": { "image": "style_ref.png" }
+  },
+  "24": {
+    "class_type": "LoadImage",
+    "_meta": { "title": "Reference Style B" },
+    "inputs": { "image": "style_ref.png" }
+  },
+  "22": {
+    "class_type": "IPAdapterModelLoader",
+    "_meta": { "title": "IPAdapter Style Model" },
+    "inputs": { "ipadapter_file": "ip-adapter-plus_sdxl_vit-h.safetensors" }
+  },
+  "23": {
+    "class_type": "CLIPVisionLoader",
+    "_meta": { "title": "CLIP Vision" },
+    "inputs": { "clip_name": "CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors" }
+  },
+  "21": {
+    "class_type": "IPAdapterPreciseStyleTransfer",
+    "_meta": { "title": "IPAdapter Artistic Style A" },
+    "inputs": {
+      "model": ["1", 0],
+      "ipadapter": ["22", 0],
+      "image": ["20", 0],
+      "weight": 0.6,
+      "style_boost": 1.0,
+      "combine_embeds": "average",
+      "start_at": 0.0,
+      "end_at": 0.8,
+      "embeds_scaling": "V only",
+      "clip_vision": ["23", 0]
+    }
+  },
+  "25": {
+    "class_type": "IPAdapterPreciseStyleTransfer",
+    "_meta": { "title": "IPAdapter Artistic Style B" },
+    "inputs": {
+      "model": ["21", 0],
+      "ipadapter": ["22", 0],
+      "image": ["24", 0],
+      "weight": 0.6,
+      "style_boost": 1.0,
+      "combine_embeds": "average",
+      "start_at": 0.0,
+      "end_at": 0.8,
+      "embeds_scaling": "V only",
+      "clip_vision": ["23", 0]
+    }
+  },
+  "30": {
+    "class_type": "VAEEncode",
+    "_meta": { "title": "Content Latent" },
+    "inputs": {
+      "pixels": ["10", 0],
+      "vae": ["1", 2]
+    }
+  },
+  "31": {
+    "class_type": "KSampler",
+    "_meta": { "title": "KSampler" },
+    "inputs": {
+      "seed": 7,
+      "steps": 8,
+      "cfg": 2.0,
+      "sampler_name": "euler",
+      "scheduler": "sgm_uniform",
+      "denoise": 0.4,
+      "model": ["25", 0],
+      "positive": ["14", 0],
+      "negative": ["14", 1],
+      "latent_image": ["30", 0]
+    }
+  },
+  "32": {
+    "class_type": "VAEDecode",
+    "_meta": { "title": "VAE Decode" },
+    "inputs": {
+      "samples": ["31", 0],
+      "vae": ["1", 2]
+    }
+  },
+  "33": {
+    "class_type": "SaveImage",
+    "_meta": { "title": "Save" },
+    "inputs": {
+      "images": ["32", 0],
+      "filename_prefix": "genesis_ngn"
+    }
+  }
+}
