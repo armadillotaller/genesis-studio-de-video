@@ -64,6 +64,44 @@ GENITAL_NEGATIVE = (
 )
 
 
+FEMALE_BODY_LOCK = (
+    "the same woman as the reference photo, female body, her own natural breasts, "
+    "feminine curves, feminine hips and waist"
+)
+MALE_BODY_NEGATIVE = (
+    "male body, man, masculine torso, flat male chest, muscular male chest, "
+    "male pectorals, beard, stubble, masculine face, male hips"
+)
+ORIGINAL_BREASTS_POSITIVE = "the same breasts as the reference photo, original natural breast size and shape"
+KEEP_OUTFIT_POSITIVE = "the same outfit as the reference photo, same clothes, same bikini or garment"
+KEEP_OUTFIT_NEGATIVE = "different clothes, changed outfit, nude, naked, topless, bare breasts"
+GENITAL_UNDER_CLOTHES_POSITIVE = "visible adult penis bulge under the same outfit, penis shape pressing the fabric"
+
+_KEEP_OUTFIT_RE = re.compile(
+    r"misma\s+ropa|mismo\s+(?:bikini|biquini|ba[ñn]ador|conjunto|outfit|vestido)|"
+    r"mant[eé]n\w*\s+(?:la\s+|el\s+|mi\s+|su\s+)?(?:ropa|bikini|biquini|ba[ñn]ador|conjunto|outfit)|"
+    r"conserva\w*\s+(?:la\s+|el\s+|mi\s+|su\s+)?(?:ropa|bikini|biquini|ba[ñn]ador|conjunto)|"
+    r"sin\s+quitar(?:le|me)?\s+(?:la\s+|el\s+)?(?:ropa|bikini|biquini|ba[ñn]ador)|"
+    r"keep\s+(?:the\s+|her\s+|my\s+)?(?:outfit|clothes|bikini)|same\s+(?:outfit|clothes)",
+    re.I,
+)
+_ORIGINAL_BREASTS_RE = re.compile(
+    r"(?:mis|sus|los\s+mismos|las\s+mismas)\s+(?:pechos|tetas|senos)|"
+    r"(?:pechos|tetas|senos)\s+(?:originales|de\s+la\s+foto|como\s+(?:est[aá]n|ahora)|iguales)|"
+    r"mant[eé]n\w*\s+(?:los\s+|las\s+|mis\s+|sus\s+)?(?:pechos|tetas|senos)|"
+    r"same\s+breasts|original\s+breasts",
+    re.I,
+)
+
+
+def has_sex_act(text: str) -> bool:
+    """¿Hay un acto con otra persona (mamada, penetración, tríos)? Una anatomía sola no cuenta."""
+    from adult_prompt_boost import ANATOMY_LOCK, adult_action_boost
+
+    rest = (adult_action_boost(text or "") or "").replace(ANATOMY_LOCK, "")
+    return bool(rest.strip(", "))
+
+
 def wants_genital_anatomy(text: str) -> bool:
     return bool(_GENITAL_ANATOMY_RE.search(text or ""))
 
@@ -192,6 +230,9 @@ class BodyEdits:
     undress: bool = False
     dress: bool = False
     anatomy: bool = False
+    keep_outfit: bool = False
+    self_anatomy: bool = False
+    original_breasts: bool = False
 
     @property
     def changes_body(self) -> bool:
@@ -205,6 +246,10 @@ class BodyEdits:
     @property
     def denoise(self) -> float:
         """Cuánto se deja rehacer la foto de partida. Con poco denoise «no hace nada»."""
+        if self.self_anatomy:
+            return 0.74
+        if self.keep_outfit and not self.undress:
+            return 0.62
         if self.anatomy or "desnudo_total" in self.ids:
             return 0.80
         if self.undress:
@@ -243,14 +288,35 @@ def parse_body_edits(text: str) -> BodyEdits:
         out.negatives.append(rule["neg"])
         undressed = undressed or bool(rule.get("undress"))
         out.anatomy = out.anatomy or bool(rule.get("anatomy"))
+    keep_outfit = bool(_KEEP_OUTFIT_RE.search(src)) and not undressed
     if wants_genital_anatomy(src):
         out.ids.append("genital")
-        out.positives.append(GENITAL_POSITIVE)
-        out.negatives.append(GENITAL_NEGATIVE)
+        if keep_outfit:
+            out.positives.append(GENITAL_UNDER_CLOTHES_POSITIVE)
+            out.negatives.append("smooth featureless crotch, no bulge, flat crotch")
+        else:
+            out.positives.append(GENITAL_POSITIVE)
+            out.negatives.append(GENITAL_NEGATIVE)
+            undressed = True
         out.anatomy = True
-        undressed = True
+        if not has_sex_act(src):
+            # Una anatomía sobre su propia foto: sigue siendo ella, con su cuerpo de mujer.
+            out.self_anatomy = True
+            out.positives.append(FEMALE_BODY_LOCK)
+            out.negatives.append(MALE_BODY_NEGATIVE)
     out.undress = undressed
-    if not undressed:
+    if keep_outfit:
+        out.keep_outfit = True
+        out.ids.append("misma_ropa")
+        out.positives.append(KEEP_OUTFIT_POSITIVE)
+        out.negatives.append(KEEP_OUTFIT_NEGATIVE)
+    chest_edit = any(i in out.ids for i in ("mas_pecho", "menos_pecho", "pezones_grandes"))
+    if not chest_edit and (_ORIGINAL_BREASTS_RE.search(src) or out.self_anatomy):
+        out.original_breasts = True
+        out.ids.append("pechos_originales")
+        out.positives.append(ORIGINAL_BREASTS_POSITIVE)
+        out.negatives.append("breasts changed, different breasts, flat chest, male chest")
+    if not undressed and not keep_outfit:
         dress = _DRESS_RE.search(src)
         if dress:
             thing = _DRESS_EN.get(dress.group("thing").lower(), "swimwear")
@@ -327,7 +393,7 @@ def finalize_photo_params(
     head: list[str] = []
     if lora_triggers and engine != "kontext":
         head.append(lora_triggers.strip())
-    for phrase in edits.positives[:3]:
+    for phrase in edits.positives[:5]:
         head.append(_weighted(phrase, sdxl=sdxl))
     if medium["force_color"] and engine != "kontext":
         head.append(PHOTO_COLOR_HEAD)
@@ -367,7 +433,10 @@ def finalize_photo_params(
     if edits.changes_body and from_photo:
         want = edits.denoise
         current = float(params.get("denoise_strength") or 0.0)
-        if current < want:
+        if edits.self_anatomy or (edits.keep_outfit and not edits.undress):
+            # Cuerpo propio o misma ropa: denoise acotado para que la foto siga siendo la base.
+            params["denoise_strength"] = want
+        elif current < want:
             params["denoise_strength"] = want
         meta["denoise"] = params["denoise_strength"]
     if edits.changes_body and engine != "kontext":

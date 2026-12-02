@@ -5487,11 +5487,16 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
     plate = illustration_intent(req.guided_intent)
     act = ""
     adult_action = False
+    body_edits = _parse_body_edits(f"{user_text} {req.narrative or ''}")
+    self_anatomy = body_edits.self_anatomy and bool(req.subject_refs)
     if plate:
         boost_note = ""
     else:
-        boosted, boost_note = apply_adult_prompt_boost(params["prompt"])
-        params["prompt"] = boosted
+        if self_anatomy:
+            boost_note = ""
+        else:
+            boosted, boost_note = apply_adult_prompt_boost(params["prompt"])
+            params["prompt"] = boosted
         act = _lora_act_line(req.lora_name or "")
         if act:
             boost_note = boost_note or act
@@ -5499,7 +5504,7 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
             boost_note = boost_note or user_text
         beats = _sequence_beats(user_text)
         scene_src = beats[0] if beats else user_text
-        adult_action = bool(_adult_action(scene_src) or _adult_action(user_text))
+        adult_action = bool(_adult_action(scene_src) or _adult_action(user_text)) and not self_anatomy
         if adult_action:
             # El modelo solo lee unas 75 palabras. La frase corta va delante.
             params["prompt"] = _clip_scene_line(
@@ -5521,7 +5526,6 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
         "entorno": "Fotografía de un entorno",
         "x": "Fotografía de intimidad",
     }.get((req.image_intent or "").strip().lower(), "Fotografía")
-    body_edits = _parse_body_edits(f"{user_text} {req.narrative or ''}")
     if _explicit_needs_sdxl(body_edits, adult_action, req.image_intent):
         # Kontext no dibuja anatomía ni LoRAs: edita la foto y deja el bikini «bajado».
         req.image_intent = "x"
@@ -5581,6 +5585,10 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
                 for tok in ("nsfw", "nude", "nudif", "lustify", "explicito", "naked", "xxx")
             )
             or (body_edits.changes_body and (req.image_intent or "").strip().lower() == "x")
+            or (
+                body_edits.keep_outfit
+                and (req.image_intent or "").strip().lower() not in {"persona", "entorno"}
+            )
         )
     )
     params["_photo_refs"] = {
@@ -5631,7 +5639,7 @@ async def generate_photo(req: GeneratePhotoRequest, background: BackgroundTasks)
     if follow:
         params.setdefault("_photo_meta", {})["identity_follow_weights"] = follow
     keep_clothes = keep_reference_clothes(
-        prompt_boosted=bool(boost_note) or body_edits.changes_body,
+        prompt_boosted=(bool(boost_note) or body_edits.changes_body) and not body_edits.keep_outfit,
         checkpoint=(params.get("checkpoint") or req.checkpoint or ""),
         lora_name=req.lora_name or "",
         image_engine_note=req.zimage_unet or "",

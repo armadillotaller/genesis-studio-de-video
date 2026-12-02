@@ -442,3 +442,71 @@ def test_serie_aplica_los_mismos_cambios_y_el_color_a_cada_frame():
     assert "nipples twice as large" in params["prompt"]
     assert "engraving" in params["negative_prompt"]
     assert "black and white" in params["negative_prompt"]
+
+
+def test_anatomia_sobre_su_foto_conserva_cuerpo_de_mujer_y_pechos_originales():
+    edits = parse_body_edits("ponme una polla")
+    assert edits.self_anatomy and edits.original_breasts
+    assert "pechos_originales" in edits.ids
+    assert edits.denoise == 0.74
+    out = _photo_params()
+    finalize_photo_params(out, user_text="ponme una polla")
+    assert guard.FEMALE_BODY_LOCK.split(",")[0] in out["prompt"]
+    for bit in ("male body", "flat male chest", "beard"):
+        assert bit in out["negative_prompt"]
+    assert guard.MALE_BODY_NEGATIVE.split(",")[0] in out["negative_prompt"]
+
+
+def test_pecho_pedido_o_acto_con_otra_persona_no_activa_el_bloqueo_de_cuerpo():
+    assert not parse_body_edits("más pecho y polla").original_breasts
+    acto = parse_body_edits("ponle polla y una mamada")
+    assert not acto.self_anatomy
+    assert guard.MALE_BODY_NEGATIVE not in ", ".join(acto.negatives)
+
+
+def test_misma_ropa_baja_el_denoise_y_no_desnuda():
+    edits = parse_body_edits("mantén el bikini y ponle una polla")
+    assert edits.keep_outfit and not edits.dress and not edits.undress
+    assert parse_body_edits("misma ropa").denoise == 0.62
+    params = _photo_params(
+        negative_prompt="",
+        denoise_strength=0.9,
+        _photo_refs={"subject": ["/a.png"], "pose": ["/a.png"], "location": [], "style": []},
+    )
+    finalize_photo_params(params, user_text="misma ropa, solo cambia la pose")
+    out = params
+    assert out["denoise_strength"] == 0.62
+    assert "same outfit" in out["prompt"]
+    assert "naked" in out["negative_prompt"]
+
+
+def test_ruta_anatomia_propia_usa_la_foto_como_pose_sin_adult_action(photo_route):
+    client, sent = photo_route
+    _post(client, prompt="ponme una polla enorme")
+    params = sent["params"]
+    assert params["_photo_refs"]["pose"] == ["/static/uploads/fernando.png"]
+    assert params["denoise_strength"] == 0.74
+    assert "every visible man" not in params["prompt"].lower()
+    assert "male body" in params["negative_prompt"]
+
+
+def test_semillas_la_de_relleno_se_aleatoriza_y_cada_frame_de_serie_tiene_la_suya():
+    from series_batch_engine import make_frame_job_params
+
+    wf = {"1": {"class_type": "KSampler", "inputs": {"seed": engines.PLACEHOLDER_SEED}},
+          "2": {"class_type": "KSampler", "inputs": {"seed": 777}}}
+    engines._randomize_seeds(wf, respect_fixed=True)
+    assert wf["1"]["inputs"]["seed"] != engines.PLACEHOLDER_SEED
+    assert wf["2"]["inputs"]["seed"] == 777
+
+    series = {
+        "id": "s2", "mode": "variations", "aspect_ratio": "2:3",
+        "master_brief": "ponme una polla", "subject_refs": ["/static/uploads/yo.jpg"],
+        "pose_refs": [], "image_intent": "x", "style_preset": "", "color_mode": "color",
+        "frame_notes": [], "lora_name": "", "continuity_seed": 1000,
+    }
+    seeds = [make_frame_job_params(series, i, "pose")["continuity"]["seed"] for i in range(3)]
+    assert seeds == [1000, 1000 + 7919, 1000 + 2 * 7919]
+    frame = make_frame_job_params(series, 1, "pose")
+    assert frame["_photo_refs"]["pose"] == ["/static/uploads/yo.jpg"]
+    assert frame["face_detailer"] is False

@@ -615,12 +615,25 @@ def make_frame_job_params(
         strip_censor_negative,
     )
 
+    from crear_photo_guard import parse_body_edits
+
     pose_for_frame = [per_frame_pose] if per_frame_pose else list(series.get("pose_refs") or [])
     subjects = list(series.get("subject_refs") or [])
-    action = bool(
+    notes = series.get("frame_notes") or []
+    note = str(notes[frame_index] or "").strip() if 0 <= frame_index < len(notes) else ""
+    is_plate = str(series.get("guided_intent") or "").strip().startswith("illustration_")
+    body_edits = parse_body_edits(" ".join(x for x in (series.get("master_brief") or "", note) if x))
+    raw_action = bool(
         adult_action_boost(frame_prompt)
         or adult_action_boost(series.get("master_brief") or "")
     )
+    own_body_edit = (
+        bool(subjects)
+        and not is_plate
+        and bool(body_edits.changes_body or body_edits.keep_outfit)
+        and (body_edits.self_anatomy or not raw_action)
+    )
+    action = raw_action and not (own_body_edit and body_edits.self_anatomy)
     # En una secuencia la foto es la cara. Copiarla como pose redibuja esa escena
     # y sale otra persona. Solo las variaciones sin texto nuevo rehacen la foto.
     orders = [str(x).strip() for x in (series.get("director_orders") or [])]
@@ -635,7 +648,7 @@ def make_frame_job_params(
         and (series.get("mode") or "variations") == "variations"
         and not any(str(n or "").strip() for n in (series.get("frame_notes") or []))
     )
-    if vary_uploaded:
+    if vary_uploaded or (own_body_edit and not pose_for_frame):
         pose_for_frame = [subjects[0]]
 
     negative = strip_censor_negative((series.get("painting_negative_prompt") or "").strip())
@@ -666,6 +679,8 @@ def make_frame_job_params(
     photo_meta.pop("privado_local_warning", None)
     if vary_uploaded:
         photo_meta["vary_uploaded_person"] = True
+    if own_body_edit:
+        photo_meta["own_body_edit"] = True
 
     params = {
         "prompt": frame_prompt,
@@ -700,6 +715,8 @@ def make_frame_job_params(
         "_series_id": series["id"],
         "_frame_index": frame_index,
     }
+    if own_body_edit:
+        params["face_detailer"] = False
     if subjects and not pose_for_frame:
         # La foto es la cara. Afinarla después pone a otra persona.
         params["face_detailer"] = False
@@ -713,12 +730,14 @@ def make_frame_job_params(
     if series.get("_local_only"):
         params["_local_only"] = True
     if series.get("continuity_seed"):
-        params["continuity"] = {"seed": int(series["continuity_seed"])}
+        base_seed = int(series["continuity_seed"])
+        if own_body_edit:
+            # Misma semilla en todos los frames dibuja la misma foto N veces.
+            base_seed = (base_seed + frame_index * 7919) % (2**31 - 1) or 1
+        params["continuity"] = {"seed": base_seed}
     hint = (series.get("_profile_checkpoint_hint") or "").strip()
     if hint:
         params["_profile_checkpoint_hint"] = hint
-    notes = series.get("frame_notes") or []
-    note = str(notes[frame_index] or "").strip() if 0 <= frame_index < len(notes) else ""
     apply_photo_engine(
         params,
         intent=str(series.get("image_intent") or ""),
@@ -730,7 +749,7 @@ def make_frame_job_params(
         user_scene=note or str(series.get("master_brief") or "").strip(),
         frame_index=frame_index,
     )
-    if not str(series.get("guided_intent") or "").strip().startswith("illustration_"):
+    if not is_plate:
         from crear_photo_guard import finalize_photo_params
 
         finalize_photo_params(

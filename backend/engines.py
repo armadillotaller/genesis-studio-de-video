@@ -3287,7 +3287,12 @@ def _inject_continuity_seed(workflow: dict, params: dict) -> int | None:
     return seed if applied else None
 
 
+# Semilla de relleno de las plantillas JSON: no es una elección del usuario.
+PLACEHOLDER_SEED = 1234567890
+
+
 def _randomize_seeds(workflow: dict, *, respect_fixed: bool = False) -> None:
+    open_seeds = (-1, 0, None, PLACEHOLDER_SEED)
     for node in workflow.values():
         if not isinstance(node, dict):
             continue
@@ -3295,9 +3300,9 @@ def _randomize_seeds(workflow: dict, *, respect_fixed: bool = False) -> None:
         inp = node.get("inputs", {})
         if "Seed" in ct or "seed" in inp:
             cur = inp.get("seed")
-            if respect_fixed and cur not in (-1, 0, None):
+            if respect_fixed and cur not in open_seeds:
                 continue
-            if cur in (-1, 0, None):
+            if cur in open_seeds:
                 inp["seed"] = random.randint(1, 2**31 - 1)
 
 
