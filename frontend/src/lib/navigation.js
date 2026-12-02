@@ -27,6 +27,7 @@ export const VIEW_PARENT = {
     char_create: "characters",
     lora_train: "characters",
     artist_styles: HOME_VIEW,
+    ngn_carboncillo: HOME_VIEW,
     ref_collections: HOME_VIEW,
     ref_movements: HOME_VIEW,
     marketplace: HOME_VIEW,

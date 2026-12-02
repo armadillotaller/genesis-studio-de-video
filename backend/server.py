@@ -7710,6 +7710,26 @@ register_jobs_routes(
     comfy_base_url=_comfyui_base_url,
 )
 
+from routes.ngn_carboncillo import register_ngn_routes
+
+
+async def _ngn_require_comfyui() -> None:
+    await _require_comfyui(
+        "ngn_comfyui_down",
+        "ComfyUI local no responde. Abre Génesis desde Abrir-Génesis.bat y espera «ComfyUI OK».",
+    )
+
+
+register_ngn_routes(
+    api,
+    upload_dir=UPLOAD_DIR,
+    create_job=_create_job,
+    dispatch_generation=_dispatch_generation,
+    find_job=lambda job_id: db.jobs.find_one({"id": job_id}),
+    abs_path_from_url=_abs_path_from_url,
+    require_comfyui=_ngn_require_comfyui,
+)
+
 
 app.include_router(api)
 
