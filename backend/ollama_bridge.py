@@ -29,8 +29,11 @@ DEFAULT_OLLAMA_HF_MODEL = HF_GEMMA_E2B_UNCENSORED
 DEFAULT_OLLAMA_E2B_HF_MODEL = DEFAULT_OLLAMA_HF_MODEL
 
 # Orden de preferencia: HF E4B uncensored primero (los alias :local a veces aparecen en /api/tags pero fallan en /api/chat).
+# gemma4-e4b-uncensored = copia local del HF (mismo digest); gemma4:e4b es el oficial censurado, solo fallback.
 UNCENSORED_GEMMA_CANDIDATES: tuple[str, ...] = (
     HF_GEMMA_E4B_UNCENSORED,
+    "gemma4-e4b-uncensored:latest",
+    "gemma4-e4b-uncensored",
     "gemma-agresivo-e4b:local",
     "gemma4-agresivo-q5:local",
     "gemma4:e4b",

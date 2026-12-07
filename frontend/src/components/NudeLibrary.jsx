@@ -421,10 +421,11 @@ export default function NudeLibrary({
                                 type="button"
                                 className="cf-foto-chip"
                                 data-testid="foto-improve-prompt"
+                                title="Reescribe el prompt con Gemma 4 E4B uncensored (Ollama local)"
                                 disabled={!narrative.trim() || improving}
                                 onClick={onImprove}
                             >
-                                {improving ? "Mejorando…" : "Mejorar"}
+                                {improving ? "Mejorando…" : "Ayúdame con el prompt"}
                             </button>
                         )}
                     </div>

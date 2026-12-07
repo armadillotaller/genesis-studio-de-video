@@ -160,8 +160,14 @@ def register_assistant_routes(api_router, *, static_root: Path) -> None:
                 },
             )
         user_text = (req.message or "").strip()
-        import act_engine_router as aer
-        blocked = aer.animal_sex_blocked(user_text)
+        try:
+            import act_engine_router as aer
+
+            blocked = aer.animal_sex_blocked(user_text)
+        except Exception as exc:
+            # No tumbar el asistente si el catálogo local está roto; Gemma sigue.
+            logger.warning("klein-prompt: animal_sex_blocked no disponible — %s", exc)
+            blocked = None
         if blocked:
             raise HTTPException(400, blocked)
         if req.stage == "write" and not user_text and (req.act or "libre") == "libre":
