@@ -11,6 +11,7 @@ from PIL import Image, ImageFilter, ImageOps
 logger = logging.getLogger(__name__)
 
 MAX_IDENTITY_PHOTOS = 6
+MAX_POSE_GUIDE_PHOTOS = 4
 MAX_KLEIN_EXTRA_REFS = 2
 SHEET_CELL = 512
 
@@ -132,6 +133,23 @@ def partner_reference_plan(paths: list[str]) -> dict:
         made = make_identity_sheet(valid)
         sheet = str(made) if made else ""
     return {"primary": primary, "sheet": sheet, "count": len(valid)}
+
+
+def pose_guide_plan(paths: list[str]) -> dict:
+    """Pose a copiar: la primera manda; el resto aportan el tema de postura (máx. 4)."""
+    valid: list[str] = []
+    for path in paths:
+        if path and Path(path).is_file() and path not in valid:
+            valid.append(path)
+        if len(valid) >= MAX_POSE_GUIDE_PHOTOS:
+            break
+    if not valid:
+        return {"primary": "", "extras": [], "count": 0}
+    return {
+        "primary": valid[0],
+        "extras": list(valid[1:]),
+        "count": len(valid),
+    }
 
 
 def extra_klein_identity_paths(paths: list[str], primary: str) -> list[str]:

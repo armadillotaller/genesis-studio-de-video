@@ -243,6 +243,16 @@
     overflow: hidden;
     border: 1px solid hsl(var(--lov-border) / 0.55);
     background: hsl(var(--lov-bg));
+    padding: 0;
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+}
+
+.cf-camera-idthumbs__item[data-active="true"] {
+    outline: 2px solid hsl(var(--lov-accent));
+    outline-offset: 1px;
+    border-color: hsl(var(--lov-accent));
 }
 
 .cf-camera-idthumbs__item img {

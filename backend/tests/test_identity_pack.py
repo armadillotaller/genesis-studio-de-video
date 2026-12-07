@@ -4,10 +4,12 @@ from PIL import Image
 
 from identity_pack import (
     MAX_IDENTITY_PHOTOS,
+    MAX_POSE_GUIDE_PHOTOS,
     collect_identity_urls,
     extra_klein_identity_paths,
     make_identity_sheet,
     pick_best_identity_path,
+    pose_guide_plan,
     pulid_face_path,
 )
 
@@ -67,6 +69,21 @@ def test_partner_sheet_uses_every_photo(tmp_path):
     one = partner_reference_plan(paths[:1])
     assert one["count"] == 1
     assert one["sheet"] == ""
+
+
+def test_pose_guide_plan_keeps_order_and_caps(tmp_path):
+    paths = []
+    for i in range(6):
+        p = tmp_path / f"pose_{i}.jpg"
+        Image.new("RGB", (320, 480), (10 * i, 60, 90)).save(p, "JPEG")
+        paths.append(str(p))
+    plan = pose_guide_plan(paths)
+    assert plan["count"] == MAX_POSE_GUIDE_PHOTOS
+    assert plan["primary"] == paths[0]
+    assert plan["extras"] == paths[1:MAX_POSE_GUIDE_PHOTOS]
+    assert paths[0] not in plan["extras"]
+    single = pose_guide_plan(paths[:1])
+    assert single == {"primary": paths[0], "extras": [], "count": 1}
 
 
 def test_several_partner_photos_are_one_woman():

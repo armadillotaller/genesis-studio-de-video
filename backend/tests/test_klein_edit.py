@@ -137,6 +137,13 @@ def test_guide_keeps_user_identity_and_copies_pose():
     assert "Do not keep the face or body of the woman in image 2" in p
 
 
+def test_multi_pose_guides_name_main_and_theme():
+    p = klein_edit.build_prompt("", "mamada", has_guide=True, pose_guide_count=3)
+    assert "Image 2 is the main pose" in p
+    assert "Images 3 to 4 show the same pose theme" in p
+    assert "Do not keep the face or body of anyone in the pose images" in p
+
+
 def test_mamada_prompt_describes_mouth_contact():
     p = klein_edit.build_prompt("", "mamada")
     low = p.lower()
@@ -396,6 +403,21 @@ def test_guide_is_chained_after_identity_reference():
     negative = wf[sampler["negative"][0]]
     assert positive["inputs"]["conditioning"] == ["8", 0]
     assert negative["inputs"]["conditioning"] == ["10", 0]
+
+
+def test_extra_pose_guides_chain_after_main_guide():
+    wf = _workflow()
+    klein_edit.attach_guide(wf, "pose_main.jpg")
+    first_pos = wf["12"]["inputs"]["positive"]
+    klein_edit.attach_guide(wf, "pose_theme.jpg")
+    guides = [
+        n for n in wf.values()
+        if isinstance(n, dict) and n.get("_meta", {}).get("title") == "Scene Guide"
+    ]
+    assert len(guides) == 2
+    assert {g["inputs"]["image"] for g in guides} == {"pose_main.jpg", "pose_theme.jpg"}
+    second_pos = wf[wf["12"]["inputs"]["positive"][0]]
+    assert second_pos["inputs"]["conditioning"] == first_pos
 
 
 def test_partner_photo_is_chained_as_the_other_woman():

@@ -54,8 +54,11 @@ export default function KleinEditPanel({ onError }) {
     const [identityUrls, setIdentityUrls] = useState([]);
     const imageUrl = identityUrls[0] || "";
     const IDENTITY_MAX = 6;
-    const [guideUrl, setGuideUrl] = useState("");
+    const POSE_MAX = 4;
+    const [guideUrls, setGuideUrls] = useState([]);
+    const [activeGuideIdx, setActiveGuideIdx] = useState(0);
     const [partnerUrls, setPartnerUrls] = useState([]);
+    const guideUrl = guideUrls[activeGuideIdx] || guideUrls[0] || "";
     const [anatomyUrl, setAnatomyUrl] = useState("");
     const [prompt, setPrompt] = useState("");
     const [act, setAct] = useState("libre");
@@ -218,6 +221,55 @@ export default function KleinEditPanel({ onError }) {
         setPartnerUrls((prev) => prev.filter((_, idx) => idx !== i));
     }
 
+    async function handleGuideFiles(input) {
+        const files = filesFromInput(input);
+        const room = POSE_MAX - guideUrls.length;
+        const toUpload = files.slice(0, Math.max(0, room));
+        if (!toUpload.length) {
+            onError?.(guideUrls.length >= POSE_MAX
+                ? "Como máximo 4 poses a copiar."
+                : "Elige una foto.");
+            clearFileInput(input);
+            return;
+        }
+        setUploading(true);
+        try {
+            const urls = [];
+            for (const f of toUpload) {
+                const fd = new FormData();
+                fd.append("file", f);
+                const r = await api.post("/upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
+                if (r.data?.url) urls.push(r.data.url);
+            }
+            if (urls.length) {
+                setGuideUrls((prev) => {
+                    const next = [...prev, ...urls].slice(0, POSE_MAX);
+                    if (prev.length === 0) setActiveGuideIdx(0);
+                    return next;
+                });
+            }
+            onError?.(null);
+        } catch (err) {
+            onError?.(formatAxiosDetail(err));
+        } finally {
+            setUploading(false);
+            clearFileInput(input);
+        }
+    }
+
+    function removeGuide(i) {
+        setGuideUrls((prev) => {
+            const next = prev.filter((_, idx) => idx !== i);
+            setActiveGuideIdx((cur) => {
+                if (!next.length) return 0;
+                if (cur === i) return Math.min(i, next.length - 1);
+                if (cur > i) return cur - 1;
+                return cur;
+            });
+            return next;
+        });
+    }
+
     async function stopJob() {
         if (!jobId || stopping) return;
         setStopping(true);
@@ -253,7 +305,7 @@ export default function KleinEditPanel({ onError }) {
             fail("Sube primero tu foto (arriba).");
             return;
         }
-        const hasBottom = partnerPhoto ? partnerUrls.length > 0 : Boolean(guideUrl);
+        const hasBottom = partnerPhoto ? partnerUrls.length > 0 : guideUrls.length > 0;
         if (act === "libre" && prompt.trim().length < 2 && !hasBottom) {
             fail("Elige un acto, sube la foto de abajo, o escribe qué quieres.");
             return;
@@ -261,11 +313,12 @@ export default function KleinEditPanel({ onError }) {
         setFormError(null);
         setSending(true);
         try {
+            const bottom = bottomPayload();
             const r = await api.post("/generate/klein-edit", {
                 image_url: imageUrl,
                 identity_urls: identityUrls.slice(1),
-                guide_url: (partnerPhoto ? partnerUrls[0] : guideUrl) || "",
-                partner_urls: partnerPhoto ? partnerUrls.slice(1) : [],
+                guide_url: bottom.guide_url,
+                partner_urls: bottom.partner_urls,
                 anatomy_url: anatomyUrl,
                 prompt: prompt.trim(),
                 act,
@@ -304,7 +357,7 @@ export default function KleinEditPanel({ onError }) {
             return;
         }
         const hasNotes = frameNotes.some((n) => (n || "").trim());
-        const hasBottom = partnerPhoto ? partnerUrls.length > 0 : Boolean(guideUrl);
+        const hasBottom = partnerPhoto ? partnerUrls.length > 0 : guideUrls.length > 0;
         if (promptMode === "per_frame" && !hasNotes && prompt.trim().length < 2 && !hasBottom) {
             fail("Escribe un prompt por foto, o un prompt común.");
             return;
@@ -316,11 +369,12 @@ export default function KleinEditPanel({ onError }) {
         setFormError(null);
         setSending(true);
         try {
+            const bottom = bottomPayload();
             const r = await api.post("/generate/klein-edit-series", {
                 image_url: imageUrl,
                 identity_urls: identityUrls.slice(1),
-                guide_url: (partnerPhoto ? partnerUrls[0] : guideUrl) || "",
-                partner_urls: partnerPhoto ? partnerUrls.slice(1) : [],
+                guide_url: bottom.guide_url,
+                partner_urls: bottom.partner_urls,
                 anatomy_url: anatomyUrl,
                 prompt: prompt.trim(),
                 act,
@@ -380,6 +434,21 @@ export default function KleinEditPanel({ onError }) {
     })).filter((group) => (group.acts || []).length);
     const examples = EXAMPLES_BY_PAIRING[pairing] || EXAMPLES_BY_PAIRING.yo;
     const bottomName = pairInfo?.slot_bottom || "la pareja";
+
+    function bottomPayload() {
+        if (partnerPhoto) {
+            return {
+                guide_url: partnerUrls[0] || "",
+                partner_urls: partnerUrls.slice(1),
+            };
+        }
+        const selected = guideUrls[activeGuideIdx] || guideUrls[0] || "";
+        const extras = guideUrls.filter((url, idx) => url && idx !== activeGuideIdx && url !== selected);
+        return {
+            guide_url: selected,
+            partner_urls: extras.slice(0, POSE_MAX - 1),
+        };
+    }
 
     function selectPairing(id) {
         setPairing(id);
@@ -538,17 +607,19 @@ export default function KleinEditPanel({ onError }) {
                         className="cf-camera-surface"
                         title="Arrastra fotos aquí o elige archivos"
                         {...photoDropProps({
-                            disabled: uploading || (partnerPhoto && partnerUrls.length >= IDENTITY_MAX),
+                            disabled: uploading || (partnerPhoto
+                                ? partnerUrls.length >= IDENTITY_MAX
+                                : guideUrls.length >= POSE_MAX),
                             onFiles: (files) => (partnerPhoto
                                 ? handlePartnerFiles(files)
-                                : handleUpload(files, setGuideUrl)),
+                                : handleGuideFiles(files)),
                             onReject: () => onError?.("Suelta fotografías (JPG, PNG o WebP)."),
                         })}
                     >
                         <div className="cf-camera-surface__head">
                             <div className="cf-camera-eyebrow">
                                 2 · {capSlot(pairInfo?.slot_bottom) || "Pose a copiar"}
-                                {partnerPhoto ? " · hasta 6 · opcional" : ""}
+                                {partnerPhoto ? " · hasta 6 · opcional" : " · hasta 4 · opcional"}
                             </div>
                         </div>
                         {partnerPhoto ? (
@@ -585,13 +656,52 @@ export default function KleinEditPanel({ onError }) {
                                     <span>Arrastra aquí o elige archivos. Hasta 6: cara, perfil, cuerpo y genitales.</span>
                                 </button>
                             )
-                        ) : guideUrl ? (
-                            <div className="cf-camera-origin">
-                                <img src={absUrl(guideUrl)} alt={pairInfo?.slot_bottom || "Foto de abajo"} />
-                                <button type="button" className="cf-camera-origin__clear" onClick={() => setGuideUrl("")}>
-                                    Quitar
-                                </button>
-                            </div>
+                        ) : guideUrls.length ? (
+                            <>
+                                <div className="cf-camera-origin">
+                                    <img
+                                        src={absUrl(guideUrl)}
+                                        alt={pairInfo?.slot_bottom || "Pose a copiar"}
+                                        draggable={false}
+                                    />
+                                </div>
+                                <div className="cf-camera-idthumbs" data-testid="klein-pose-thumbs">
+                                    {guideUrls.map((url, i) => (
+                                        <button
+                                            key={`${url}-${i}`}
+                                            type="button"
+                                            className="cf-camera-idthumbs__item"
+                                            data-active={activeGuideIdx === i || undefined}
+                                            data-testid={`klein-pose-thumb-${i}`}
+                                            onClick={() => setActiveGuideIdx(i)}
+                                            title={`Generar con esta pose (${i + 1} de ${guideUrls.length})`}
+                                        >
+                                            <img src={absUrl(url)} alt={`Pose ${i + 1}`} />
+                                            <span
+                                                className="cf-camera-origin__clear"
+                                                role="button"
+                                                tabIndex={0}
+                                                onClick={(e) => { e.stopPropagation(); removeGuide(i); }}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === "Enter" || e.key === " ") {
+                                                        e.preventDefault();
+                                                        e.stopPropagation();
+                                                        removeGuide(i);
+                                                    }
+                                                }}
+                                                aria-label={`Quitar pose ${i + 1}`}
+                                            >
+                                                ×
+                                            </span>
+                                        </button>
+                                    ))}
+                                </div>
+                                {guideUrls.length > 1 && (
+                                    <p style={{ fontSize: "0.72rem", color: "hsl(var(--lov-muted))", marginTop: "0.4rem" }}>
+                                        Activa: pose {activeGuideIdx + 1} de {guideUrls.length}. Toca una miniatura para generar con esa postura; las demás refuerzan el tema.
+                                    </p>
+                                )}
+                            </>
                         ) : (
                             <button
                                 type="button"
@@ -601,18 +711,14 @@ export default function KleinEditPanel({ onError }) {
                             >
                                 <Upload size={25} />
                                 <strong>
-                                    {partnerPhoto
-                                        ? `Foto de ${bottomName} · opcional`
-                                        : isRiding
-                                            ? "Foto montando (opcional)"
-                                            : "Sube la pose o el acto"}
+                                    {isRiding
+                                        ? "Fotos montando (opcional)"
+                                        : "Sube la pose o el acto"}
                                 </strong>
                                 <span>
-                                    {partnerPhoto
-                                        ? "Arrastra aquí o elige archivos. Cara, cuerpo o un trozo. Si no subes nada, el texto lo inventa."
-                                        : isRiding
-                                            ? "Arrastra aquí o elige archivo. Una foto de alguien a caballo, para copiar el encuadre. Si no, el motor lo inventa."
-                                            : "Arrastra aquí o elige archivo. Klein copia la postura y el sexo. Luego se pega tu cara encima."}
+                                    {isRiding
+                                        ? "Hasta 4 fotos. Toca una para elegir con cuál generar. Si no, el motor lo inventa."
+                                        : "Hasta 4 fotos. Klein copia la postura elegida; las otras marcan el tema. Luego se pega tu cara."}
                                 </span>
                             </button>
                         )}
@@ -620,26 +726,29 @@ export default function KleinEditPanel({ onError }) {
                             ref={guideFileRef}
                             type="file"
                             accept="image/*"
-                            multiple={partnerPhoto}
+                            multiple
                             className="hidden"
-                            onChange={partnerPhoto ? handlePartnerFiles : (e) => handleUpload(e, setGuideUrl)}
+                            onChange={partnerPhoto ? handlePartnerFiles : handleGuideFiles}
                         />
                         <button
                             type="button"
                             className="cf-camera-btn-ghost"
                             onClick={() => guideFileRef.current?.click()}
-                            disabled={uploading || (partnerPhoto && partnerUrls.length >= IDENTITY_MAX)}
+                            disabled={uploading || (partnerPhoto
+                                ? partnerUrls.length >= IDENTITY_MAX
+                                : guideUrls.length >= POSE_MAX)}
+                            data-testid="klein-add-pose"
                         >
                             <Upload size={13} /> {partnerPhoto
                                 ? (partnerUrls.length ? `Añadir otra (${partnerUrls.length}/6)` : `Elegir fotos de ${bottomName}`)
-                                : (guideUrl ? "Cambiar foto a copiar" : "Elegir foto a copiar")}
+                                : (guideUrls.length ? `Añadir otra pose (${guideUrls.length}/4)` : "Elegir poses a copiar")}
                         </button>
                         <p style={{ fontSize: "0.72rem", color: "hsl(var(--lov-muted))", marginTop: "0.5rem" }}>
                             {partnerPhoto
                                 ? `Hasta 6 fotos de ${bottomName}. Pezones, labios, sonrisa, orejas y el resto del físico salen como en sus fotos. Si no subes ninguna, el texto la inventa.`
                                 : isRiding
-                                    ? "Arriba tú. El motor te pone a caballo (amazona, lencería si lo pides) y pega tu cara."
-                                    : "Una foto real del acto ayuda a que la polla entre en la boca. Sin ella, Klein lo inventa."}
+                                    ? "Arriba tú. Hasta 4 poses de montar: toca una para generar así; las otras ayudan al encuadre."
+                                    : "Hasta 4 poses reales. La marcada manda; el resto refuerza el acto. Sin ellas, Klein lo inventa."}
                         </p>
                         {showAnatomy && (
                         <details

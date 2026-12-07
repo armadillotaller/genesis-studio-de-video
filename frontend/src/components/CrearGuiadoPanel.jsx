@@ -1,11 +1,13 @@
 import { useRef, useState } from "react";
-import { Camera, Image as ImageIcon, Loader2, PenLine, Sparkles, WifiOff } from "lucide-react";
+import { Camera, Image as ImageIcon, Loader2, PenLine, Sparkles, WifiOff, X } from "lucide-react";
 import { absUrl, api } from "../lib/api";
 import { photoDropProps } from "../lib/photoDrop";
 import { ILLUSTRATION_PROMPTS } from "../stylePresetCatalog";
 import "./foto-lovable.css";
 
 const JUGGERNAUT = "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors";
+const SUBJECT_REF_MAX = 4;
+const POSE_REF_MAX = 4;
 
 const ASPECTS = [
     { id: "1:1", w: 1280, h: 1280 },
@@ -36,7 +38,16 @@ function nearestAspect(w, h) {
     ));
 }
 
-function PlateUpload({ label, hint, images, maxImages, onChange }) {
+function PlateUpload({
+    label,
+    hint,
+    images,
+    maxImages,
+    onChange,
+    selectable = false,
+    activeIndex = 0,
+    onSelectActive,
+}) {
     const fileRef = useRef(null);
     const [uploading, setUploading] = useState(false);
 
@@ -62,6 +73,15 @@ function PlateUpload({ label, hint, images, maxImages, onChange }) {
         }
     }
 
+    function removeAt(i) {
+        const next = images.filter((_, idx) => idx !== i);
+        onChange(next);
+        if (selectable && onSelectActive) {
+            if (activeIndex === i) onSelectActive(Math.max(0, Math.min(i, next.length - 1)));
+            else if (activeIndex > i) onSelectActive(activeIndex - 1);
+        }
+    }
+
     return (
         <div
             className="cf-guia-upload"
@@ -74,18 +94,45 @@ function PlateUpload({ label, hint, images, maxImages, onChange }) {
             <div className="cf-guia-upload__label">{label}</div>
             {hint && <p className="cf-guia-upload__hint">{hint}</p>}
             <div className="cf-guia-upload__row">
-                {images.map((url) => (
-                    <img key={url} src={absUrl(url)} alt="" />
+                {images.map((url, i) => (
+                    <div
+                        key={`${url}-${i}`}
+                        className="cf-guia-upload__thumb"
+                        data-active={selectable && activeIndex === i ? "true" : undefined}
+                    >
+                        <button
+                            type="button"
+                            className="cf-guia-upload__thumb-btn"
+                            onClick={() => selectable && onSelectActive?.(i)}
+                            title={selectable ? `Usar esta pose al generar (#${i + 1})` : undefined}
+                            disabled={!selectable}
+                        >
+                            <img src={absUrl(url)} alt="" />
+                        </button>
+                        <button
+                            type="button"
+                            className="cf-guia-upload__rm"
+                            onClick={() => removeAt(i)}
+                            aria-label={`Quitar foto ${i + 1}`}
+                        >
+                            <X size={10} />
+                        </button>
+                    </div>
                 ))}
                 {images.length < maxImages && (
                     <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}>
-                        {uploading ? "Subiendo…" : "Arrastra o elige"}
+                        {uploading ? "Subiendo…" : images.length ? "Añadir más" : "Arrastra o elige"}
                     </button>
                 )}
             </div>
+            {selectable && images.length > 1 && (
+                <p className="cf-guia-upload__hint">
+                    Activa: escena {activeIndex + 1} de {images.length}. Toca una miniatura para generar con esa pose.
+                </p>
+            )}
             {images.length > 0 && (
                 <button type="button" className="cf-guia-textbtn" onClick={() => onChange([])}>
-                    Quitar
+                    Quitar todas
                 </button>
             )}
             <input
@@ -114,6 +161,7 @@ export default function CrearGuiadoPanel({
     const [plates, setPlates] = useState([]);
     const [mine, setMine] = useState([]);
     const [scene, setScene] = useState([]);
+    const [activeSceneIdx, setActiveSceneIdx] = useState(0);
     const [aspect, setAspect] = useState(ASPECTS.find((a) => a.id === "2:3"));
     const [pages, setPages] = useState(1);
     const [seedText, setSeedText] = useState("");
@@ -131,6 +179,7 @@ export default function CrearGuiadoPanel({
         setPlates([]);
         setMine([]);
         setScene([]);
+        setActiveSceneIdx(0);
         setResultUrls([]);
         setSeriesSeed(null);
         setPages(1);
@@ -185,6 +234,7 @@ export default function CrearGuiadoPanel({
             ? parseInt(typedSeed, 10)
             : Math.floor(Math.random() * 2147483646) + 1;
         const seriesId = illustration ? `serie-${baseSeed}-${Date.now()}` : "";
+        const poseIdx = Math.min(activeSceneIdx, Math.max(0, scene.length - 1));
         const base = {
             prompt: text,
             narrative: text,
@@ -215,6 +265,8 @@ export default function CrearGuiadoPanel({
             guided_intent: "",
             style_strength: illustration && task === "seguir" ? likeness : 0.75,
             face_detailer: illustration ? false : undefined,
+            subject_ref_index: 0,
+            pose_ref_index: poseIdx,
         };
 
         if (task === "nueva") {
@@ -228,11 +280,13 @@ export default function CrearGuiadoPanel({
             base.painting_negative_prompt = ILLUS_NEGATIVE;
         } else if (task === "yo") {
             base.guided_intent = "photo_self";
-            base.subject_refs = mine.slice(0, 1);
+            base.subject_refs = mine.slice(0, SUBJECT_REF_MAX);
         } else if (task === "escena") {
             base.guided_intent = "photo_scene";
-            base.subject_refs = mine.slice(0, 1);
-            base.pose_refs = scene.slice(0, 1);
+            base.subject_refs = mine.slice(0, SUBJECT_REF_MAX);
+            // Selected pose drives; the full set travels so the engine knows the theme.
+            base.pose_refs = scene.slice(0, POSE_REF_MAX);
+            base.pose_ref_index = poseIdx;
         } else {
             base.guided_intent = "photo_text";
         }
@@ -337,10 +391,10 @@ export default function CrearGuiadoPanel({
 
             {task === "yo" && (
                 <PlateUpload
-                    label="Tu foto"
-                    hint="Cara de frente, bien visible."
+                    label="Tus fotos"
+                    hint={`Hasta ${SUBJECT_REF_MAX}. Cara de frente, bien visible.`}
                     images={mine}
-                    maxImages={1}
+                    maxImages={SUBJECT_REF_MAX}
                     onChange={(urls) => {
                         setMine(urls);
                         if (urls[0]) rememberSize(urls[0]);
@@ -351,20 +405,24 @@ export default function CrearGuiadoPanel({
             {task === "escena" && (
                 <div className="cf-guia-two">
                     <PlateUpload
-                        label="Tu foto"
-                        hint="La cara que tiene que salir."
+                        label="Tus fotos"
+                        hint={`Hasta ${SUBJECT_REF_MAX}. La cara que tiene que salir.`}
                         images={mine}
-                        maxImages={1}
+                        maxImages={SUBJECT_REF_MAX}
                         onChange={setMine}
                     />
                     <PlateUpload
-                        label="La escena"
-                        hint="La foto cuya pose y situación se imitan."
+                        label="Escenas a imitar"
+                        hint={`Hasta ${POSE_REF_MAX}. Toca una para generar con esa pose; las demás marcan el tema.`}
                         images={scene}
-                        maxImages={1}
+                        maxImages={POSE_REF_MAX}
+                        selectable
+                        activeIndex={activeSceneIdx}
+                        onSelectActive={setActiveSceneIdx}
                         onChange={(urls) => {
                             setScene(urls);
-                            if (urls[0]) rememberSize(urls[0]);
+                            setActiveSceneIdx((cur) => Math.min(cur, Math.max(0, urls.length - 1)));
+                            if (urls[0]) rememberSize(urls[Math.min(activeSceneIdx, urls.length - 1)] || urls[0]);
                         }}
                     />
                 </div>
