@@ -16,6 +16,13 @@ echo   Repo: %GENESIS_ROOT%
 echo ============================================
 echo.
 
+rem Aviso: uploads locales de act_engine_router / nude_catalog no deben
+rem volver a la copia vieja del repo si un agente hace git checkout.
+if exist "%SCRIPTS%\Protect-FernandoBackendUploads.ps1" (
+    echo [0/6] Protegiendo uploads locales de backend ^(skip-worktree^)...
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPTS%\Protect-FernandoBackendUploads.ps1"
+)
+
 if not exist "%BACK%\Start-Genesis-API.cmd" (
     echo ERROR: Falta "%BACK%\Start-Genesis-API.cmd"
     pause
