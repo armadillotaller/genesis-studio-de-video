@@ -226,6 +226,7 @@ const TOOLS = [
     { id: "sculptor",    title: "Escultor de Cuerpo", desc: "Inpaint con sliders anatómicos", icon: Brush, view: "sculptor" },
     { id: "characters",  title: "Personajes",       desc: "Ficha maestra, dataset, Kohya y uso en generadores", icon: Users, view: "characters" },
     { id: "camera_ia",   title: "Cámara IA",        desc: "Nuevas vistas y ángulos desde una foto", icon: Camera, view: "camera_ia" },
+    { id: "klein_edit",  title: "Tu foto + texto",  desc: "Tu foto + botones: desnudo, mamada, trío, DP. Mantiene tu cara", icon: Wand2, view: "klein_edit" },
     { id: "n_prompt",    title: "Director de prompts", desc: "IA textual: narrativa, prompts y briefings para foto/serie/vídeo", icon: PenLine, view: "narrative_prompt" },
     { id: "extend",      title: "Extender clip",    desc: "Continúa una toma",      icon: Film,      view: "extend" },
     { id: "personalizador", title: "Personalizador", desc: "Prompts y carpetas locales", icon: SlidersHorizontal, view: "personalizador" },

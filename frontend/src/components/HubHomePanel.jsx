@@ -112,6 +112,12 @@ export default function HubHomePanel({
                         <strong>Tú en otra escena</strong>
                         <span>Tus fotos + escenas a imitar · te coloca en esas poses</span>
                     </button>
+                    <button type="button" className="cf-hub-access-card cf-hub-access-card--foto" onClick={() => onNavigate?.("klein_edit")} data-testid="hub-card-klein-edit">
+                        <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
+                        <div className="cf-hub-access-card__icon"><Camera size={22} /></div>
+                        <strong>Tu foto + texto</strong>
+                        <span>Tu foto + botones: desnudo, mamada, trío, DP, bukkake</span>
+                    </button>
                     <button type="button" className="cf-hub-access-card cf-hub-access-card--effects" onClick={() => onNavigate?.("effects")}>
                         <span className="cf-hub-access-card__badge cf-hub-access-card__badge--real">REAL</span>
                         <div className="cf-hub-access-card__icon"><Palette size={22} /></div>
