@@ -1180,67 +1180,130 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
 
         # 1. Upload media to ComfyUI input/
         if job_type in {"i2v", "motion", "sculptor", "identity_edit", "identity_face_auto", "identity_face_reactor", "identity_body_edit", "identity_body_zone_replace", "character_evolution", "klein_edit"} and params.get("image_path") and not photo_alt:
-            if job_type == "i2v":
-                upright = _bake_upright_photo(params["image_path"])
-                if upright and upright != params["image_path"]:
-                    params["image_path"] = upright
+            for _up_key in ("image_path", "face_path", "guide_path", "anatomy_path"):
+                raw_up = str(params.get(_up_key) or "").strip()
+                if not raw_up or not Path(raw_up).is_file():
+                    continue
+                baked_up = _bake_upright_photo(raw_up)
+                if baked_up and baked_up != raw_up:
+                    params[_up_key] = baked_up
                     params.setdefault("_photo_meta", {})["upright_photo"] = True
+            if job_type == "klein_edit":
+                extras_baked: list[str] = []
+                for extra in params.get("identity_extra_paths") or []:
+                    if not extra or not Path(extra).is_file():
+                        continue
+                    baked_extra = _bake_upright_photo(str(extra))
+                    extras_baked.append(baked_extra or str(extra))
+                params["identity_extra_paths"] = extras_baked
+
+            import klein_edit as _kid
+
+            partner_photo = bool(
+                job_type == "klein_edit"
+                and params.get("guide_path")
+                and _kid.guide_is_partner(params)
+            )
+            pose_as_primary = bool(
+                job_type == "klein_edit"
+                and params.get("guide_path")
+                and not partner_photo
+            )
+
             await progress_cb(stage="uploading", message="Subiendo imagen a ComfyUI...", progress=8)
             job_tag = (params.get("_job_id") or uuid.uuid4().hex[:8]).strip()
             base_upload = None
             if job_type == "identity_face_reactor":
                 src_name = Path(params["image_path"]).name
                 base_upload = f"genesis_{job_tag}_base_{src_name}"
-            uploaded = await _comfy_upload_image(
-                cli,
-                base,
-                params["image_path"],
-                upload_as=base_upload,
-            )
-            _inject_source_image(workflow, uploaded)
-            if job_type == "klein_edit":
-                extra_ids = [
-                    p for p in (params.get("identity_extra_paths") or [])
-                    if p and Path(p).is_file()
-                ]
-                if extra_ids:
-                    import klein_edit as _kid
 
-                    await progress_cb(
-                        stage="uploading",
-                        message=(
-                            "Subiendo todas tus fotos de referencia…"
-                            if params.get("identity_sheet")
-                            else f"Subiendo {len(extra_ids)} foto(s) más de ti…"
-                        ),
-                        progress=9,
-                    )
-                    for extra in extra_ids:
-                        extra_up = await _comfy_upload_image(cli, base, extra)
-                        _kid.attach_identity(workflow, extra_up)
-                    params.setdefault("_photo_meta", {}).setdefault("klein_edit", {})[
-                        "identity_extra"
-                    ] = len(extra_ids)
-            if job_type == "klein_edit" and params.get("guide_path"):
-                import klein_edit
-
-                partner_photo = klein_edit.guide_is_partner(params)
+            if pose_as_primary:
+                # Pose manda la composición; la identidad se encadena después.
                 await progress_cb(
                     stage="uploading",
-                    message="Subiendo a la pareja…" if partner_photo else "Subiendo la pose a copiar…",
-                    progress=10,
+                    message="Subiendo la pose a copiar como escena…",
+                    progress=8,
                 )
-                guide_uploaded = await _comfy_upload_image(
-                    cli, base, params["guide_path"]
+                scene_up = await _comfy_upload_image(cli, base, params["guide_path"])
+                _inject_source_image(workflow, scene_up)
+                _kid.mark_primary_as_scene(workflow)
+                params["_klein_canvas_path"] = params["guide_path"]
+                params.setdefault("_photo_meta", {}).setdefault("klein_edit", {})[
+                    "primary_slot"
+                ] = "pose"
+
+                id_paths: list[str] = []
+                face_primary = (
+                    str(params.get("face_path") or "").strip()
+                    or str(params.get("image_path") or "").strip()
                 )
-                if partner_photo:
-                    klein_edit.attach_partner(workflow, guide_uploaded)
-                    sheet = str(params.get("partner_sheet_path") or "").strip()
-                    if sheet and Path(sheet).is_file():
-                        sheet_up = await _comfy_upload_image(cli, base, sheet)
-                        klein_edit.attach_partner(workflow, sheet_up)
-                else:
-                    klein_edit.attach_guide(workflow, guide_uploaded)
+                if face_primary and Path(face_primary).is_file():
+                    id_paths.append(face_primary)
+                for extra in params.get("identity_extra_paths") or []:
+                    if not extra or not Path(extra).is_file():
+                        continue
+                    if "genesis_id_sheet_" in Path(extra).name:
+                        continue
+                    if extra not in id_paths:
+                        id_paths.append(str(extra))
+                if id_paths:
+                    await progress_cb(
+                        stage="uploading",
+                        message=f"Subiendo {len(id_paths)} foto(s) de identidad…",
+                        progress=9,
+                    )
+                for idp in id_paths:
+                    id_up = await _comfy_upload_image(cli, base, idp)
+                    _kid.attach_identity(workflow, id_up)
+                params.setdefault("_photo_meta", {}).setdefault("klein_edit", {})[
+                    "identity_extra"
+                ] = max(0, len(id_paths) - 1)
+            else:
+                uploaded = await _comfy_upload_image(
+                    cli,
+                    base,
+                    params["image_path"],
+                    upload_as=base_upload,
+                )
+                _inject_source_image(workflow, uploaded)
+                if job_type == "klein_edit":
+                    extra_ids = [
+                        p for p in (params.get("identity_extra_paths") or [])
+                        if p and Path(p).is_file()
+                    ]
+                    if extra_ids:
+                        await progress_cb(
+                            stage="uploading",
+                            message=(
+                                "Subiendo todas tus fotos de referencia…"
+                                if params.get("identity_sheet")
+                                else f"Subiendo {len(extra_ids)} foto(s) más de ti…"
+                            ),
+                            progress=9,
+                        )
+                        for extra in extra_ids:
+                            extra_up = await _comfy_upload_image(cli, base, extra)
+                            _kid.attach_identity(workflow, extra_up)
+                        params.setdefault("_photo_meta", {}).setdefault("klein_edit", {})[
+                            "identity_extra"
+                        ] = len(extra_ids)
+                if job_type == "klein_edit" and params.get("guide_path"):
+                    await progress_cb(
+                        stage="uploading",
+                        message="Subiendo a la pareja…" if partner_photo else "Subiendo la pose a copiar…",
+                        progress=10,
+                    )
+                    guide_uploaded = await _comfy_upload_image(
+                        cli, base, params["guide_path"]
+                    )
+                    if partner_photo:
+                        _kid.attach_partner(workflow, guide_uploaded)
+                        sheet = str(params.get("partner_sheet_path") or "").strip()
+                        if sheet and Path(sheet).is_file():
+                            sheet_up = await _comfy_upload_image(cli, base, sheet)
+                            _kid.attach_partner(workflow, sheet_up)
+                    else:
+                        _kid.attach_guide(workflow, guide_uploaded)
             if job_type == "klein_edit" and params.get("anatomy_path"):
                 await progress_cb(
                     stage="uploading",
@@ -1250,9 +1313,7 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                 anatomy_uploaded = await _comfy_upload_image(
                     cli, base, params["anatomy_path"]
                 )
-                import klein_edit
-
-                klein_edit.attach_anatomy(workflow, anatomy_uploaded)
+                _kid.attach_anatomy(workflow, anatomy_uploaded)
 
         if job_type in {"i2v", "t2v"} and workflow is not None:
             await _apply_continuity_video_reference(cli, base, workflow, params, job_type, progress_cb)
@@ -1292,6 +1353,10 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                 url = ref_list[idx]
                 local = await _download_ref_image(url, base_url=server_base)
                 if local and Path(local).exists():
+                    upright = _bake_upright_photo(str(local))
+                    if upright and upright != local:
+                        local = upright
+                        params.setdefault("_photo_meta", {})["upright_photo"] = True
                     ref_local_paths[label] = str(local)
                     await progress_cb(
                         stage="uploading",
@@ -1328,25 +1393,31 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                             best = identity_pack.pick_kontext_reference(locals_id) or locals_id[0]
                         else:
                             best = identity_pack.pulid_face_path(locals_id) or locals_id[0]
+                        # Foto completa en el LoadImage compartido (PuLID + cuerpo + ReActor).
+                        # Un recorte de cara en ese nodo dejaba el IP-Adapter de cuerpo ciego
+                        # y deformaba la pose cuando también hay escena.
+                        best = _bake_upright_photo(best) or best
+                        face_for_lock = best
                         if (params.get("image_engine") or "") != "kontext":
                             try:
                                 from identity_face_auto import crop_primary_face
                                 cropped = crop_primary_face(best)
                                 if cropped:
-                                    best = str(cropped)
+                                    face_for_lock = str(cropped)
                             except Exception:
                                 pass
                         ref_local_paths["sujeto"] = best
-                        params["face_path"] = best
+                        params["face_path"] = face_for_lock
                         await progress_cb(
                             stage="uploading",
-                            message=f"Cara: la foto más clara de {len(locals_id)}…",
+                            message=f"Identidad: la foto más clara de {len(locals_id)}…",
                             progress=8,
                         )
                         subject_for_pulid = await _comfy_upload_image(cli, base, best)
                         params.setdefault("_photo_meta", {})["identity_face"] = {
                             "count": len(locals_id),
                             "comfy_name": subject_for_pulid,
+                            "full_photo": True,
                         }
                 if not subject_for_pulid:
                     subject_for_pulid = await _upload_ref_at_index(subject_refs, "sujeto", sub_idx)
@@ -3383,10 +3454,10 @@ def _inject_ipadapter_strengths(workflow: dict, params: dict) -> None:
         elif is_body_apply:
             body = params.get("body_strength")
             if body is not None:
-                bw = max(0.05, min(1.0, float(body)))
+                bw = max(0.0, min(1.0, float(body)))
                 inp["weight"] = bw
                 if "lora_strength" in inp:
-                    inp["lora_strength"] = max(0.05, min(0.6, bw))
+                    inp["lora_strength"] = 0.0 if bw <= 0 else max(0.05, min(0.6, bw))
                 applied["body"] = bw
         elif is_pose_apply:
             if pose is not None:

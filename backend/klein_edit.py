@@ -535,10 +535,12 @@ _ORAL_ACTS = {
     "mamada_chicos",
 }
 
+# Orden real en Comfy: Image 1 = escena/pose (LoadImage principal), Image 2+ = identidad.
 _POSE_FROM_GUIDE = (
-    "Image 1 is the adult woman who must appear in the result: her exact face, body, skin tone, "
-    "breasts and proportions. Image 2 is only the pose, camera angle, sexual act and partner placement. "
-    "Do not keep the face or body of the woman in image 2."
+    "Image 1 is only the pose, camera angle, sexual act, framing and partner placement to copy exactly. "
+    "Do not keep the face or body of anyone already in image 1. "
+    "Image 2 is the adult woman who must appear in the result: her exact face, body, skin tone, "
+    "breasts and proportions."
 )
 
 _WOMEN_SEX = {"beso", "pechos", "cono", "culo_mujer", "arnes", "trans_follar"}
@@ -1191,21 +1193,36 @@ def build_prompt(
             )
         )
     elif has_guide:
+        # Primary LoadImage = escena; las fotos de identidad van después (attach_identity).
         if n_id > 1:
+            id_last = n_id + 1
             parts.append(
-                f"Images 1 to {n_id} are the same adult woman who must appear: exact face, "
-                "open eyes, body and skin. "
-                f"Image {n_id + 1} is only the pose, camera angle, sexual act and partner placement. "
-                f"Do not keep the face or body of anyone in image {n_id + 1}."
+                "Image 1 is only the pose, camera angle, sexual act, framing and partner placement "
+                "to copy exactly. Do not keep the face or body of anyone already in image 1. "
+                f"Images 2 to {id_last} are the same adult woman who must appear: exact face, "
+                "open eyes, body and skin."
             )
         else:
             parts.append(_POSE_FROM_GUIDE)
+        parts.append(
+            _canon_from_all_photos(
+                "the adult woman",
+                user_photos,
+                sheet_image=0,
+                copy_nipples=act != "crece_pezones",
+                keep_smile=act not in {"mamada", "mamada_lado", "mamada_multiple", "mamada_chicos"},
+            )
+        )
     if has_anatomy:
-        cursor = user_slots
-        if has_guide:
-            cursor += 1
-            if partner_photo and int(partner_count or 1) > 1:
+        if partner_photo:
+            cursor = user_slots + 1
+            if int(partner_count or 1) > 1:
                 cursor += 1
+        elif has_guide:
+            # 1 escena + N identidad
+            cursor = 1 + user_slots
+        else:
+            cursor = user_slots
         anatomy_image = cursor + 1
         parts.append(
             f"Use image {anatomy_image} only as the exact genital anatomy reference: copy the "
@@ -1531,7 +1548,16 @@ def apply(workflow: dict, params: dict, models: dict) -> None:
     if encoder is None and (models.get("text_encoders") or models.get("gguf_clips")):
         raise RuntimeError("Falta el codificador de texto Qwen3 8B de Klein.")
     megapixels = _megapixels()
-    w, h = latent_size(params.get("image_path") or "", megapixels)
+    partner_photo = guide_is_partner(params)
+    pose_guide = bool(params.get("guide_path")) and not partner_photo
+    canvas_path = (
+        str(params.get("_klein_canvas_path") or params.get("guide_path") or "")
+        if pose_guide
+        else str(params.get("image_path") or "")
+    )
+    if not canvas_path:
+        canvas_path = str(params.get("image_path") or params.get("guide_path") or "")
+    w, h = latent_size(canvas_path, megapixels)
     for node in workflow.values():
         if not isinstance(node, dict):
             continue
@@ -1564,9 +1590,10 @@ def apply(workflow: dict, params: dict, models: dict) -> None:
         "text_encoder": encoder[1] if encoder else None,
         "loras": used_loras,
         "guide_used": bool(params.get("guide_path")),
-        "partner_photo": guide_is_partner(params),
+        "partner_photo": partner_photo,
+        "pose_as_primary": pose_guide,
         "pairing": normalize_pairing(params.get("pairing") or "", act),
         "role": params.get("role") or "receive",
         "anatomy_used": bool(params.get("anatomy_path")),
-        "canvas_from": "identity",
+        "canvas_from": "pose" if pose_guide else "identity",
     }

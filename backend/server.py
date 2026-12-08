@@ -6948,8 +6948,10 @@ async def _prepare_klein_edit_params(req: KleinEditRequest, *, require_comfy: bo
         if not Path(anatomy_path).is_file():
             raise HTTPException(400, "No encuentro la referencia anatómica. Súbela otra vez.")
     klein_local = (not remote_hf) and route["engine"] == "klein"
+    pose_guide = bool(guide_path) and pair_info.get("bottom_role") == "pose"
     identity_sheet_path = ""
-    if klein_local and len(identity_paths) > 1:
+    # Con pose a copiar el mosaico borroso pelea con la escena: solo fotos claras.
+    if klein_local and len(identity_paths) > 1 and not pose_guide:
         made_sheet = identity_pack.make_identity_sheet(identity_paths)
         if made_sheet:
             identity_sheet_path = str(made_sheet)

@@ -64,12 +64,13 @@ def test_penetration_prompt_describes_connected_deformation():
     p = klein_edit.build_prompt(
         "", "misionero", has_guide=True, has_anatomy=True
     )
-    assert "image 2" in p
-    assert "image 3" in p
+    assert "image 2" in p.lower()
+    assert "image 3" in p.lower()
     assert "inserted deep inside" in p
     assert "labia deform, stretch and wrap naturally" in p
     assert "no pasted, floating or overlaid anatomy" in p
-    assert "Image 1 is the adult woman who must appear" in p
+    assert "Image 1 is only the pose" in p
+    assert "Image 2 is the adult woman who must appear" in p
 
 
 def test_face_on_scene_when_guide_is_present():
@@ -132,9 +133,9 @@ def test_face_lock_only_when_guide_is_present():
 
 def test_guide_keeps_user_identity_and_copies_pose():
     p = klein_edit.build_prompt("", "mamada", has_guide=True)
-    assert "Image 1 is the adult woman who must appear" in p
-    assert "Image 2 is only the pose" in p
-    assert "Do not keep the face or body of the woman in image 2" in p
+    assert "Image 1 is only the pose" in p
+    assert "Image 2 is the adult woman who must appear" in p
+    assert "Do not keep the face or body of anyone already in image 1" in p
 
 
 def test_mamada_prompt_describes_mouth_contact():
@@ -415,15 +416,49 @@ def test_identity_is_chained_and_primary_retitled():
     assert wf["4"]["_meta"]["title"] == "Escena a copiar"
     ident = next(n for n in wf.values() if n.get("_meta", {}).get("title") == "Identity Photo")
     assert ident["inputs"]["image"] == "face.jpg"
+    # La escena sigue siendo el LoadImage principal; la identidad es secundaria.
+    assert wf["8"]["inputs"]["latent"] == ["6", 0]
+    sampler_pos = wf["12"]["inputs"]["positive"]
+    assert sampler_pos != ["8", 0]
 
 
-def test_apply_canvas_follows_user_photo(tmp_path):
+def test_multi_identity_pose_prompt_puts_scene_first():
+    p = klein_edit.build_prompt(
+        "en esa misma pose",
+        "libre",
+        has_guide=True,
+        identity_count=3,
+        identity_photo_count=3,
+        pairing="yo",
+    )
+    assert "Image 1 is only the pose" in p
+    assert "Images 2 to 4 are the same adult woman" in p
+
+
+def test_apply_canvas_follows_pose_when_guide_is_pose(tmp_path):
     face = tmp_path / "face.png"
     scene = tmp_path / "scene.png"
     Image.new("RGB", (900, 1600)).save(face)
     Image.new("RGB", (1600, 900)).save(scene)
     wf = _workflow()
-    params = {"image_path": str(face), "guide_path": str(scene), "quality": "rapida"}
+    params = {
+        "image_path": str(face),
+        "guide_path": str(scene),
+        "quality": "rapida",
+        "pairing": "yo",
+    }
+    klein_edit.apply(wf, params, _models())
+    canvas = next(n for n in wf.values() if n["class_type"] == "EmptyFlux2LatentImage")
+    assert canvas["inputs"]["width"] > canvas["inputs"]["height"]
+    assert params["_photo_meta"]["klein_edit"]["canvas_from"] == "pose"
+    assert params["_photo_meta"]["klein_edit"]["pose_as_primary"] is True
+
+
+def test_apply_canvas_follows_identity_without_pose_guide(tmp_path):
+    face = tmp_path / "face.png"
+    Image.new("RGB", (900, 1600)).save(face)
+    wf = _workflow()
+    params = {"image_path": str(face), "quality": "rapida"}
     klein_edit.apply(wf, params, _models())
     canvas = next(n for n in wf.values() if n["class_type"] == "EmptyFlux2LatentImage")
     assert canvas["inputs"]["height"] > canvas["inputs"]["width"]

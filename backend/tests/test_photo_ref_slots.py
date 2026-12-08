@@ -37,7 +37,7 @@ def test_follow_weights_identity_stays_canonical():
         has_subject=True, has_pose=True, has_style=True, action_prompt=True
     )
     assert w["subject_strength"] >= 0.85
-    assert w["body_strength"] <= 0.2
+    assert w["body_strength"] == 0.0
     assert w["denoise_strength"] == 0.42
     assert w["style_strength"] <= 0.35
     lock = identity_prompt_lock(has_subject=True, has_pose=True).lower()
@@ -134,6 +134,18 @@ def test_identity_swap_uses_faceid_img2img_reactor():
     assert reactor["source_image"] == ["10", 0]
     assert reactor["face_restore_model"] == "none"
     assert identity["weight"] != body["weight"]
+
+
+def test_pose_scene_disables_body_ipadapter_weight():
+    wf_dir = Path(__file__).resolve().parents[1] / "workflows"
+    workflow = json.loads((wf_dir / "flux_image_ref_pose.json").read_text(encoding="utf-8"))
+    follow = identity_follow_weights(
+        has_subject=True, has_pose=True, has_style=False, action_prompt=True
+    )
+    _inject_ipadapter_strengths(workflow, follow)
+    assert workflow["12"]["inputs"]["weight"] == 0.0
+    assert workflow["12"]["inputs"]["lora_strength"] == 0.0
+    assert workflow["11"]["inputs"]["weight"] == 1.0
 
 
 def test_illustration_plate_locks_seed_and_drops_nude_and_caption():

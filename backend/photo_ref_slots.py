@@ -152,7 +152,8 @@ def identity_follow_weights(
     out: dict[str, float] = {}
     if has_subject and has_pose:
         out["subject_strength"] = 1.0
-        out["body_strength"] = 0.12
+        # 0: la escena manda el cuerpo. Un PLUS sobre el selfie lo deforma/voltea.
+        out["body_strength"] = 0.0
         out["denoise_strength"] = 0.42
         if has_style:
             out["style_strength"] = 0.28
