@@ -14,7 +14,7 @@
 import {
     Aperture, Beaker, BookOpen, Camera, Clapperboard, Film, FolderOpen,
     Clock, GraduationCap, History, Home, Image as ImageIcon, Landmark, Layers,
-    Palette, PenLine, Search, Settings2, SlidersHorizontal, Sparkles,
+    Palette, PenLine, Pencil, Search, Settings2, SlidersHorizontal, Sparkles,
     Star, Users, Video, Wand2,
 } from "lucide-react";
 
@@ -50,6 +50,7 @@ export const NAV_EQUIVALENCE = [
 
     // ── REFERENTES ────────────────────────────────────────────────────────
     { block: "Referentes", viewId: "artist_styles",      label: "Artistas",              icon: Palette,           status: "real" },
+    { block: "Referentes", viewId: "ngn_carboncillo",    label: "Carboncillo NGN-01",    icon: Pencil,            status: "real",     requirement: "Requiere ComfyUI" },
     { block: "Referentes", viewId: "ref_collections",    label: "Colecciones",           icon: Landmark,          status: "real",     requirement: "Biblioteca", tier: "secondary" },
     { block: "Referentes", viewId: "ref_movements",      label: "Movimientos",           icon: Layers,            status: "real",     requirement: "Biblioteca", tier: "secondary" },
 

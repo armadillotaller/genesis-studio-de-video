@@ -31,6 +31,7 @@ const VIEW_MAP = {
     personalizador:   { screen: "personalizador", label: "Personalizador",     outputTarget: "prompt",     chips: ["Estilo", "LoRA", "Preset"] },
     effects:          { screen: "effects",   label: "Efectos",                  outputTarget: "prompt",     chips: ["Efecto", "Intensidad", "LUT"] },
     upscale:          { screen: "upscale",   label: "Upscale 4K",               outputTarget: "export",     chips: ["Escala", "Detalle", "Export"] },
+    ngn_carboncillo:  { screen: "ngn_carboncillo", label: "Carboncillo NGN-01", outputTarget: "brief", chips: ["Trazo", "Tonos", "Perfil"] },
     artist_styles:    { screen: "artistas",  label: "Referentes · Artistas",    outputTarget: "brief",      chips: ["Disciplina", "Periodo", "Estilo"] },
     gallery:          { screen: "gallery",   label: "Historial",                outputTarget: "export",     chips: ["Jobs", "Descargar", "Reusar"] },
 };

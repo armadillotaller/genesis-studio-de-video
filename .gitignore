@@ -63,7 +63,11 @@ chainlit.md
 
 # Data and databases
 agenthub/agents/youtube/db
-backend/data/
+backend/data/*
+# Perfiles de estilo versionados (NGN-01); lo que genera el usuario queda fuera
+!backend/data/styles/
+backend/data/styles/user_profiles/
+backend/data/styles/ngn_batches/
 
 # LoRA library dentro del repo (pesos; toda backend/data/ ya está ignorada — líneas explícitas por claridad)
 backend/data/loras/library/**/*.safetensors

@@ -35,6 +35,7 @@ export const NAV_INVENTORY = [
     { menu: "Escultor", viewId: "sculptor", component: "SculptorPanel", status: NAV_STATUS.PRODUCTIVO_REAL },
     { menu: "Personalizador", viewId: "personalizador", component: "PersonalizadorPanel", status: NAV_STATUS.PRODUCTIVO_REAL },
     { menu: "Artistas", viewId: "artist_styles", component: "ArtistStylePanel", status: NAV_STATUS.PRODUCTIVO_REAL },
+    { menu: "Carboncillo NGN-01", viewId: "ngn_carboncillo", component: "NgnCarboncilloPanel", status: NAV_STATUS.PRODUCTIVO_REAL },
     { menu: "Colecciones", viewId: "ref_collections", component: "CollectionsHubPanel", status: NAV_STATUS.HUB_FRONTEND_OK },
     { menu: "Movimientos", viewId: "ref_movements", component: "MovementsHubPanel", status: NAV_STATUS.HUB_FRONTEND_OK },
     { menu: "Personajes", viewId: "characters", component: "CharactersWorkshop", status: NAV_STATUS.PRODUCTIVO_REAL },

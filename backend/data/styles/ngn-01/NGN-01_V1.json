@@ -1,0 +1,101 @@
+{
+  "profile_id": "NGN-01",
+  "version": "1.0",
+  "name": "Naturalismo gráfico nórdico",
+  "project": "Faros del Norte",
+  "status": "approved visual direction; suggested numeric implementation; not print-proofed",
+  "artistic_targets_0_to_100": {
+    "figurative_realism": 95,
+    "face_identity_fidelity": 100,
+    "composition_fidelity": 100,
+    "detail_texture": 90,
+    "graphite_emphasis": 75,
+    "fine_pen_emphasis": 25,
+    "visible_strokes": 75,
+    "crosshatching": 65,
+    "contrast": 70,
+    "atmospheric_depth": 85,
+    "transition_softness": 70,
+    "paper_grain": 20,
+    "color_saturation": 0,
+    "artificial_aging": 0
+  },
+  "target_scale_note": "Editorial scores, not extracted model settings or standardized controls. Graphite/pen are relative artistic emphasis, not measured mixture.",
+  "references": [
+    {
+      "file": "REFERENCIA_01_EINAR_Y_LIV.png",
+      "width_px": 1055,
+      "height_px": 1491,
+      "luma_mean": 118.17,
+      "luma_std": 51.672,
+      "percentiles": {
+        "1": 34.0,
+        "5": 42.0,
+        "10": 51.0,
+        "25": 75.0,
+        "50": 115.0,
+        "75": 157.0,
+        "90": 190.0,
+        "95": 209.0,
+        "99": 233.0
+      },
+      "mean_rgb_channel_range": 2.166
+    },
+    {
+      "file": "REFERENCIA_02_LA_CAMARA.png",
+      "width_px": 1055,
+      "height_px": 1491,
+      "luma_mean": 110.415,
+      "luma_std": 54.028,
+      "percentiles": {
+        "1": 37.0,
+        "5": 44.0,
+        "10": 50.0,
+        "25": 66.0,
+        "50": 97.0,
+        "75": 147.0,
+        "90": 196.0,
+        "95": 218.0,
+        "99": 236.0
+      },
+      "mean_rgb_channel_range": 7.342
+    }
+  ],
+  "measurement_method": "Pillow RGB to L (8-bit luma), NumPy pixel percentiles and population standard deviation, entire unmodified reference. Mean RGB channel range measures residual tint. Values describe references, not mandatory targets for every scene.",
+  "output": {
+    "color": "neutral grayscale",
+    "aspect_ratio": "176:250",
+    "trim_mm": [
+      176,
+      250
+    ],
+    "target_ppi": 300,
+    "target_px_rounded": [
+      2079,
+      2953
+    ],
+    "bleed": "not included; confirm actual book trim and bleed before layout",
+    "originals": "preserve unchanged; convert copies to neutral grayscale for final printing",
+    "upscaling": "only if needed; inspect strokes and artifacts; resampling does not restore lost detail"
+  },
+  "prompt_es": "Transforma la imagen fuente en una ilustración literaria original con el perfil NGN-01 Naturalismo gráfico nórdico. Usa las dos imágenes aprobadas adjuntas únicamente como referencias de técnica gráfica, no como fuentes de composición, personas, objetos o paisaje. Reproduce el aspecto de grafito finamente trabajado y plumilla selectiva, trazos de lápiz visibles que siguen el volumen, rayado cruzado moderado, textura delicada de materiales, anatomía naturalista, claroscuro atmosférico, transiciones ricas en gris y negros controlados. La imagen debe leerse como dibujo realizado a mano, no fotografía filtrada. Mantén fielmente composición, identidad, edades, expresiones, postura, manos, perspectiva, iluminación, época, lugar y objetos de la imagen fuente. Simplifica selectivamente los detalles secundarios sin alterar la escena. Adapta el contraste a su luz original. Blanco y negro neutro; formato vertical B5 (176:250), sin marcos, rótulos ni firmas. No añadas elementos. Para una escena nueva, emplea exclusivamente el contenido de su descripción. Las referencias fijan la técnica, no obligan a repetir sus motivos.",
+  "prompt_en": "Transform the source image into an original literary illustration using the NGN-01 Nordic Graphic Naturalism profile. Use the two attached approved images solely as visual references for rendering technique, never as sources of composition, people, objects or scenery. Reproduce finely worked graphite with selective fine pen marks, visible pencil strokes following form, moderate crosshatching, delicate material textures, naturalistic anatomy, atmospheric chiaroscuro, rich gray transitions and controlled blacks. The result should read as a hand-rendered drawing, not a filtered photograph. Faithfully preserve the source composition, identity, age, expression, pose, hands, perspective, lighting, period, location and objects. Selectively simplify peripheral details without changing the scene. Adapt contrast to the original lighting. Neutral black and white; B5 portrait aspect ratio (176:250), no borders, captions or signatures. Add no elements. For a new scene, use only its supplied scene description. Style references define technique, not recurring subject matter.",
+  "negative_prompt_es": "Fotografía con filtro, fotorrealismo sin trazo, grabado victoriano rígido, contornos mecánicos, rayado uniforme superpuesto, plástico, exceso de nitidez, ruido digital, sepia, colores, papel envejecido, viñeteado, marcos, letras, firmas, anatomía deformada, rostros cambiados, manos incorrectas, objetos añadidos, sombras empastadas, composición repetida de las referencias.",
+  "negative_prompt_en": "Filtered photo, photorealism without drawing marks, rigid Victorian engraving, mechanical outlines, uniform overlay hatching, plastic skin, oversharpening, digital noise, sepia, color, aged paper, vignette, frames, letters, signatures, distorted anatomy, altered faces, malformed hands, added objects, blocked shadows, repeated reference composition.",
+  "optional_img2img_starting_points": {
+    "denoise_fraction": 0.3,
+    "denoise_test_range": [
+      0.2,
+      0.4
+    ],
+    "note": "Illustrative starting points only for engines with compatible normalized denoise semantics, where 0 preserves source and 1 rebuilds it. Not ChatGPT settings. Use image structure/identity conditioning if supported. Reference strength must be tuned per engine. No universal CFG, seed, sampler, LUT or model."
+  },
+  "quality_checks": [
+    "Use source as content reference and both approved images as style references only.",
+    "Check identity, anatomy, geometry, objects and era against source.",
+    "Avoid universal tonal remapping; adapt daylight/night.",
+    "For Faros: camera in hand, bag, in use or absent as scene warrants; avoid recurring prop. Real lunar geography and correct fauna where applicable.",
+    "Compare at 100% and proof print before mass production."
+  ],
+  "compatibility": "Portable specification and reference images, not an executable preset, trained LoRA, LUT, ICC profile or Photoshop action. Results depend on engine, model and controls."
+}

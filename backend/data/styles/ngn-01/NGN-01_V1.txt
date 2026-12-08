@@ -1,0 +1,50 @@
+NGN-01 · NATURALISMO GRÁFICO NÓRDICO · V1.0
+FAROS DEL NORTE | Perfil artístico portátil | 2 diciembre 2026
+
+USO RÁPIDO
+Adjuntar la fotografía fuente (contenido) y las dos referencias aprobadas (estilo). Copiar el prompt ES o EN. Si el programa tiene campo negativo, pegar el texto negativo en él; si no, incorporarlo como restricciones al prompt. No usar las referencias como escenas a reproducir. Si el motor no admite referencias de estilo, el texto aproxima la técnica pero no garantiza el mismo resultado. Los valores son objetivos editoriales; no son controles universales ni parámetros recuperados del generador.
+
+PROMPT EN ESPAÑOL
+Transforma la imagen fuente en una ilustración literaria original con el perfil NGN-01 Naturalismo gráfico nórdico. Usa las dos imágenes aprobadas adjuntas únicamente como referencias de técnica gráfica, no como fuentes de composición, personas, objetos o paisaje. Reproduce el aspecto de grafito finamente trabajado y plumilla selectiva, trazos de lápiz visibles que siguen el volumen, rayado cruzado moderado, textura delicada de materiales, anatomía naturalista, claroscuro atmosférico, transiciones ricas en gris y negros controlados. La imagen debe leerse como dibujo realizado a mano, no fotografía filtrada. Mantén fielmente composición, identidad, edades, expresiones, postura, manos, perspectiva, iluminación, época, lugar y objetos de la imagen fuente. Simplifica selectivamente los detalles secundarios sin alterar la escena. Adapta el contraste a su luz original. Blanco y negro neutro; formato vertical B5 (176:250), sin marcos, rótulos ni firmas. No añadas elementos. Para una escena nueva, emplea exclusivamente el contenido de su descripción. Las referencias fijan la técnica, no obligan a repetir sus motivos.
+
+PROMPT NEGATIVO ES
+Fotografía con filtro, fotorrealismo sin trazo, grabado victoriano rígido, contornos mecánicos, rayado uniforme superpuesto, plástico, exceso de nitidez, ruido digital, sepia, colores, papel envejecido, viñeteado, marcos, letras, firmas, anatomía deformada, rostros cambiados, manos incorrectas, objetos añadidos, sombras empastadas, composición repetida de las referencias.
+
+PROMPT IN ENGLISH
+Transform the source image into an original literary illustration using the NGN-01 Nordic Graphic Naturalism profile. Use the two attached approved images solely as visual references for rendering technique, never as sources of composition, people, objects or scenery. Reproduce finely worked graphite with selective fine pen marks, visible pencil strokes following form, moderate crosshatching, delicate material textures, naturalistic anatomy, atmospheric chiaroscuro, rich gray transitions and controlled blacks. The result should read as a hand-rendered drawing, not a filtered photograph. Faithfully preserve the source composition, identity, age, expression, pose, hands, perspective, lighting, period, location and objects. Selectively simplify peripheral details without changing the scene. Adapt contrast to the original lighting. Neutral black and white; B5 portrait aspect ratio (176:250), no borders, captions or signatures. Add no elements. For a new scene, use only its supplied scene description. Style references define technique, not recurring subject matter.
+
+NEGATIVE PROMPT EN
+Filtered photo, photorealism without drawing marks, rigid Victorian engraving, mechanical outlines, uniform overlay hatching, plastic skin, oversharpening, digital noise, sepia, color, aged paper, vignette, frames, letters, signatures, distorted anatomy, altered faces, malformed hands, added objects, blocked shadows, repeated reference composition.
+
+PARÁMETROS ARTÍSTICOS PROPUESTOS (0–100)
+Realismo figurativo: 95
+Fidelidad facial: 100
+Fidelidad de composición: 100
+Detalle y texturas: 90
+Énfasis grafito: 75
+Énfasis plumilla: 25
+Visibilidad del trazo: 75
+Rayado cruzado: 65
+Contraste: 70
+Profundidad atmosférica: 85
+Suavidad de transiciones: 70
+Grano de papel: 20
+Saturación: 0
+Envejecimiento artificial: 0
+
+AJUSTES TÉCNICOS OPCIONALES
+Si el motor ofrece denoise img2img normalizado (0 conserva la fuente; 1 reconstruye), probar 0,30, con variantes 0,20–0,40 si es preciso. Ajustar según motor y conservar estructura/identidad. No equivale a los valores artísticos ni a ajustes de ChatGPT. Un filtro tonal, LUT o ICC no crea trazos. Un modelo entrenado específico podría mejorar repetibilidad, pero este paquete no contiene pesos de modelo.
+
+MEDICIONES REALES (luminancia de 8 bits, 0–255)
+REFERENCIA_01_EINAR_Y_LIV.png | 1055 × 1491 px | media 118.17 | desviación 51.67 | percentiles 5/50/95: 42.0/115.0/209.0
+REFERENCIA_02_LA_CAMARA.png | 1055 × 1491 px | media 110.42 | desviación 54.03 | percentiles 5/50/95: 44.0/97.0/218.0
+Las referencias originales tienen leves diferencias entre canales RGB; se preservan sin modificar. Para la impresión, convertir copias a gris neutro. No imponer el mismo histograma a todas las escenas.
+
+SALIDA EDITORIAL
+B5 vertical 176 × 250 mm, relación 176:250. Objetivo 300 ppp: 2079 × 2953 px, redondeados, sin sangrado. Las referencias tienen menor resolución nativa; escalar si hace falta y revisar a tamaño real (escalar no crea detalle original). Confirmar tamaño de corte y sangrado con la plataforma antes de maquetar. Conservar originales. Realizar prueba de impresión antes de producir toda la serie.
+
+CONTROL DE CALIDAD
+Comprobar fidelidad facial, anatomía, vestuario, objetos y composición. Las escenas nocturnas y diurnas requieren curvas diferentes. Einar no lleva siempre la cámara al cuello. Verificar geografía, fauna y Luna cuando corresponda. No repetir automáticamente la composición de las referencias.
+
+ALCANCE
+Esta es una especificación artística portable, no un preset ejecutable universal ni un modelo entrenado. El JSON documenta la intención y las mediciones; solo un programa adaptado a su esquema puede interpretarlo automáticamente. No se ha comprobado la reproducción en motores externos ni mediante prueba física de impresión.
