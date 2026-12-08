@@ -38,6 +38,7 @@ import character_pipeline
 import character_dataset_audit
 from model_catalog.builder import build_catalog as build_model_catalog, load_catalog as load_model_catalog, save_catalog as save_model_catalog, write_report as write_model_catalog_report
 import engines
+import magi2_api
 import local_image_lab
 import lora_civitai_sync
 import lora_inspector
@@ -118,6 +119,7 @@ class EngineConfigUpdate(BaseModel):
     comfyui_url: Optional[str] = None
     hf_space_id: Optional[str] = None
     hf_api_name: Optional[str] = None
+    magi2_api_key: Optional[str] = None
 
 
 class ProviderTestRequest(BaseModel):
@@ -150,7 +152,10 @@ class GenerateI2VRequest(ContinuityMetadataFields):
     aspect_ratio: str = "auto"
     model: str = "OmniVideo"
     scene_intent: Literal["move", "add"] = "move"
-    video_engine: Literal["wan5b", "wan14b"] = "wan5b"
+    video_engine: Literal["wan5b", "wan14b", "magi2_api"] = "wan5b"
+    reference_video_urls: list[str] = Field(default_factory=list)
+    reference_audio_urls: list[str] = Field(default_factory=list)
+    generate_audio: bool = True
     lora_name: Optional[str] = None
     lora_strength: float = 1.0
     age_lora_name: Optional[str] = None
@@ -166,6 +171,11 @@ class GenerateT2VRequest(ContinuityMetadataFields):
     scene_count: int = 1
     aspect_ratio: str = "16:9"
     model: str = "OmniVideo"
+    video_engine: Literal["wan5b", "magi2_api"] = "wan5b"
+    reference_image_urls: list[str] = Field(default_factory=list)
+    reference_video_urls: list[str] = Field(default_factory=list)
+    reference_audio_urls: list[str] = Field(default_factory=list)
+    generate_audio: bool = True
     lora_name: Optional[str] = None
     lora_strength: float = 1.0
     age_lora_name: Optional[str] = None
@@ -1031,6 +1041,8 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
                     pub_video = raw_video
                 else:
                     pub_video = await _publish_video_url_for_job(job_id, raw_video)
+                    if meta.get("engine") == magi2_api.ENGINE_ID:
+                        Path(raw_video).unlink(missing_ok=True)
             except Exception as e:
                 logger.exception("publish video asset job=%s", job_id)
                 await _update_job(
@@ -1246,10 +1258,11 @@ async def _run_generation(job_id: str, job_type: str, params: dict) -> None:
             fail_params = {**params, "engine_meta": {"prompt_id": params["_comfy_prompt_id"]}}
         await _fail_job(job_id, err_msg, params=fail_params)
     finally:
-        try:
-            await cum.release_vram_for_job(job_type, comfy_base, wait_sec=5.0)
-        except Exception as vram_exc:
-            logger.warning("release_vram_for_job(%s) falló: %s", job_type, vram_exc)
+        if params.get("_remote_engine") != magi2_api.ENGINE_ID:
+            try:
+                await cum.release_vram_for_job(job_type, comfy_base, wait_sec=5.0)
+            except Exception as vram_exc:
+                logger.warning("release_vram_for_job(%s) falló: %s", job_type, vram_exc)
 
 
 # ---------------------------------------------------------------------------
@@ -1278,6 +1291,7 @@ async def update_engine_config(payload: EngineConfigUpdate):
         comfyui_url=payload.comfyui_url,
         hf_space_id=payload.hf_space_id,
         hf_api_name=payload.hf_api_name,
+        magi2_api_key=payload.magi2_api_key,
     )
     # Persist so it survives backend reloads
     doc = {
@@ -1286,6 +1300,7 @@ async def update_engine_config(payload: EngineConfigUpdate):
         "hf_token": engines.config.hf_token,
         "comfyui_url": engines.config.comfyui_url,
         "hf_api_name": engines.config.hf_api_name or "",
+        "magi2_api_key": engines.config.magi2_api_key or "",
     }
     await db.engine_config.update_one({"_id": "singleton"}, {"$set": doc}, upsert=True)
     return engines.config.to_dict()
@@ -1360,6 +1375,10 @@ async def engine_status():
         "flux_model": fis.DEFAULT_HF_MODEL,
         "flux_fallback": fis.DEFAULT_HF_FALLBACK,
         "hf_token_present": hf_tok,
+        "magi2": {
+            **magi2_api.info(),
+            "api_key_present": magi2_api.has_api_key(engines.config.magi2_api_key),
+        },
         "flux_local_ready": fis._local_flux_ready(),
         "flux_local_dir": str(fis._local_flux_dir()),
     }
@@ -3512,6 +3531,83 @@ def _abs_path_from_url(url: str) -> str:
     return url
 
 
+def _magi2_existing_paths(urls: list[str], label: str) -> list[str]:
+    paths: list[str] = []
+    for u in urls:
+        if not u:
+            continue
+        p = _abs_path_from_url(u)
+        if not Path(p).is_file():
+            raise HTTPException(400, f"{label} no encontrado: súbelo de nuevo.")
+        paths.append(p)
+    return paths
+
+
+async def _generate_magi2(
+    job_type: str,
+    *,
+    prompt: str,
+    seconds: int,
+    aspect_ratio: str,
+    scene_count: int,
+    image_urls: list[str],
+    video_urls: list[str],
+    audio_urls: list[str],
+    generate_audio: bool,
+    background: BackgroundTasks,
+    extra: dict,
+) -> JobOut:
+    """Clip MAGI-2 (Sand AI, API de pago): un solo clip de 4–30 s, sin cola ComfyUI ni reintentos."""
+    if not magi2_api.has_api_key(engines.config.magi2_api_key):
+        raise HTTPException(
+            400,
+            "Falta la clave de Sand AI. Pégala en Ajustes → Motores y proveedores → MAGI-2.",
+        )
+    if scene_count > 1:
+        raise HTTPException(
+            400,
+            "MAGI-2 genera un solo clip de hasta 30 s. Quita «Vídeo largo» y sube la duración.",
+        )
+    image_paths = _magi2_existing_paths(image_urls, "Imagen de referencia")
+    video_paths = _magi2_existing_paths(video_urls, "Vídeo de referencia")
+    audio_paths = _magi2_existing_paths(audio_urls, "Audio de referencia")
+    try:
+        magi2_api.validate_seconds(seconds)
+        magi2_api.normalize_aspect(aspect_ratio, image_paths[0] if image_paths else None)
+        magi2_api.check_minor_block(prompt)
+        if not (prompt or "").strip():
+            raise magi2_api.MagiApiError("MAGI-2 necesita un prompt de texto.")
+        if job_type == "i2v" and not image_paths:
+            raise magi2_api.MagiApiError("Imagen→Vídeo necesita al menos una imagen.")
+        if len(image_paths) > magi2_api.MAX_IMAGES:
+            raise magi2_api.MagiApiError(f"MAGI-2 admite hasta {magi2_api.MAX_IMAGES} imágenes de referencia.")
+        if len(video_paths) > magi2_api.MAX_VIDEOS or len(audio_paths) > magi2_api.MAX_AUDIOS:
+            raise magi2_api.MagiApiError("Demasiadas referencias de vídeo o audio para MAGI-2.")
+    except magi2_api.MagiApiError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    params = {
+        **extra,
+        "prompt": prompt,
+        "seconds_per_scene": int(seconds),
+        "aspect_ratio": aspect_ratio,
+        "scene_count": 1,
+        "video_engine": magi2_api.ENGINE_ID,
+        "image_paths": image_paths,
+        "reference_video_paths": video_paths,
+        "reference_audio_paths": audio_paths,
+        "generate_audio": generate_audio,
+        "_remote_engine": magi2_api.ENGINE_ID,
+    }
+    if image_paths:
+        params["image_path"] = image_paths[0]
+        params["image_urls"] = [u for u in image_urls if u]
+    job = await _create_job(job_type, prompt, params)
+    print(f"[{job_type.upper()}] job created", job["id"], "engine=magi2_api", flush=True)
+    background.add_task(_run_generation, job["id"], job_type, params)
+    return JobOut(**job)
+
+
 @api.post("/generate/i2v", response_model=JobOut)
 async def generate_i2v(req: GenerateI2VRequest, background: BackgroundTasks):
     plan_dir = await _orden_del_director(
@@ -3525,6 +3621,24 @@ async def generate_i2v(req: GenerateI2VRequest, background: BackgroundTasks):
         flush=True,
     )
     await _reload_engine_from_db()
+    if req.video_engine == magi2_api.ENGINE_ID:
+        magi2_urls = [u for u in (req.image_urls or []) if u] or [req.image_url]
+        extra = req.model_dump(
+            include={"image_url", "model", "scene_intent", "continuity_profile_id", "continuity_profile_name"}
+        )
+        return await _generate_magi2(
+            "i2v",
+            prompt=req.prompt,
+            seconds=req.seconds_per_scene,
+            aspect_ratio=req.aspect_ratio,
+            scene_count=req.scene_count,
+            image_urls=magi2_urls,
+            video_urls=req.reference_video_urls,
+            audio_urls=req.reference_audio_urls,
+            generate_audio=req.generate_audio,
+            background=background,
+            extra=extra,
+        )
     params = lora_params.merge_lora_params(req.model_dump())
     attach_continuity_from_dict(params)
     prime_continuity_video_reference_metadata(params, "i2v")
@@ -3548,6 +3662,26 @@ async def generate_t2v(req: GenerateT2VRequest, background: BackgroundTasks):
     plan_dir = await _orden_del_director("Texto a vídeo", texto_video, 1)
     if plan_dir.get("ordenes"):
         req.prompts = [plan_dir["ordenes"][0]]
+    if req.video_engine == magi2_api.ENGINE_ID:
+        scenes = [p.strip() for p in (req.prompts or []) if p and p.strip()]
+        if len(scenes) > 1:
+            raise HTTPException(
+                400,
+                "MAGI-2 genera un solo clip por petición: deja una sola escena (hasta 30 s).",
+            )
+        return await _generate_magi2(
+            "t2v",
+            prompt=scenes[0] if scenes else "",
+            seconds=req.seconds_per_scene,
+            aspect_ratio=req.aspect_ratio,
+            scene_count=1,
+            image_urls=req.reference_image_urls,
+            video_urls=req.reference_video_urls,
+            audio_urls=req.reference_audio_urls,
+            generate_audio=req.generate_audio,
+            background=background,
+            extra=req.model_dump(include={"model", "continuity_profile_id", "continuity_profile_name"}),
+        )
     params = lora_params.merge_lora_params(req.model_dump())
     attach_continuity_from_dict(params)
     prime_continuity_video_reference_metadata(params, "t2v")

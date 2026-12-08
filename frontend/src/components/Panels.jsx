@@ -15,6 +15,10 @@ import {
     MOTION_GUIDES, MOTION_SCRIPT,
 } from "../lib/videoGuides";
 import GeneratorJobProgress from "./GeneratorJobProgress";
+import {
+    MAGI2_ENGINE_ID, MAGI2_ENGINE_CARD, MAGI2_SECONDS, MAGI2_MAX_IMAGES,
+    MAGI2_PRIVACY_HINT, useMagi2Status,
+} from "../lib/magi2";
 import "./i2v-lovable.css";
 import "./t2v-lovable.css";
 import "./extend-lovable.css";
@@ -42,6 +46,7 @@ const I2V_MOTION_CHIPS = [
 const VIDEO_ENGINES = [
     { id: "wan5b",  name: "Rápido",  tag: "Wan 2.2 5B · 4 pasos", meta: "LoRA Turbo y CFG 1, solos" },
     { id: "wan14b", name: "Calidad", tag: "Wan 2.2 14B · instalado", meta: "Lightx2v, 6 pasos. Acepta los LoRA Wan 14B. Tarda en 8 GB" },
+    MAGI2_ENGINE_CARD,
 ];
 const LOCAL_VIDEO_ENGINE_LABEL = "Wan 2.2 5B · local";
 
@@ -176,10 +181,19 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
     const [showAdv,         setShowAdv]         = useState(false);
     const fileRef = useRef();
     const is14b = videoEngine === "wan14b";
+    const isMagi = videoEngine === MAGI2_ENGINE_ID;
+    const magiHasKey = useMagi2Status();
 
     function chooseEngine(id) {
         if (id === videoEngine) return;
         setVideoEngine(id);
+        if (id === MAGI2_ENGINE_ID) {
+            setScenes(1);
+            setPerClipPrompts(false);
+            if (seconds < 4) setSeconds(5);
+        } else if (videoEngine === MAGI2_ENGINE_ID && !HF_SAFE_SECONDS.includes(seconds)) {
+            setSeconds(5);
+        }
         if (id === "wan14b" && seconds < 5) setSeconds(5);
         setNudeModelId("");
         setUnetHigh("");
@@ -197,7 +211,7 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
         setSeconds(5);
         if (resolution > 512) setResolution(512);
     }
-    const maxImages = Math.max(3, scenes);
+    const maxImages = isMagi ? MAGI2_MAX_IMAGES : Math.max(3, scenes);
 
     useEffect(() => {
         const p = loadLoraPack();
@@ -278,6 +292,22 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
         }
         if (perClipPrompts && scenes > 1 && !prompt.trim() && segmentPrompts.some(p => !p)) {
             onUploadError?.("Hay clips sin texto. Rellena todos los clips o escribe un prompt general arriba; se usa en los clips vacíos.");
+            return;
+        }
+        if (isMagi && sceneIntent === "move") {
+            if (!prompt.trim()) {
+                onUploadError?.("MAGI-2 necesita un prompt de texto: describe el movimiento o la escena.");
+                return;
+            }
+            onSubmit({
+                image_url:         images[0].url,
+                image_urls:        images.slice(0, MAGI2_MAX_IMAGES).map(img => img.url),
+                prompt:            prompt.trim(),
+                seconds_per_scene: seconds,
+                scene_count:       1,
+                aspect_ratio:      aspect,
+                video_engine:      MAGI2_ENGINE_ID,
+            });
             return;
         }
         saveLoraPack({ identityStrength: loraStrength, ageLoraName, ageLoraStrength, loraName });
@@ -392,7 +422,7 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                             <span className="cf-i2v-viewfinder__corner cf-i2v-viewfinder__corner--bl" />
                             <span className="cf-i2v-viewfinder__corner cf-i2v-viewfinder__corner--br" />
                             <span className="cf-i2v-viewfinder__meta">
-                                {resolution}p · {aspect} · {images.length}/{maxImages}
+                                {isMagi ? "1080p" : `${resolution}p`} · {aspect} · {images.length}/{maxImages}
                             </span>
                         </div>
                     ) : (
@@ -404,7 +434,7 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                         >
                             <ImageIcon size={28} />
                             <strong>{uploading ? "Subiendo…" : "Arrastra o selecciona imágenes"}</strong>
-                            <span>JPG, PNG, WEBP · hasta {maxImages} fotos (una por clip)</span>
+                            <span>JPG, PNG, WEBP · hasta {maxImages} fotos {isMagi ? "(referencias)" : "(una por clip)"}</span>
                         </button>
                     )}
 
@@ -519,6 +549,8 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                         <p className="cf-i2v-prompt-hint" data-testid="i2v-can">
                             {sceneIntent === "add"
                                 ? "Sí: motor Calidad, 5 s por clip, y un LoRA Wan 14B si quieres un acto. Cada clip tarda cerca de una hora. Mientras sigue, no es un error."
+                                : isMagi
+                                    ? "Sí: animar tu foto (o varias como referencia) con MAGI-2 en la nube, 4 a 30 s en 1080p. El tiempo depende de la cola de Sand AI."
                                 : is14b
                                     ? "Sí: mover a quien ya está en la foto, con el motor Calidad y sus LoRA. Un clip puede tardar cerca de una hora."
                                     : "Sí: mover a quien ya está, 3 o 5 s, varios clips si subes una foto por clip, motor Rápido (unos minutos)."}
@@ -526,6 +558,8 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                         <p className="cf-i2v-prompt-hint" data-testid="i2v-cannot">
                             {sceneIntent === "add"
                                 ? "No: motor Rápido ni 720p. El gesto lo inventa el modelo y suele salir torpe. Cinco clips son cinco veces ese tiempo."
+                                : isMagi
+                                    ? "No: 4K, extender un vídeo, editarlo ni fijar primer/último fotograma. Los LoRA locales no se aplican."
                                 : is14b
                                     ? "No: meter a otra persona con este modo. Para eso elige Meter a alguien. 720p en 8 GB se queda sin memoria."
                                     : "No: inventar a otra persona ni usar los LoRA de sexo. Esos LoRA son del modelo Calidad. Si el texto pide a alguien nuevo, sale un borrón."}
@@ -533,6 +567,8 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                         <p className="cf-i2v-prompt-hint" data-testid="i2v-intent-hint">
                             {sceneIntent === "add"
                                 ? "Calidad, 5 segundos, 512p. La persona de la foto conserva ropa y sitio."
+                                : isMagi
+                                    ? "MAGI-2 es de pago (Sand AI) y el prompt y las fotos salen de tu equipo."
                                 : is14b
                                     ? "Calidad mueve la foto y acepta los LoRA Wan 14B."
                                     : "Rápido mueve la foto en unos minutos."}
@@ -542,7 +578,7 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                         <div className="cf-i2v-surface__head">
                             <div className="cf-i2v-eyebrow cf-guide-label">Duración<GuideTip guide={I2V_GUIDES.duration} /></div>
                             <div className="cf-i2v-chip-row">
-                                {HF_SAFE_SECONDS.map(s => (
+                                {(isMagi ? MAGI2_SECONDS : HF_SAFE_SECONDS).map(s => (
                                     <button
                                         key={s}
                                         type="button"
@@ -557,7 +593,7 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                         </div>
                         )}
 
-                        <div className="cf-i2v-chain" data-testid="i2v-chain">
+                        {!isMagi && <div className="cf-i2v-chain" data-testid="i2v-chain">
                             <div className="cf-i2v-chain__head">
                                 <div className="cf-i2v-eyebrow cf-guide-label">Vídeo largo · clips seguidos<GuideTip guide={I2V_GUIDES.chain} /></div>
                                 <span className="cf-i2v-chain__total" data-testid="i2v-chain-total">
@@ -620,7 +656,7 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                                     )}
                                 </>
                             )}
-                        </div>
+                        </div>}
 
                         {sceneIntent === "move" && (
                         <>
@@ -651,6 +687,21 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                                 Con Calidad usa 512p. A 720p en 8 GB tarda mucho más o se queda sin memoria.
                             </p>
                         )}
+                        {isMagi && (
+                            <div data-testid="i2v-magi2-hint">
+                                <p className="cf-i2v-prompt-hint">
+                                    MAGI-2 · 1080p, {MAGI2_SECONDS[0]}–{MAGI2_SECONDS[MAGI2_SECONDS.length - 1]} s en un solo clip.
+                                    Una imagen = Imagen → Vídeo; varias (hasta {MAGI2_MAX_IMAGES}) = Referencia → Vídeo.
+                                    No hay 4K, ni extender/editar, ni primer y último fotograma.
+                                </p>
+                                <p className="cf-i2v-prompt-hint">{MAGI2_PRIVACY_HINT}</p>
+                                {magiHasKey === false && (
+                                    <p className="cf-i2v-prompt-hint" data-testid="i2v-magi2-nokey" style={{ color: "var(--err)" }}>
+                                        Falta la clave de Sand AI: Ajustes → Motores y proveedores → MAGI-2.
+                                    </p>
+                                )}
+                            </div>
+                        )}
                         </>
                         )}
 
@@ -674,7 +725,9 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                         <div className="cf-i2v-param-block">
                             <div className="cf-i2v-param-block__label cf-guide-label">Resolución<GuideTip guide={I2V_GUIDES.resolution} /></div>
                             <div className="cf-i2v-chip-row">
-                                {(sceneIntent === "add" ? [512] : RESOLUTIONS.filter((r) => r >= 512)).map(r => (
+                                {isMagi ? (
+                                    <span className="cf-i2v-chip" data-active="true" style={{ cursor: "default" }}>1080p</span>
+                                ) : (sceneIntent === "add" ? [512] : RESOLUTIONS.filter((r) => r >= 512)).map(r => (
                                     <button
                                         key={r}
                                         type="button"
@@ -717,7 +770,7 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                         </p>
                     )}
 
-                    {sceneIntent === "move" && <div className="gs-adv">
+                    {sceneIntent === "move" && !isMagi && <div className="gs-adv">
                         <button
                             type="button"
                             className="gs-adv__toggle"
@@ -787,6 +840,8 @@ export function Img2VidPanel({ onSubmit, submitting, activeJob = null, onUploadE
                             ? <><Loader2 size={16} className="animate-spin" /> Generando vídeo…</>
                             : sceneIntent === "add"
                                 ? <><Film size={16} /> Generar 1 clip · cerca de 1 hora</>
+                            : isMagi
+                                ? <><Film size={16} /> Generar con MAGI-2 · {seconds} s · 1080p</>
                             : scenes > 1
                                 ? <><Film size={16} /> Generar vídeo largo · {scenes} clips ≈ {formatClipDuration(scenes * seconds)}</>
                                 : <><Film size={16} /> Generar vídeo</>
@@ -806,7 +861,10 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
     const [resolution,      setResolution]      = useState(512);
     const [seconds,         setSeconds]         = useState(3);
     const [aspect,          setAspect]          = useState("16:9");
-    const model = LOCAL_VIDEO_ENGINE_LABEL;
+    const [t2vEngine,       setT2vEngine]       = useState("wan5b");
+    const isMagi = t2vEngine === MAGI2_ENGINE_ID;
+    const magiHasKey = useMagi2Status();
+    const model = isMagi ? "MAGI-2 · Sand AI" : LOCAL_VIDEO_ENGINE_LABEL;
     const [loraName,        setLoraName]        = useState("");
     const [loraStrength,    setLoraStrength]    = useState(1.0);
     const [ageLoraName,     setAgeLoraName]     = useState("");
@@ -843,10 +901,31 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
     }, [initialPromptNonce, initialPrompt]);
 
     function update(i, v)    { const a = [...prompts]; a[i] = v; setPrompts(a); }
-    function addScene()      { if (prompts.length < 4) setPrompts([...prompts, ""]); }
+    function addScene()      { if (!isMagi && prompts.length < 4) setPrompts([...prompts, ""]); }
+
+    function chooseT2vEngine(id) {
+        if (id === t2vEngine) return;
+        setT2vEngine(id);
+        if (id === MAGI2_ENGINE_ID) {
+            setPrompts(prev => [prev.find(p => p.trim()) || prev[0] || ""]);
+            if (seconds < 4) setSeconds(5);
+        } else if (!HF_SAFE_SECONDS.includes(seconds)) {
+            setSeconds(5);
+        }
+    }
     function removeScene(i)  { setPrompts(prompts.filter((_, k) => k !== i)); }
 
     function submitT2v() {
+        if (isMagi) {
+            onSubmit({
+                prompts:           prompts.filter(p => p.trim()).slice(0, 1),
+                seconds_per_scene: seconds,
+                scene_count:       1,
+                aspect_ratio:      aspect,
+                video_engine:      MAGI2_ENGINE_ID,
+            });
+            return;
+        }
         saveLoraPack({ identityStrength: loraStrength, ageLoraName, ageLoraStrength, loraName });
         onSubmit({
             prompts:           prompts.filter(p => p.trim()),
@@ -870,11 +949,11 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
         ? `${primaryPrompt.trim().slice(0, 52)}…`
         : primaryPrompt.trim() || "—";
     const formatLabel = aspect === "9:16" ? "Vertical" : aspect === "16:9" ? "Cinemascope" : aspect;
-    const engineMeta = { meta: "Wan 2.2 5B" };
+    const engineMeta = { meta: isMagi ? "MAGI-2 · 1080p" : "Wan 2.2 5B" };
 
     const directionBlocks = [
         { label: "Encuadre", value: aspect },
-        { label: "Resolución", value: `${resolution}p` },
+        { label: "Resolución", value: isMagi ? "1080p" : `${resolution}p` },
         { label: "Duración", value: `${seconds}s · ${prompts.length} escena${prompts.length > 1 ? "s" : ""}` },
         { label: "Motor", value: model },
         { label: "Escena", value: promptPreview },
@@ -910,7 +989,8 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
                                 type="button"
                                 className="cf-t2v-btn-ghost"
                                 onClick={addScene}
-                                disabled={prompts.length >= 4}
+                                disabled={isMagi || prompts.length >= 4}
+                                title={isMagi ? "MAGI-2 genera un solo clip por petición" : undefined}
                                 data-testid="t2v-add-scene"
                             >
                                 <Plus size={14} /> Añadir escena
@@ -972,7 +1052,7 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
                         </div>
 
                         <div className="cf-t2v-chip-row" style={{ marginTop: "0.75rem" }}>
-                            {HF_SAFE_SECONDS.map(s => (
+                            {(isMagi ? MAGI2_SECONDS : HF_SAFE_SECONDS).map(s => (
                                 <button
                                     key={s}
                                     type="button"
@@ -1056,18 +1136,49 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
                     <div className="cf-t2v-surface">
                         <div className="cf-t2v-eyebrow cf-guide-label" style={{ marginBottom: "0.65rem" }}>Motor<GuideTip guide={T2V_GUIDES.engine} /></div>
                         <div className="cf-t2v-motors">
-                            <div className="cf-t2v-motor" data-active data-testid="t2v-engine">
+                            <button
+                                type="button"
+                                className="cf-t2v-motor"
+                                data-active={!isMagi || undefined}
+                                onClick={() => chooseT2vEngine("wan5b")}
+                                data-testid="t2v-engine"
+                            >
                                 <span className="cf-t2v-motor__name">{LOCAL_VIDEO_ENGINE_LABEL}</span>
-                                <span className="cf-t2v-motor__tag">Único motor de texto → vídeo instalado</span>
-                            </div>
+                                <span className="cf-t2v-motor__tag">Local · gratis</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="cf-t2v-motor"
+                                data-active={isMagi || undefined}
+                                onClick={() => chooseT2vEngine(MAGI2_ENGINE_ID)}
+                                data-testid="t2v-engine-magi2"
+                            >
+                                <span className="cf-t2v-motor__name">{MAGI2_ENGINE_CARD.name}</span>
+                                <span className="cf-t2v-motor__tag">{MAGI2_ENGINE_CARD.tag}</span>
+                            </button>
                         </div>
+                        {isMagi && (
+                            <div data-testid="t2v-magi2-hint">
+                                <p className="cf-t2v-prompt-hint">
+                                    Un solo clip de 4 a 30 s en 1080p. Sin 4K, sin extender/editar ni primer y último fotograma.
+                                </p>
+                                <p className="cf-t2v-prompt-hint">{MAGI2_PRIVACY_HINT}</p>
+                                {magiHasKey === false && (
+                                    <p className="cf-t2v-prompt-hint" data-testid="t2v-magi2-nokey" style={{ color: "var(--err)" }}>
+                                        Falta la clave de Sand AI: Ajustes → Motores y proveedores → MAGI-2.
+                                    </p>
+                                )}
+                            </div>
+                        )}
                     </div>
 
                     <div className="cf-t2v-surface">
                         <div className="cf-t2v-param-block">
                             <div className="cf-t2v-param-block__label cf-guide-label">Resolución<GuideTip guide={T2V_GUIDES.resolution} /></div>
                             <div className="cf-t2v-chip-row">
-                                {RESOLUTIONS.map(r => (
+                                {isMagi ? (
+                                    <span className="cf-t2v-chip" data-active="true" style={{ cursor: "default" }}>1080p</span>
+                                ) : RESOLUTIONS.map(r => (
                                     <button
                                         key={r}
                                         type="button"
@@ -1083,7 +1194,7 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
                         <div className="cf-t2v-param-block">
                             <div className="cf-t2v-param-block__label cf-guide-label">Duración / escena<GuideTip guide={T2V_GUIDES.duration} /></div>
                             <div className="cf-t2v-chip-row">
-                                {HF_SAFE_SECONDS.map(s => (
+                                {(isMagi ? MAGI2_SECONDS : HF_SAFE_SECONDS).map(s => (
                                     <button
                                         key={s}
                                         type="button"
@@ -1098,7 +1209,7 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
                         </div>
                     </div>
 
-                    <NudeMenu
+                    {!isMagi && <NudeMenu
                         medium="video"
                         modelId={nudeModelId}
                         loraName={loraName}
@@ -1113,14 +1224,14 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
                         }}
                         onLora={(name) => { setLoraName(name); saveLoraPack({ loraName: name }); }}
                         onStrength={(v) => { setLoraStrength(v); saveLoraPack({ identityStrength: v }); }}
-                    />
-                    {isDistilledVideoLora(loraName) && (
+                    />}
+                    {!isMagi && isDistilledVideoLora(loraName) && (
                         <p className="cf-t2v-prompt-hint">
                             Esta LoRA es de 4 pasos. Génesis pone CFG 1 al generar, para que la imagen no se deforme.
                         </p>
                     )}
 
-                    <div className="gs-adv">
+                    {!isMagi && <div className="gs-adv">
                         <button type="button" className="gs-adv__toggle" onClick={() => setShowAdv(v => !v)}>
                             <Settings2 size={14} />
                             LoRA e identidad
@@ -1144,7 +1255,7 @@ export function Text2VidPanel({ onSubmit, submitting, activeJob = null, initialP
                                 <ModelPicker kind="diffusion_models" label="UNet LOW"  icon={Cpu} value={unetLow}  onChange={setUnetLow}  testid="t2v-unet-low" />
                             </div>
                         )}
-                    </div>
+                    </div>}
 
                     <button
                         type="button"

@@ -53,6 +53,8 @@ Documentación completa de variables: `backend/env.example`.
 - **`hf_space`** — Hugging Face Space para I2V/T2V cloud.
 - **`mock`** — Demostración sin GPU.
 
+- **MAGI-2 (Sand AI, API de pago)** — motor extra por petición, no sustituye a Comfy/Wan. Ver [`docs/MAGI2_API.md`](docs/MAGI2_API.md).
+
 La cola ComfyUI (`GENESIS_COMFYUI_MAX_CONCURRENT`, por defecto **1**) evita lanzar varios trabajos pesados a la vez en la misma GPU.
 
 ## Asistente de prompts

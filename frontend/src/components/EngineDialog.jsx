@@ -4,8 +4,9 @@ import DirectorEngineSelector from "./DirectorEngineSelector";
 import ExternalProvidersPanel from "./ExternalProvidersPanel";
 import {
     X, Cpu, Cloud, Sparkles, CheckCircle2, AlertCircle,
-    Video, Image, MessageSquare, ChevronDown,
+    Video, Image, MessageSquare, ChevronDown, KeyRound,
 } from "lucide-react";
+import { MAGI2_MIN_SECONDS, MAGI2_MAX_SECONDS } from "../lib/magi2";
 import "./engine-dialog.css";
 
 const PIXEL_MODES = [
@@ -70,6 +71,7 @@ export default function EngineDialog({ open, onClose, onSaved }) {
         comfyui_url: "",
         hf_space_id: "FrameAI4687/Omni-Video-Factory",
         hf_api_name: "",
+        magi2_api_key: "",
     });
     const [status, setStatus] = useState(null);
     const [busy, setBusy] = useState(false);
@@ -82,6 +84,7 @@ export default function EngineDialog({ open, onClose, onSaved }) {
                 comfyui_url: r.data.comfyui_url || "",
                 hf_space_id: r.data.hf_space_id,
                 hf_api_name: r.data.hf_api_name || "",
+                magi2_api_key: "",
             });
         });
         api.get("/engine/status").then((r) => setStatus(r.data));
@@ -113,14 +116,33 @@ export default function EngineDialog({ open, onClose, onSaved }) {
                 hf_api_name: (cfg.hf_api_name || "").trim(),
             };
             if (cfg.hf_token) payload.hf_token = cfg.hf_token;
+            if ((cfg.magi2_api_key || "").trim()) payload.magi2_api_key = cfg.magi2_api_key.trim();
             await api.post("/engine/config", payload);
             const s = await api.get("/engine/status");
             setStatus(s.data);
+            setCfg((c) => ({ ...c, magi2_api_key: "" }));
+            window.dispatchEvent(new CustomEvent("genesis-engine-saved"));
             onSaved?.(s.data);
         } finally {
             setBusy(false);
         }
     }
+
+    async function clearMagi2Key() {
+        setBusy(true);
+        try {
+            await api.post("/engine/config", { magi2_api_key: "" });
+            const s = await api.get("/engine/status");
+            setStatus(s.data);
+            setCfg((c) => ({ ...c, magi2_api_key: "" }));
+            window.dispatchEvent(new CustomEvent("genesis-engine-saved"));
+            onSaved?.(s.data);
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    const magi2KeyPresent = Boolean(status?.magi2?.api_key_present || status?.has_magi2_api_key);
 
     const pixelState =
         status?.mode === "local_comfyui"
@@ -353,6 +375,56 @@ export default function EngineDialog({ open, onClose, onSaved }) {
                                 </p>
                             </div>
                         )}
+                    </section>
+
+                    <section className="engine-dialog__section" aria-labelledby="engine-magi2-title" data-testid="engine-dialog-magi2">
+                        <h3 id="engine-magi2-title" className="engine-dialog__section-title">
+                            <KeyRound size={12} style={{ display: "inline", marginRight: 4, verticalAlign: -1 }} />
+                            MAGI-2 · vídeo por API (Sand AI)
+                        </h3>
+                        <p className="engine-dialog__section-desc">
+                            Motor extra de pago, en la nube, para Texto → vídeo e Imagen → vídeo (hasta 10 imágenes de referencia).
+                            No sustituye a ComfyUI/Wan: se elige por clip en <em>Crear · Imagen → Vídeo</em> o <em>Texto → Vídeo</em>.
+                        </p>
+                        <div className="engine-dialog__fields fade-up">
+                            <div className="label">
+                                Clave API de Sand AI{" "}
+                                <StatusPill
+                                    label={magi2KeyPresent ? "Clave guardada" : "Sin clave"}
+                                    state={magi2KeyPresent ? "ok" : "warn"}
+                                />
+                            </div>
+                            <input
+                                className="input"
+                                type="password"
+                                autoComplete="off"
+                                placeholder={magi2KeyPresent ? "Clave ya guardada · pega otra para sustituirla" : "Pega tu clave de platform.sand.ai"}
+                                value={cfg.magi2_api_key}
+                                onChange={(e) => setCfg({ ...cfg, magi2_api_key: e.target.value })}
+                                data-testid="engine-magi2-key"
+                            />
+                            <p className="text-sm" style={{ color: "var(--text-muted)", margin: 0 }}>
+                                La clave se guarda solo en el backend de este equipo (como el token de HF) y nunca se vuelve a mostrar.
+                                También vale <code>MAGI2_API_KEY</code> en <code>backend/.env</code>. Se activa con «Guardar y probar».
+                            </p>
+                            {magi2KeyPresent && (
+                                <button
+                                    type="button"
+                                    className="btn btn-ghost"
+                                    onClick={clearMagi2Key}
+                                    disabled={busy}
+                                    data-testid="engine-magi2-clear"
+                                    style={{ alignSelf: "flex-start" }}
+                                >
+                                    Quitar clave guardada
+                                </button>
+                            )}
+                            <p className="text-sm" style={{ color: "var(--text-muted)", margin: 0 }}>
+                                Límites: solo 1080p, clips de {MAGI2_MIN_SECONDS} a {MAGI2_MAX_SECONDS} s, un clip por petición.
+                                Sin 4K, sin extender ni editar vídeo, sin primer/último fotograma. El prompt y las imágenes se envían a
+                                Sand AI (cobra por uso y aplica su moderación).
+                            </p>
+                        </div>
                     </section>
 
                     <section className="engine-dialog__section" aria-labelledby="engine-director-title">
