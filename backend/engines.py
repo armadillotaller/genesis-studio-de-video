@@ -1241,6 +1241,21 @@ async def _generate_comfyui(job_type: str, params: dict, progress_cb) -> dict:
                         klein_edit.attach_partner(workflow, sheet_up)
                 else:
                     klein_edit.attach_guide(workflow, guide_uploaded)
+                    extras = [
+                        str(p or "").strip()
+                        for p in (params.get("guide_extra_paths") or [])
+                        if str(p or "").strip()
+                    ]
+                    for extra in extras:
+                        if not Path(extra).is_file():
+                            continue
+                        await progress_cb(
+                            stage="uploading",
+                            message="Subiendo otra pose a copiar…",
+                            progress=10,
+                        )
+                        extra_up = await _comfy_upload_image(cli, base, extra)
+                        klein_edit.attach_guide(workflow, extra_up)
             if job_type == "klein_edit" and params.get("anatomy_path"):
                 await progress_cb(
                     stage="uploading",

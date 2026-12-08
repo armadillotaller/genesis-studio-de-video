@@ -6937,9 +6937,22 @@ async def _prepare_klein_edit_params(req: KleinEditRequest, *, require_comfy: bo
     partner_paths = identity_pack.resolve_identity_paths(partner_urls, _abs_path_from_url)
     if (req.guide_url.strip() or req.partner_urls) and not partner_paths:
         raise HTTPException(400, "No encuentro la foto de abajo. Súbela otra vez.")
-    partner_plan = identity_pack.partner_reference_plan(partner_paths)
-    guide_path = partner_plan["primary"]
     pair_info = klein_edit.pairing_row(pairing, act)
+    is_partner_slot = pair_info.get("bottom_role") == "partner"
+    guide_extra_paths: list[str] = []
+    pose_guide_count = 1
+    if is_partner_slot:
+        partner_plan = identity_pack.partner_reference_plan(partner_paths)
+        guide_path = partner_plan["primary"]
+    else:
+        # Pose a copiar: guide_url (primera) manda; el resto son tema de postura.
+        partner_urls = partner_urls[: identity_pack.MAX_POSE_GUIDE_PHOTOS]
+        partner_paths = partner_paths[: identity_pack.MAX_POSE_GUIDE_PHOTOS]
+        pose_plan = identity_pack.pose_guide_plan(partner_paths)
+        guide_path = pose_plan["primary"]
+        guide_extra_paths = list(pose_plan["extras"])
+        pose_guide_count = int(pose_plan["count"] or (1 if guide_path else 0)) or 1
+        partner_plan = {"primary": guide_path, "sheet": "", "count": pose_plan["count"]}
     if act == "libre" and len(user_text) < 2 and not guide_path:
         raise HTTPException(400, "Sube la foto de abajo o escribe qué quieres cambiar.")
     anatomy_path = ""
@@ -6970,6 +6983,8 @@ async def _prepare_klein_edit_params(req: KleinEditRequest, *, require_comfy: bo
         "face_path": face_path,
         "guide_url": partner_urls[0] if partner_urls else "",
         "guide_path": guide_path,
+        "guide_extra_paths": guide_extra_paths,
+        "pose_guide_count": pose_guide_count if not is_partner_slot else 1,
         "partner_urls": partner_urls,
         "partner_sheet_path": partner_plan["sheet"],
         "partner_count": partner_plan["count"],
@@ -6987,7 +7002,8 @@ async def _prepare_klein_edit_params(req: KleinEditRequest, *, require_comfy: bo
             identity_count=identity_slots,
             identity_photo_count=identity_photo_count,
             identity_sheet=bool(identity_sheet_path),
-            partner_count=partner_plan["count"],
+            partner_count=partner_plan["count"] if is_partner_slot else 1,
+            pose_guide_count=pose_guide_count if not is_partner_slot else 1,
             pairing=pairing,
             nipple_size=req.nipple_size,
             nipple_points=req.nipple_points,
@@ -7117,7 +7133,9 @@ async def generate_klein_edit_series(req: KleinEditSeriesRequest, background: Ba
             "remote_hf": bool(req.remote_hf),
         },
         "subject_refs": identity_pack.collect_identity_urls(req.image_url, list(req.identity_urls or [])),
-        "pose_refs": [req.guide_url.strip()] if req.guide_url.strip() else [],
+        "pose_refs": identity_pack.collect_identity_urls(
+            req.guide_url, list(req.partner_urls or [])
+        )[: identity_pack.MAX_POSE_GUIDE_PHOTOS],
         "job_ids": [],
         "frame_results": _seed_frame_results(count),
         "status": "generating",

@@ -1112,6 +1112,7 @@ def build_prompt(
     identity_photo_count: int = 0,
     identity_sheet: bool = False,
     partner_count: int = 1,
+    pose_guide_count: int = 1,
     pairing: str = "",
     nipple_size: str = "enormes",
     nipple_points: list | None = None,
@@ -1191,21 +1192,44 @@ def build_prompt(
             )
         )
     elif has_guide:
+        pose_n = max(1, int(pose_guide_count or 1))
+        first_pose = n_id + 1
+        last_pose = n_id + pose_n
         if n_id > 1:
+            if pose_n > 1:
+                parts.append(
+                    f"Images 1 to {n_id} are the same adult woman who must appear: exact face, "
+                    "open eyes, body and skin. "
+                    f"Image {first_pose} is the main pose, camera angle, sexual act and partner placement to copy. "
+                    f"Images {first_pose + 1} to {last_pose} show the same pose theme — match that posture family. "
+                    f"Do not keep the face or body of anyone in images {first_pose} to {last_pose}."
+                )
+            else:
+                parts.append(
+                    f"Images 1 to {n_id} are the same adult woman who must appear: exact face, "
+                    "open eyes, body and skin. "
+                    f"Image {first_pose} is only the pose, camera angle, sexual act and partner placement. "
+                    f"Do not keep the face or body of anyone in image {first_pose}."
+                )
+        elif pose_n > 1:
             parts.append(
-                f"Images 1 to {n_id} are the same adult woman who must appear: exact face, "
-                "open eyes, body and skin. "
-                f"Image {n_id + 1} is only the pose, camera angle, sexual act and partner placement. "
-                f"Do not keep the face or body of anyone in image {n_id + 1}."
+                "Image 1 is the adult woman who must appear in the result: her exact face, body, skin tone, "
+                "breasts and proportions. "
+                f"Image 2 is the main pose, camera angle, sexual act and partner placement to copy. "
+                f"Images 3 to {1 + pose_n} show the same pose theme — match that posture family. "
+                "Do not keep the face or body of anyone in the pose images."
             )
         else:
             parts.append(_POSE_FROM_GUIDE)
     if has_anatomy:
         cursor = user_slots
         if has_guide:
-            cursor += 1
-            if partner_photo and int(partner_count or 1) > 1:
+            if partner_photo:
                 cursor += 1
+                if int(partner_count or 1) > 1:
+                    cursor += 1
+            else:
+                cursor += max(1, int(pose_guide_count or 1))
         anatomy_image = cursor + 1
         parts.append(
             f"Use image {anatomy_image} only as the exact genital anatomy reference: copy the "

@@ -602,7 +602,7 @@ const CREATION_MODES = [
         id: "referencias",
         label: "Tú en otra escena",
         Icon: ImagePlus,
-        guide: "Las fotos van primero. 1) Tú: una foto tuya de frente. 2) Escenas a imitar: la foto de muestra, con la pose y la situación. 3) Después escribe poco, por ejemplo «yo en esa misma pose». Sin esa frase no genera. La foto sale con la forma exacta de la escena, sin recortes. Si en la escena hay varias personas, se cambia la cara de la del mismo sexo que tú (la más grande). Z-Image ignora estas fotos.",
+        guide: "Las fotos van primero. 1) Tú: hasta 6 fotos tuyas. 2) Escenas a imitar: hasta varias poses; toca una para generar con esa. 3) Después escribe poco, por ejemplo «yo en esa misma pose». Sin esa frase no genera. La foto sale con la forma exacta de la escena, sin recortes. Si en la escena hay varias personas, se cambia la cara de la del mismo sexo que tú (la más grande). Z-Image ignora estas fotos.",
     },
     {
         id: "personaje",
@@ -619,7 +619,7 @@ const REF_SLOT_LABELS = {
     },
     scene: {
         label: "Escenas a imitar",
-        hint: "Fotos de la otra modelo: poses, encuadre y situación que quieres repetir contigo dentro.",
+        hint: "Hasta 4 o más. Toca una miniatura para generar con esa pose; las demás quedan listas para cambiar o para el álbum.",
     },
     identityGeneric: {
         label: "Modelo / Sujeto",
@@ -627,7 +627,7 @@ const REF_SLOT_LABELS = {
     },
     sceneGeneric: {
         label: "Pose / Composición",
-        hint: "",
+        hint: "Varias poses: toca una para que mande al generar.",
     },
 };
 
@@ -1301,6 +1301,7 @@ export default function CrearFotografiaPanel({
                             images={poseRefs}
                             onAdd={addRef(setPoseRefs)}
                             onRemove={removeRef(setPoseRefs)}
+                            maxImages={10}
                             selectable={genMode === "single" && poseRefs.length > 1}
                             activeIndex={activePoseIdx}
                             onSelectActive={setActivePoseIdx}
@@ -1674,7 +1675,7 @@ export default function CrearFotografiaPanel({
                                 <strong>1 · Tú</strong> — una foto tuya de frente, con la cara bien visible. De ahí sale tu cara (PuLID + ReActor).
                             </div>
                             <div>
-                                <strong>2 · Escena a imitar</strong> — la foto de la otra persona. El resultado parte de esa imagen: pose, encuadre y lo que está pasando.
+                                <strong>2 · Escenas a imitar</strong> — varias poses si quieres. Toca una miniatura para que esa mande; el álbum usa una por escena.
                             </div>
                             <div>
                                 Varias escenas → cambia a <strong>Sesión fotográfica · Álbum de escenas</strong> (una imagen por escena).
@@ -1811,6 +1812,7 @@ export default function CrearFotografiaPanel({
                     images={poseRefs}
                     onAdd={addRef(setPoseRefs)}
                     onRemove={removeRef(setPoseRefs)}
+                    maxImages={10}
                     selectable={genMode === "single" && poseRefs.length > 1}
                     activeIndex={activePoseIdx}
                     onSelectActive={setActivePoseIdx}

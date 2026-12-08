@@ -1,0 +1,38 @@
+#!/bin/sh
+# Warn after checkout/switch if Fernando's protected backend uploads risk
+# being the old committed versions again.
+#
+# Enable once per clone:
+#   git config core.hooksPath .githooks
+# Or run: scripts/Protect-FernandoBackendUploads.ps1
+
+prev="$1"
+new="$2"
+flag="$3"
+
+# Only branch checkouts (flag=1), not file checkouts.
+if [ "$flag" != "1" ]; then
+  exit 0
+fi
+
+warn=0
+for f in backend/act_engine_router.py backend/nude_catalog.py; do
+  if [ ! -f "$f" ]; then
+    continue
+  fi
+  # skip-worktree shows as "S" in git ls-files -v
+  mark=$(git ls-files -v -- "$f" 2>/dev/null | cut -c1)
+  if [ "$mark" != "S" ] && [ "$mark" != "s" ]; then
+    echo ""
+    echo "WARNING: $f is NOT marked skip-worktree."
+    echo "  A branch switch can restore the OLD committed copy and wipe Fernando's upload."
+    echo "  Run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Protect-FernandoBackendUploads.ps1"
+    warn=1
+  fi
+done
+
+if [ "$warn" -eq 1 ]; then
+  echo "See backend/PROTECTED-LOCAL-UPLOADS.txt"
+  echo ""
+fi
+exit 0
