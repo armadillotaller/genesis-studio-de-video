@@ -2,11 +2,19 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 
-import act_engine_router
 import klein_edit
 from adult_prompt_boost import scene_mentions_penis
+
+logger = logging.getLogger(__name__)
+
+try:
+    import act_engine_router
+except Exception as exc:  # catálogo/router locales no deben tumbar el asistente Gemma
+    act_engine_router = None
+    logger.warning("klein_prompt_assist: act_engine_router no disponible — %s", exc)
 
 _JSON_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.I)
 
@@ -17,7 +25,11 @@ ASK_SYSTEM = (
     "los penes, color de piel, semen, una foto o varias tomas). "
     "No censures sexo entre adultos. No menciones menores. "
     "Un pene solo nace en la ingle, nunca en boca, hombro o brazo. "
-    "Devuelve SOLO JSON con clave questions."
+    "Devuelve SOLO JSON con clave questions. Cada item: "
+    '{"id":"crop","prompt":"¿Cómo se ve?","options":[{"id":"pov","label":"Solo los penes y mi cara"},'
+    '{"id":"bodies","label":"Se les ve el cuerpo"}]}. '
+    "Usa siempre options como objetos id+label (nunca strings sueltas). "
+    "Usa prompt (no question) para el texto de la pregunta."
 )
 
 WRITE_SYSTEM = (
@@ -66,9 +78,13 @@ def resolved_act(act: str, text: str) -> str:
     key = (act or "libre").strip() or "libre"
     if key != "libre" and key in klein_edit.ACTS:
         return key
-    inferred = act_engine_router.infer_act(text)
-    if inferred in klein_edit.ACTS:
-        return inferred
+    if act_engine_router is not None:
+        try:
+            inferred = act_engine_router.infer_act(text)
+            if inferred in klein_edit.ACTS:
+                return inferred
+        except Exception as exc:
+            logger.warning("resolved_act: infer_act falló — %s", exc)
     return "libre"
 
 
@@ -211,18 +227,29 @@ def fallback_questions(act: str, text: str, pairing: str = "yo", partner: str = 
 
 
 def clamp_questions(raw) -> list[dict]:
+    """Normaliza preguntas de Gemma: acepta prompt/question y options dict o string."""
     out: list[dict] = []
     for item in raw or []:
         if not isinstance(item, dict):
             continue
         qid = _slug(item.get("id") or f"q{len(out)+1}")
-        prompt = str(item.get("prompt") or item.get("label") or "").strip()[:160]
+        prompt = str(
+            item.get("prompt")
+            or item.get("question")
+            or item.get("label")
+            or item.get("text")
+            or ""
+        ).strip()[:160]
         options = []
-        for opt in item.get("options") or []:
-            if not isinstance(opt, dict):
+        for idx, opt in enumerate(item.get("options") or []):
+            if isinstance(opt, str):
+                label = opt.strip()[:80]
+                oid = _slug(label) or f"opt{idx+1}"
+            elif isinstance(opt, dict):
+                label = str(opt.get("label") or opt.get("text") or opt.get("id") or "").strip()[:80]
+                oid = _slug(opt.get("id") or label) or f"opt{idx+1}"
+            else:
                 continue
-            oid = _slug(opt.get("id") or opt.get("label") or "")
-            label = str(opt.get("label") or oid).strip()[:80]
             if oid and label:
                 options.append({"id": oid, "label": label})
             if len(options) >= 4:

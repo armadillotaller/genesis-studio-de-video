@@ -46,3 +46,33 @@ def test_clamp_write_rejects_unknown_act():
     assert out["act"] == fb["act"]
     assert out["pairing"] in {"yo", "chica_chico"}
     assert len(out["prompt"]) >= 24
+
+
+def test_clamp_questions_accepts_gemma_loose_schema():
+    """Gemma a menudo devuelve question + options string; no descartar el lote."""
+    qs = kpa.clamp_questions(
+        [
+            {
+                "question": "¿Cuál es el encuadre?",
+                "options": [
+                    "Primer plano",
+                    "Plano medio",
+                    {"id": "full", "label": "Cuerpo entero"},
+                ],
+            },
+            {
+                "id": "light",
+                "prompt": "¿La luz?",
+                "options": [
+                    {"id": "day", "label": "Luz de día"},
+                    {"label": "Luz suave"},
+                ],
+            },
+        ]
+    )
+    assert len(qs) == 2
+    assert qs[0]["prompt"].startswith("¿Cuál")
+    assert len(qs[0]["options"]) >= 2
+    assert qs[0]["options"][0]["id"]
+    assert qs[0]["options"][0]["label"]
+    assert qs[1]["id"] == "light"

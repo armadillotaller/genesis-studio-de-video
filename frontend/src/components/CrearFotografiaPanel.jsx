@@ -1213,15 +1213,25 @@ export default function CrearFotografiaPanel({
         setImprovingPrompt(true);
         onError?.(null);
         try {
-            const response = await api.post("/assistant/photo-prompt", { message: text });
+            const response = await api.post(
+                "/assistant/photo-prompt",
+                { message: text, provider_id: "ollama" },
+                { timeout: 180000 },
+            );
             const next = (response.data?.prompt || "").trim();
             if (next) setNarrative(next);
             if (response.data?.kept_original) {
                 onError?.("Ollama no reescribió el texto. Se dejó el prompt original.");
+            } else if (!next) {
+                onError?.("Gemma no devolvió prompt. Revisa Ollama (gemma4-e4b-uncensored).");
             }
         } catch (err) {
             const detail = err.response?.data?.detail;
-            onError?.((detail && detail.message) || err.message || "No se pudo mejorar el prompt.");
+            onError?.(
+                (detail && detail.message)
+                || err.message
+                || "No se pudo mejorar el prompt con Gemma/Ollama.",
+            );
         } finally {
             setImprovingPrompt(false);
         }
@@ -1947,11 +1957,11 @@ export default function CrearFotografiaPanel({
                         type="button"
                         className="cf-foto-chip"
                         data-testid="foto-improve-prompt"
-                        title="Reescribe el prompt con Ollama local"
+                        title="Reescribe el prompt con Gemma 4 E4B uncensored (Ollama local)"
                         disabled={!narrative.trim() || improvingPrompt}
                         onClick={handleImprovePrompt}
                     >
-                        <RefreshCw size={11} /> {improvingPrompt ? "Mejorando…" : "Mejorar"}
+                        <RefreshCw size={11} /> {improvingPrompt ? "Mejorando…" : "Ayúdame con el prompt"}
                     </button>
                 </div>
                 <textarea
